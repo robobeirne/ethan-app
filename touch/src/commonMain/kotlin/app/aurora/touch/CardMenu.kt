@@ -64,6 +64,9 @@ object Changed {
     /** Watched marks set by hand, by card id. */
     val played = mutableStateMapOf<String, Boolean>()
 
+    /** Differs whenever one of the marks changed: a key for what is worked out from them. */
+    val mark: Int get() = (gone.toMap().hashCode() * 31 + hidden.toMap().hashCode()) * 31 + played.toMap().hashCode()
+
     fun played(item: Item): Boolean = played[item.id] ?: item.played
     /** The rows' own view of [items]: what was taken out is out. */
     fun left(items: List<Item>, resume: Boolean): List<Item> =
@@ -128,7 +131,7 @@ private fun actsOf(o: CardMenu.Open): List<Act> {
         if (!KidsMode.on) add(Act(if (watched) "Mark as unwatched" else "Mark as watched", if (watched) Icons.circle else Icons.checkCircle) {
             if (item.isSeries) Ask.put(seriesWatched(item, !watched) { Doing.watched(env, item, !watched) }) else Doing.watched(env, item, !watched)
         })
-        if (offline?.usable == true && !item.isSeries && offline.find(item.id) == null)
+        if (offline?.usable == true && (if (item.isSeries) offline.capability?.season == true else offline.find(item.id) == null))
             add(Act("Download", Icons.download) { DownloadAsk.item = item })
         o.extra.forEach { (label, run) -> add(Act(label, Icons.more, run = run)) }
         if (o.extra.isEmpty() && !KidsMode.on) add(Act("Not interested", Icons.block) {
@@ -238,7 +241,7 @@ fun ActSheet(acts: List<Act>, onClose: () -> Unit, head: @Composable () -> Unit)
 /** A question before something that cannot be taken back, or that touches much at once. Cancel is always there. */
 object Ask {
     class Choice(val label: String, val danger: Boolean = false, val act: () -> Unit)
-    class Question(val title: String, val text: String?, val choices: List<Choice>)
+    class Question(val title: String, val text: String?, val choices: List<Choice>, val no: String = "Cancel")
 
     var now by mutableStateOf<Question?>(null)
         private set
@@ -260,7 +263,7 @@ object Ask {
                 q.text?.let { T(it, Type.body) }
                 Gap(h = 8.dp)
                 q.choices.forEachIndexed { i, c -> WideButton(c.label, primary = i == 0 && !c.danger, danger = c.danger) { haptic.choice(); leave(c.act) } }
-                WideButton("Cancel") { leave {} }
+                WideButton(q.no) { leave {} }
             }
         }
     }
@@ -272,7 +275,7 @@ fun WideButton(text: String, icon: ImageVector? = null, primary: Boolean = false
     val fg = when { primary -> G.onMain; danger -> G.alert; else -> G.ink }
     Row(
         modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = text }
-            .clip(CircleShape).background(if (primary) G.main else G.fill(0.12f)).heightIn(min = 54.dp).padding(horizontal = 24.dp, vertical = 8.dp),
+            .clip(G.pill).background(if (primary) G.main else G.fill(0.12f)).heightIn(min = 54.dp).padding(horizontal = 24.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) { Icon(icon, null, Modifier.size(24.dp), tint = fg); Gap(w = 8.dp) }

@@ -1,5 +1,6 @@
 package app.aurora.touch
 
+import app.aurora.touch.design.Headed
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -46,10 +47,7 @@ internal fun LookSpec.said(): String = if (mono) "Black and white, until you beg
 
 /** The children's places, on a page of their own: a child may choose without a grown-up. */
 @Composable
-fun PlacesScreen() = SkyBox { Column(Modifier.fillMaxSize()) {
-    BackBar("Where shall we go?")
-    LookChooser(kids = true)
-} }
+fun PlacesScreen() = SkyBox { Headed("Where shall we go?") { LookChooser(kids = true) } }
 
 /**
  * The looks as cards, each painted with its own scene and set in its own letters. A tap wears one at

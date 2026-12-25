@@ -1,5 +1,6 @@
 package app.aurora.touch
 
+import app.aurora.touch.design.Headed
 import app.aurora.touch.design.Icons
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -44,8 +45,7 @@ fun MakersScreen(studios: Boolean, width: Int) {
     val load = rememberLoad(studios, env.demo, profile) { (if (studios) Shelves.studios(env.catalog, profile) else Shelves.networks(env.catalog, profile)).sure(env.catalog) { it.isEmpty() } }
     val word = if (studios) "Studios" else "Networks"
     val columns = when { width >= 840 -> 4; width >= 600 -> 3; else -> 2 }
-    SkyBox { Column(Modifier.fillMaxSize()) {
-        BackBar(word)
+    SkyBox { Headed(word) {
         when (val s = load.state) {
             Load.Waiting -> Waiting()
             is Load.Failed -> Problem(s.message, onRetry = load::retry)
@@ -94,8 +94,7 @@ fun BrandScreen(filter: BrowseFilter, width: Int) {
             }.awaitAll().filter { it.items.isNotEmpty() }.sure(env.catalog) { it.isEmpty() }
         }
     }
-    SkyBox(follow = true) { Column(Modifier.fillMaxSize()) {
-        BackBar(filter.title ?: "")
+    SkyBox(follow = true) { Headed(filter.title ?: "") {
         when (val s = load.state) {
             Load.Waiting -> Waiting()
             is Load.Failed -> Problem(s.message, onRetry = load::retry)

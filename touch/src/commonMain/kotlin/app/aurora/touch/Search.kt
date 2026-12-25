@@ -1,37 +1,27 @@
 package app.aurora.touch
 
-import app.aurora.touch.design.Icons
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.sp
-import app.aurora.touch.library.Door
-import app.aurora.touch.library.openDoors
-import app.aurora.touch.library.searchGenreDoors
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -49,24 +39,36 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.aurora.silo.BoxSet
 import app.aurora.silo.CastMember
 import app.aurora.silo.DiscoverRow
 import app.aurora.silo.Item
 import app.aurora.silo.RequestMedia
+import app.aurora.touch.design.Chip
 import app.aurora.touch.design.G
-import app.aurora.touch.design.PillButton
 import app.aurora.touch.design.Gap
+import app.aurora.touch.design.Headed
+import app.aurora.touch.design.Icons
+import app.aurora.touch.design.PillButton
 import app.aurora.touch.design.SkyBox
 import app.aurora.touch.design.T
 import app.aurora.touch.design.Type
 import app.aurora.touch.design.tap
 import app.aurora.touch.library.BrowseFilter
+import app.aurora.touch.library.Door
+import app.aurora.touch.library.openDoors
+import app.aurora.touch.library.searchGenreDoors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
@@ -92,7 +94,7 @@ object RecentSearches {
  * cross that empties it. The keyboard's own microphone takes spoken words.
  */
 @Composable
-fun SearchField(text: String, hint: String, modifier: Modifier = Modifier, onDone: () -> Unit = {}, onText: (String) -> Unit) {
+fun SearchField(text: String, hint: String, modifier: Modifier = Modifier, onDone: () -> Unit = {}, focus: androidx.compose.ui.focus.FocusRequester? = null, onText: (String) -> Unit) {
     val shape = CircleShape
     TextField(
         text, onText, singleLine = true, placeholder = { T(hint, Type.body, color = G.muted, maxLines = 1) }, textStyle = Type.body.copy(color = G.ink, fontSize = 16.sp),
@@ -104,7 +106,7 @@ fun SearchField(text: String, hint: String, modifier: Modifier = Modifier, onDon
             focusedContainerColor = G.surfaceHi, unfocusedContainerColor = G.surface, cursorColor = G.accent, focusedTextColor = G.ink, unfocusedTextColor = G.ink,
             focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, disabledIndicatorColor = Color.Transparent,
         ),
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().then(if (focus != null) Modifier.focusRequester(focus) else Modifier),
     )
 }
 
@@ -136,6 +138,9 @@ fun SearchScreen(width: Int) {
     var discover by remember { mutableStateOf<List<DiscoverRow>>(emptyList()) }
     var boxSets by remember { mutableStateOf<List<BoxSet>>(emptyList()) }
     var serverPeople by remember { mutableStateOf<List<CastMember>>(emptyList()) }
+    /** What the server gave no answer for, in words: people, box sets or both. */
+    var sideLost by remember { mutableStateOf<String?>(null) }
+    val field = remember { androidx.compose.ui.focus.FocusRequester() }
     var open by remember { mutableStateOf<RequestMedia?>(null) }
     var tick by remember { mutableStateOf(0) }
     var recent by remember { mutableStateOf(RecentSearches.all(env)) }
@@ -166,13 +171,19 @@ fun SearchScreen(width: Int) {
         if (results !is Load.Done) results = Load.Waiting
         results = try { Load.Done(env.catalog.search(q).also { SearchMemo.query = q; SearchMemo.results = it }) } catch (e: CancellationException) { throw e } catch (e: Throwable) { Load.Failed(failureText(e)) }
     }
-    // Box sets and Silo's own people search: best effort, a little after the titles.
-    LaunchedEffect(text, env.demo) {
+    // Box sets and Silo's own people search, a little after the titles. One that gets no answer says so in its place.
+    LaunchedEffect(text, env.demo, again) {
         val q = text.trim()
+        sideLost = null
         if (q.length < 2) { boxSets = emptyList(); serverPeople = emptyList(); return@LaunchedEffect }
         delay(SEARCH_PAUSE_MS)
-        boxSets = runCatching { env.catalog.searchBoxSets(q) }.getOrDefault(emptyList())
-        serverPeople = runCatching { env.catalog.searchPeople(q, 12).map { CastMember(it.name, "", it.photoUrl, it.id) } }.getOrDefault(emptyList())
+        val sets = runCatching { env.catalog.searchBoxSets(q) }.onFailure { if (it is CancellationException) throw it }
+        boxSets = sets.getOrDefault(emptyList())
+        val faces = runCatching { env.catalog.searchPeople(q, 12).map { CastMember(it.name, "", it.photoUrl, it.id) } }.onFailure { if (it is CancellationException) throw it }
+        serverPeople = faces.getOrDefault(emptyList())
+        // A server from before either answers 404: it has none, and that is no fault to tell.
+        fun lost(r: Result<*>) = r.exceptionOrNull()?.let { (it as? app.aurora.silo.SiloException)?.status != 404 } == true
+        sideLost = when { lost(sets) && lost(faces) -> "People and box sets did not load."; lost(faces) -> "People did not load."; lost(sets) -> "Box sets did not load."; else -> null }
     }
     // Titles the server could fetch, asked after the library search, a little later.
     LaunchedEffect(text, requestsOn, tick) {
@@ -204,14 +215,16 @@ fun SearchScreen(width: Int) {
     LaunchedEffect(tiles.isNotEmpty(), recent.isNotEmpty()) { if (q.length < 2 && !list.isScrollInProgress && list.firstVisibleItemIndex <= 6 && !moved.value) list.scrollToItem(0) }
     LaunchedEffect(list) { androidx.compose.runtime.snapshotFlow { list.isScrollInProgress }.collect { if (it) moved.value = true } }
 
-    SkyBox { Column(Modifier.fillMaxSize()) {
-        T("Search", Type.display, Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(start = G.gutter, top = 12.dp, end = G.gutter).semantics { heading() })
+    // A second tap on the tab goes to the top and puts the keyboard up.
+    ToTop { list.animateScrollToItem(0); runCatching { field.requestFocus() }; keyboard?.show() }
+
+    SkyBox { Headed("Search", back = false) { Column(Modifier.fillMaxSize()) {
         // The search key keeps the words and puts the keyboard away, so every result can be seen and tapped.
-        SearchField(text, "Titles, people, genres", Modifier.padding(horizontal = G.gutter, vertical = 8.dp), onDone = { keep(); keyboard?.hide(); focus.clearFocus() }) { text = it }
+        SearchField(text, "Titles, people, genres", Modifier.padding(horizontal = G.gutter, vertical = 8.dp), onDone = { keep(); keyboard?.hide(); focus.clearFocus() }, focus = field) { text = it }
         val r = results
         val typed = q.length >= 2
         when {
-            typed && (r == null || r == Load.Waiting) -> Waiting()
+            typed && (r == null || r == Load.Waiting) -> Waiting(bones = app.aurora.touch.design.Bones.Grid)
             r is Load.Failed -> Problem(r.message, onRetry = { results = Load.Waiting; again++ })
             else -> LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = foot(32))) {
                 val titles = if (!typed) suggestions else found.orEmpty()
@@ -242,7 +255,14 @@ fun SearchScreen(width: Int) {
                             }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) { T("Clear", Type.label, color = G.accent) }
                         }
                         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            recent.take(8).forEach { s -> Chip(s) { text = s } }
+                            recent.take(8).forEach { s ->
+                                RecentChip(s, onRemove = {
+                                    val before = recent
+                                    recent = before - s
+                                    RecentSearches.set(env, recent)
+                                    Notice.undoable("“$s” removed", undo = { recent = before; RecentSearches.set(env, before) }, commit = null)
+                                }) { text = s }
+                            }
                         }
                     }
                 }
@@ -269,13 +289,14 @@ fun SearchScreen(width: Int) {
                                 Column(Modifier.width(cardWidth * 1.6f).tap("${b.title}, box set", null) { keep(); nav.open(Page.BoxSet(b.id, b.libraryId, b.title)) }) {
                                     Art(b.backdropUrl ?: b.posterUrl, b.title, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(G.rSmall)))
                                     Gap(h = 4.dp)
-                                    T(b.title, Type.label, maxLines = 1)
+                                    T(b.title, Type.label, maxLines = 2)
                                     if (b.movieCount > 0) T("${b.movieCount} films", Type.caption, maxLines = 1)
                                 }
                             }
                         }
                     }
                 }
+                if (typed) sideLost?.let { words -> item(key = "side-lost") { LostLine(words, Modifier.padding(horizontal = G.gutter, vertical = 8.dp)) { again++ } } }
                 if (titles.isNotEmpty()) {
                     item(key = "titles-head") { T(if (!typed) "Top picks for you" else "Titles", Type.lead, Modifier.padding(start = G.gutter, end = G.gutter, top = 16.dp, bottom = 4.dp)) }
                     titles.chunked(cols).forEachIndexed { i, row ->
@@ -299,6 +320,10 @@ fun SearchScreen(width: Int) {
                 if (requestable.isNotEmpty()) item(key = "requestable") {
                     RequestRow("Not on your server", null, requestable, cardWidth) { open = it }
                 }
+                // With other results on the page the request service failing is one line, not the page's own words.
+                else if (typed && !none && titles.isNotEmpty() && requestsOn && asked == false) item(key = "requestable-lost") {
+                    LostLine("What your server can fetch did not load.", Modifier.padding(horizontal = G.gutter, vertical = 8.dp)) { tick++ }
+                }
                 if (typed && genreHits.isNotEmpty()) item(key = "genres") {
                     Column(Modifier.padding(start = G.gutter, end = G.gutter, top = 16.dp)) {
                         T("Genres", Type.lead)
@@ -319,8 +344,30 @@ fun SearchScreen(width: Int) {
                 }
             }
         }
-    } }
+    } } }
     RequestSheet(open, onClose = { open = null }, onChanged = { tick++ })
+}
+
+/** One line for a part of a page that did not load, with its own way to ask again. The rest of the page stays. */
+@Composable
+fun LostLine(words: String, modifier: Modifier = Modifier, onRetry: () -> Unit) {
+    Row(modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        T(words, Type.body, Modifier.weight(1f), color = G.inkDim)
+        Gap(w = 12.dp)
+        PillButton("Try again", onClick = onRetry)
+    }
+}
+
+/** A search made before: a tap makes it again, its cross takes it off the list. */
+@Composable
+private fun RecentChip(words: String, onRemove: () -> Unit, onTap: () -> Unit) {
+    Box(contentAlignment = Alignment.Center) {
+        Box(Modifier.matchParentSize().padding(vertical = 6.dp).clip(G.pill).background(G.fill(0.10f)))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.heightIn(min = 48.dp).tap(words, null, "Search", onTap).padding(start = 16.dp), contentAlignment = Alignment.Center) { T(words, Type.meta, color = G.ink, weight = FontWeight.Medium, maxLines = 1) }
+            Box(Modifier.size(44.dp, 48.dp).tap("Remove $words", null, "Remove", onRemove), contentAlignment = Alignment.Center) { Icon(Icons.close, null, Modifier.size(16.dp), tint = G.inkDim) }
+        }
+    }
 }
 
 /** A round face with a name and a role. Opens the person's page. */
@@ -330,7 +377,7 @@ fun PersonChip(p: CastMember, onTap: () -> Unit) {
     Column(Modifier.width(84.dp).tap(listOfNotNull(p.name, p.character.takeIf { it.isNotBlank() }).joinToString(", "), null, onTap), horizontalAlignment = Alignment.CenterHorizontally) {
         Avatar(p.name, p.photoUrl?.let { env.catalog.imageUrl(it) }, 72)
         Gap(h = 8.dp)
-        T(p.name, Type.caption, color = G.ink, maxLines = 1, align = TextAlign.Center)
-        if (p.character.isNotBlank()) T(p.character, Type.caption, maxLines = 1, align = TextAlign.Center)
+        T(p.name, Type.caption, color = G.ink, maxLines = 2, align = TextAlign.Center)
+        if (p.character.isNotBlank()) T(p.character, Type.caption, maxLines = 2, align = TextAlign.Center)
     }
 }

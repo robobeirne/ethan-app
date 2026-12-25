@@ -1,5 +1,15 @@
 package app.aurora.touch.design
 
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -46,24 +56,28 @@ import kotlinx.coroutines.withContext
  * the same as one over a plain colour. The last two are kept, so turning the phone and back paints nothing.
  */
 object SceneArt {
-    private data class Key(val scene: Scene, val w: Int, val h: Int)
+    private data class Key(val scene: Scene, val part: Scenery.Part, val w: Int, val h: Int)
     private var kept: List<Pair<Key, ImageBitmap>> = emptyList()
 
-    fun ready(scene: Scene, size: IntSize): ImageBitmap? = kept.firstOrNull { it.first == Key(scene, size.width, size.height) }?.second
+    fun ready(scene: Scene, size: IntSize, part: Scenery.Part = Scenery.Part.Ground): ImageBitmap? = kept.firstOrNull { it.first == Key(scene, part, size.width, size.height) }?.second
 
-    suspend fun paint(scene: Scene, size: IntSize, density: Float): ImageBitmap = ready(scene, size)
-        ?: withContext(Dispatchers.Default) { draw(scene, size, density) }.also { kept = (listOf(Key(scene, size.width, size.height) to it) + kept).take(2) }
+    /** Paints [part] of the scene of a page [size] big. [cut] keeps only that much of its top right corner. */
+    suspend fun paint(scene: Scene, size: IntSize, density: Float, part: Scenery.Part = Scenery.Part.Ground, cut: IntSize = size): ImageBitmap = ready(scene, size, part)
+        ?: withContext(Dispatchers.Default) { draw(scene, size, density, part, cut) }.also { kept = (listOf(Key(scene, part, size.width, size.height) to it) + kept).take(5) }
 
     /** A whole page of [w] x [h] dp in small, [wide] dp wide: the picture on a card of the chooser. */
     suspend fun small(scene: Scene, wide: Float, density: Float, w: Float = 640f, h: Float = 420f): ImageBitmap = withContext(Dispatchers.Default) {
         val d = density * wide / w
-        draw(scene, IntSize((w * d).toInt().coerceAtLeast(1), (h * d).toInt().coerceAtLeast(1)), d)
+        val size = IntSize((w * d).toInt().coerceAtLeast(1), (h * d).toInt().coerceAtLeast(1))
+        draw(scene, size, d, Scenery.Part.All, size)
     }
 
-    private fun draw(scene: Scene, size: IntSize, density: Float): ImageBitmap {
-        val art = ImageBitmap(size.width, size.height)
+    private fun draw(scene: Scene, size: IntSize, density: Float, part: Scenery.Part, cut: IntSize): ImageBitmap {
+        val art = ImageBitmap(cut.width.coerceAtLeast(1), cut.height.coerceAtLeast(1))
         val full = Size(size.width.toFloat(), size.height.toFloat())
-        CanvasDrawScope().draw(Density(density), LayoutDirection.Ltr, Canvas(art), full) { marks(Scenery.of(scene, full.width / density, full.height / density)) }
+        CanvasDrawScope().draw(Density(density), LayoutDirection.Ltr, Canvas(art), full) {
+            translate((cut.width - size.width).toFloat(), 0f) { marks(Scenery.of(scene, full.width / density, full.height / density, part)) }
+        }
         return art
     }
 }
@@ -85,31 +99,70 @@ fun DrawScope.marks(marks: List<Mark>) = scale(density, density, Offset.Zero) {
     }
 }
 
-/** The ground of a look that paints a scene: its colour at once, the scene as soon as it is drawn. */
+/**
+ * The ground of a look that paints a scene: its colour at once, the scene as soon as it is drawn. It hangs
+ * under the clock and stands on the bar, so neither hides what it shows. What hangs beside a page's name is
+ * [SceneSign]'s, for only the page knows whether that place is clear.
+ */
 @Composable
-internal fun SceneGround(look: Palette, modifier: Modifier, low: Dp = 0.dp) {
+internal fun SceneGround(look: Palette, modifier: Modifier) {
     var size by remember { mutableStateOf(IntSize.Zero) }
     var art by remember(look.scene) { mutableStateOf<ImageBitmap?>(null) }
-    val density = LocalDensity.current.density
-    // [low] hangs the scene that much lower, so what flies at its top clears the page's own buttons.
-    val drop = with(LocalDensity.current) { low.roundToPx() }
-    LaunchedEffect(look.scene, size) { if (size.width > 0 && size.height > 0) art = SceneArt.paint(look.scene, size, density) }
-    Box(modifier.onSizeChanged { full -> val it = IntSize(full.width, (full.height - drop).coerceAtLeast(1)); size = it; SceneArt.ready(look.scene, it)?.let { a -> art = a } }.graphicsLayer().drawBehind {
+    val d = LocalDensity.current
+    val drop = WindowInsets.statusBars.getTop(d)
+    val foot = with(d) { app.aurora.touch.LocalFoot.current.dp.roundToPx() }
+    LaunchedEffect(look.scene, size) { if (size.width > 0 && size.height > 0) art = SceneArt.paint(look.scene, size, d.density) }
+    Box(modifier.onSizeChanged { full -> val it = IntSize(full.width, (full.height - drop - foot).coerceAtLeast(1)); size = it; SceneArt.ready(look.scene, it)?.let { a -> art = a } }.graphicsLayer().drawBehind {
         val a = art
-        if (a == null || a.width < this.size.width || a.height + drop < this.size.height) drawRect(look.ground)
+        if (a == null || a.width < this.size.width || a.height + drop + foot < this.size.height) drawRect(look.ground)
         if (a != null) {
-            // The strip above is the scene's own top line, drawn long.
+            // The strips above and below are the scene's own first and last line, drawn long.
             if (drop > 0) drawImage(a, IntOffset.Zero, IntSize(a.width, 1), IntOffset.Zero, IntSize(a.width, drop))
+            if (foot > 0) drawImage(a, IntOffset(0, a.height - 1), IntSize(a.width, 1), IntOffset(0, drop + a.height), IntSize(a.width, foot + 1))
             drawImage(a, topLeft = Offset(0f, drop.toFloat()))
         }
     })
 }
 
-/** The sweet shop's awning hangs far down on a tablet: a page's own head starts under it. */
+/** What a scene hangs beside the page's name, whole or not at all: as clear as [clear] says. */
 @Composable
-internal fun awning(): Dp = if (G.scene != Scene.Sweets) 0.dp else with(LocalDensity.current) {
-    val w = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
-    if (minOf(w.width, w.height).toDp() >= 600.dp) 32.dp else 0.dp
+internal fun BoxScope.SceneSign(clear: () -> Float) {
+    val (w, h) = signRoom() ?: return
+    ScenePiece(Scenery.Part.Sign, w, h, Modifier.align(Alignment.TopEnd).graphicsLayer { alpha = clear().coerceIn(0f, 1f) })
+}
+
+/** A scene's garland or awning along the top edge, for a page whose picture fills its top. */
+@Composable
+internal fun SceneHem(modifier: Modifier = Modifier) {
+    val high = hem()
+    if (high > 0.dp) ScenePiece(Scenery.Part.Hem, null, high, modifier.fillMaxWidth())
+}
+
+/** The top right [w] by [h] of one part of a scene, below the clock. */
+@Composable
+private fun ScenePiece(part: Scenery.Part, w: Dp?, h: Dp, modifier: Modifier) {
+    val scene = G.scene
+    val page = LocalWindowInfo.current.containerSize
+    val d = LocalDensity.current
+    val cut = with(d) { IntSize(w?.roundToPx() ?: page.width, h.roundToPx()) }
+    var art by remember(scene, page, part) { mutableStateOf(SceneArt.ready(scene, page, part)) }
+    LaunchedEffect(scene, page, part) { if (page.width > 0 && page.height > 0) art = SceneArt.paint(scene, page, d.density, part, cut) }
+    Box(modifier.windowInsetsPadding(WindowInsets.statusBars).then(if (w != null) Modifier.width(w) else Modifier).height(h).drawBehind { art?.let { drawImage(it, topLeft = Offset(size.width - it.width, 0f)) } })
+}
+
+/** The last of the day through a window: what a look for bright rooms leaves on a film's own page once its lights are down. */
+@Composable
+internal fun EveningLight(look: Palette, modifier: Modifier) = androidx.compose.foundation.Canvas(modifier) {
+    drawRect(look.ground)
+    val w = size.width; val h = size.height
+    drawCircle(Brush.radialGradient(listOf(look.halo.copy(alpha = 0.30f), look.halo.copy(alpha = 0f)), Offset(w * 0.96f, h * 0.42f), maxOf(w, h) * 0.5f), maxOf(w, h) * 0.5f, Offset(w * 0.96f, h * 0.42f))
+    // Four panes of light on the wall, leaning, soft at both ends.
+    val pane = minOf(w, h) * 0.15f
+    for (i in 0 until 4) {
+        val x = w * 0.42f + i * pane * 1.25f; val lean = -h * 0.22f
+        val p = Path().apply { moveTo(x, h * 0.30f); lineTo(x + pane, h * 0.30f); lineTo(x + pane + lean, h); lineTo(x + lean, h); close() }
+        drawPath(p, Brush.verticalGradient(0f to look.halo.copy(alpha = 0f), 0.35f to look.halo.copy(alpha = 0.10f), 1f to look.halo.copy(alpha = 0.02f), startY = h * 0.30f, endY = h))
+    }
 }
 
 /** A look's scene in small, filling a card [wide] dp wide and [ratio] times as wide as high. */

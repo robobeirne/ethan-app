@@ -1,5 +1,6 @@
 package app.aurora.touch
 
+import app.aurora.touch.design.Headed
 import app.aurora.touch.design.Icons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -50,13 +51,14 @@ fun WorldScreen(width: Int) {
     val env = LocalEnv.current
     val nav = LocalNav.current
     val load = rememberLoad("international", env.demo, env.store.profile?.id) {
-        listOf(true, false).map { films -> runCatching { env.catalog.query(internationalFilter(films).toQuery(foreignApart = true).copy(limit = 6)) }.getOrNull() }
+        listOf(true, false).map { films -> runCatching { env.catalog.query(internationalFilter(films).toQuery(foreignApart = true).copy(limit = 24)) }.getOrNull() }
     }
     val pages = (load.state as? Load.Done)?.value
     val wide = isWide(width)
     SkyBox(follow = true) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            PlaceHead("International")
+        val at = rememberScrollState()
+        ToTop { at.animateScrollTo(0) }
+        Headed("International", back = false) { Column(Modifier.fillMaxSize().verticalScroll(at)) {
             Column(Modifier.padding(horizontal = G.gutter)) {
             T("Films and series in every language but English, newest to your server first.", Type.body, color = G.inkDim)
             Gap(h = 24.dp)
@@ -70,9 +72,13 @@ fun WorldScreen(width: Int) {
             }
             if (wide) Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) { tiles(Modifier.weight(1f)) }
             else Column(verticalArrangement = Arrangement.spacedBy(16.dp)) { tiles(Modifier.fillMaxWidth()) }
-            Gap(h = foot(24))
             }
-        }
+            // The newest of each, so the page is worth more than its two doors.
+            listOf("New films" to 0, "New series" to 1).forEach { (name, i) ->
+                pages?.getOrNull(i)?.items?.takeIf { it.isNotEmpty() }?.let { l -> ShelfRow(name, l, env.catalog, wide = false, cardWidth = cardWidthDp(width).dp, onSeeAll = { nav.open(Page.Browse(internationalFilter(i == 0))) }) { nav.open(Page.Title(it.detailTarget, it.title)) } }
+            }
+            Gap(h = foot(24))
+        } }
     }
 }
 

@@ -1,0 +1,111 @@
+package app.aurora.touch.design
+
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+
+/*
+ * The small choices of a page. Only the one thing a page is for is filled; what is chosen here wears
+ * a ring (a filter) or a line under it (a part of the page).
+ */
+
+/** A filter: ringed when chosen, a faint fill otherwise, with a chevron when it opens a list. The mark is small, the target is not. */
+@Composable
+fun Chip(label: String, selected: Boolean = false, opens: Boolean = false, onClick: () -> Unit) {
+    val shape = G.pill
+    Box(Modifier.seenWhen(selected).heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick).semantics { this.selected = selected; contentDescription = label }, contentAlignment = Alignment.Center) {
+        Row(
+            Modifier.heightIn(min = 36.dp).clip(shape).background(G.fill(if (selected) 0.20f else 0.10f)).then(if (selected) Modifier.border(1.5.dp, G.ink, shape) else Modifier)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            T(label, Type.meta, color = G.ink, weight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+            if (opens) { Gap(w = 4.dp); Icon(Icons.chevronDown, null, Modifier.size(16.dp), tint = G.ink) }
+        }
+    }
+}
+
+/** A part of the page: words with a line in the accent under the open one. */
+@Composable
+fun SectionTab(label: String, selected: Boolean, onClick: () -> Unit) {
+    val haptic = LocalHapticFeedback.current
+    val line = G.accentLine
+    Box(
+        Modifier.seenWhen(selected).heightIn(min = 48.dp).clickable(role = Role.Tab) { haptic.notch(); onClick() }.semantics { this.selected = selected; contentDescription = label }.padding(horizontal = 8.dp)
+            .drawBehind { if (selected) drawRoundRect(line, Offset(0f, size.height - 6.dp.toPx()), Size(size.width, 3.dp.toPx()), CornerRadius(2.dp.toPx())) },
+        contentAlignment = Alignment.Center,
+    ) { T(label, Type.title, color = if (selected) G.ink else G.inkDim, maxLines = 1) }
+}
+
+/** Chips on one line that slides. The chosen one comes to rest inside the page's margin, and what runs on fades at the edge. */
+@Composable
+fun ChipRow(modifier: Modifier = Modifier, gap: Int = 8, content: @Composable RowScope.() -> Unit) {
+    val at = rememberScrollState()
+    Row(modifier.fillMaxWidth().edges(at).horizontalScroll(at).padding(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(gap.dp), verticalAlignment = Alignment.CenterVertically, content = content)
+}
+
+/** Comes into view when it is chosen, with the page's margin beside it. */
+@Composable
+private fun Modifier.seenWhen(on: Boolean): Modifier {
+    val seen = remember { BringIntoViewRequester() }
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    val margin = with(LocalDensity.current) { G.gutter.toPx() }
+    LaunchedEffect(on, size.width > 0) { if (on && size.width > 0) runCatching { seen.bringIntoView(Rect(-margin, 0f, size.width + margin, size.height.toFloat())) } }
+    return bringIntoViewRequester(seen).onSizeChanged { size = it }
+}
+
+/** A row that runs past the screen fades at the side where there is more, so nothing looks cut. */
+fun Modifier.edges(at: ScrollState): Modifier = edges({ at.canScrollBackward }, { at.canScrollForward })
+
+fun Modifier.edges(before: () -> Boolean, after: () -> Boolean): Modifier = graphicsLayer {
+    compositingStrategy = if (before() || after()) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+}.drawWithContent {
+    drawContent()
+    val w = 24.dp.toPx()
+    if (before()) drawRect(Brush.horizontalGradient(0f to Color.Transparent, 1f to Color.Black, startX = 0f, endX = w), size = Size(w, size.height), blendMode = BlendMode.DstIn)
+    if (after()) drawRect(Brush.horizontalGradient(0f to Color.Black, 1f to Color.Transparent, startX = size.width - w, endX = size.width), topLeft = Offset(size.width - w, 0f), size = Size(w, size.height), blendMode = BlendMode.DstIn)
+}

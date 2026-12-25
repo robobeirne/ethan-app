@@ -23,16 +23,27 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import app.aurora.touch.design.Bones
+import app.aurora.touch.design.Lifted
+import app.aurora.touch.design.Scenelet
+import app.aurora.touch.design.Skeleton
+import app.aurora.touch.design.ink
+import app.aurora.touch.design.lifts
+import app.aurora.touch.design.rememberLift
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -65,53 +76,56 @@ import app.aurora.touch.design.tap
 private val cardShape: RoundedCornerShape
     @Composable get() = RoundedCornerShape(G.rCard)
 
-/** In a black and white look a picture stays grey until its title was begun; what was begun is in colour. */
-@Composable
-internal fun Modifier.ink(item: Item): Modifier = if (G.mono && item.progress == null) grey() else this
+/** True where a card carries its three dots: the grids whose own actions live in the menu alone. */
+val LocalDots = androidx.compose.runtime.compositionLocalOf { false }
 
-private val Grey = androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(0f) })
-
-internal fun Modifier.grey(): Modifier = drawWithContent {
-    val p = androidx.compose.ui.graphics.Paint().apply { colorFilter = Grey }
-    drawContext.canvas.saveLayer(androidx.compose.ui.geometry.Rect(androidx.compose.ui.geometry.Offset.Zero, size), p)
-    drawContent()
-    drawContext.canvas.restore()
+/** The one line under a poster. Its picture says the name already, so the line gives the facts to choose by; a poster without a picture gives its name. */
+internal fun posterLine(item: Item): String {
+    if (item.posterUrl == null && item.seriesPosterUrl == null) return item.title
+    val year = item.year ?: item.releaseDate?.take(4)?.toIntOrNull() ?: item.firstAirDate?.take(4)?.toIntOrNull()
+    val long = if (item.isSeries && item.seasonCount != null) (if (item.seasonCount == 1) "1 season" else "${item.seasonCount} seasons") else app.aurora.touch.design.runtimeShort(item.totalSeconds)
+    return listOfNotNull(year?.toString(), long.ifBlank { null }).joinToString(" · ").ifBlank { item.title }
 }
 
 /**
  * A 2:3 poster as the TV draws it: one mark at the top (what is new, Top 10, a tick or the
- * unwatched count), its score at the foot and progress inside the frame. The title sits
- * under the poster on a phone, where a name helps more than on a wall of art.
+ * unwatched count), its score at the foot and progress inside the frame. The picture bears the
+ * name, so [line] under it is a fact. The picture lifts off to become the page it opens.
  */
 @Composable
-fun PosterCard(item: Item, catalog: Catalog, modifier: Modifier = Modifier, onHold: (() -> Unit)? = null, named: Boolean = true, small: Boolean = false, onTap: () -> Unit) {
+fun PosterCard(item: Item, catalog: Catalog, modifier: Modifier = Modifier, onHold: (() -> Unit)? = null, named: Boolean = true, small: Boolean = false, line: String? = null, onTap: () -> Unit) {
     val rank = LocalTopTen.current[item.detailTarget]
     val resume = LocalResumeRow.current
+    val lift = rememberLift(item)
+    val menu = onHold ?: { CardMenu.open(item, resume) }
     // A hold opens the card's menu, on every card in the app.
-    Column(modifier.origin().tap(spokenTitle(item, rank), onHold ?: { CardMenu.open(item, resume) }, onTap)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(cardShape)) {
-            Art(catalog.imageUrl(item.posterUrl ?: item.seriesPosterUrl), item.title, Modifier.fillMaxSize().ink(item))
-            item.cardScore(LocalCardScore.current)?.let { ScoreMark(it, Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = if (item.progress != null) 20.dp else 8.dp)) }
-            // For a child nothing is news: the picture alone.
-            val callout = calloutOf(item).takeUnless { KidsMode.on }
-            // One mark a card: what is new says more than what is left.
-            if (callout != null) CalloutStrip(callout, Modifier.align(Alignment.TopStart), brief = small)
-            else if (rank != null && item.progress == null) TopTenMark(Modifier.align(Alignment.TopStart))
-            else if (Changed.played(item)) Tick(Modifier.align(Alignment.TopStart))
-            else episodesLeft(item)?.let { LeftMark(it, Modifier.align(Alignment.TopStart)) }
-            item.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp)) }
+    Column(modifier.lifts(lift).tap(spokenTitle(item, rank), menu, onTap)) {
+        Box {
+            Lifted(lift, Modifier.fillMaxWidth().aspectRatio(2f / 3f), cardShape) {
+                Art(catalog.imageUrl(item.posterUrl ?: item.seriesPosterUrl), item.title, Modifier.fillMaxSize().ink(lift), grey = false)
+                item.cardScore(LocalCardScore.current)?.let { ScoreMark(it, Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = if (item.progress != null) 20.dp else 8.dp)) }
+                // For a child nothing is news: the picture alone.
+                val callout = calloutOf(item).takeUnless { KidsMode.on }
+                // One mark a card: what is new says more than what is left.
+                if (callout != null) CalloutStrip(callout, Modifier.align(Alignment.TopStart), brief = small)
+                else if (rank != null && rank <= 3 && item.progress == null) TopTenMark(Modifier.align(Alignment.TopStart))
+                else if (Changed.played(item)) Tick(Modifier.align(Alignment.TopStart))
+                else episodesLeft(item)?.let { LeftMark(it, Modifier.align(Alignment.TopStart)) }
+                item.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp)) }
+            }
+            if (LocalDots.current) MoreDots("Options for ${item.title}", Modifier.align(Alignment.TopEnd), menu)
         }
-        if (named) T(item.title, Type.caption, Modifier.padding(top = 8.dp), color = G.inkDim, maxLines = 1)
+        if (named) T(line ?: posterLine(item), Type.caption, Modifier.padding(top = 8.dp), color = G.inkDim, maxLines = 2)
     }
 }
 
 /**
  * Landscape box art, the TV's main card: backdrop, the title's logo over it, a callout strip
  * along the top, a Top 10 mark and progress inside the frame. With [still], an episode's own
- * picture and no logo.
+ * picture and no logo. [plays]: a tap plays at once, and a screen reader says so.
  */
 @Composable
-fun TitleCard(item: Item, catalog: Catalog, modifier: Modifier = Modifier, onHold: (() -> Unit)? = null, still: Boolean = false, onTap: () -> Unit) {
+fun TitleCard(item: Item, catalog: Catalog, modifier: Modifier = Modifier, onHold: (() -> Unit)? = null, still: Boolean = false, plays: Boolean = false, onTap: () -> Unit) {
     val rank = LocalTopTen.current[item.detailTarget]
     val img = when {
         still -> item.stillUrl ?: item.backdropUrl
@@ -121,9 +135,12 @@ fun TitleCard(item: Item, catalog: Catalog, modifier: Modifier = Modifier, onHol
     val name = if (item.isEpisode && !still) item.seriesTitle ?: item.title else item.title
     val resume = LocalResumeRow.current
     val menu = { CardMenu.open(item, resume) }
-    Box(modifier.origin().aspectRatio(16f / 9f).tap(spokenTitle(item, rank), onHold ?: menu, onTap).clip(cardShape)) {
-        Art(catalog.imageUrl(img), name, Modifier.fillMaxSize().ink(item))
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color(0xC8000000))))
+    val lift = rememberLift(item)
+    // Paper keeps its light: there a card's foot is a thin shade, on a dark page a deep one.
+    val foot = G.artShade.copy(alpha = if (G.light) 0.62f else 0.78f)
+    Box(modifier.lifts(lift).aspectRatio(16f / 9f).tap(spokenTitle(item, rank), onHold ?: menu, does = if (plays) "Play" else "Open", onTap = onTap)) { Lifted(lift, Modifier.fillMaxSize(), cardShape) {
+        Art(catalog.imageUrl(img), name, Modifier.fillMaxSize().ink(lift), grey = false)
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient((if (G.light) 0.56f else 0.42f) to Color.Transparent, 1f to foot)))
         val bottom = if (item.progress != null) 20.dp else 10.dp
         val logo = item.logoUrl?.takeIf { Roaming.titleArt }
         if (logo != null && !still) {
@@ -138,43 +155,40 @@ fun TitleCard(item: Item, catalog: Catalog, modifier: Modifier = Modifier, onHol
         item.cardScore(LocalCardScore.current)?.let { ScoreMark(it, Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = bottom)) }
         val callout = calloutOf(item).takeIf { item.progress == null }
         // A card in Continue Watching wears its menu, for a hold is found by few.
-        if (resume) MoreDots("Options for $name", Modifier.align(Alignment.TopEnd), menu)
+        if (resume || LocalDots.current) MoreDots("Options for $name", Modifier.align(Alignment.TopEnd), menu)
+        if (resume) {}
         else if (callout != null) CalloutStrip(callout, Modifier.align(Alignment.TopStart))
-        else if (rank != null && item.progress == null) TopTenMark(Modifier.align(Alignment.TopStart))
+        else if (rank != null && rank <= 3 && item.progress == null) TopTenMark(Modifier.align(Alignment.TopStart))
         else if (Changed.played(item) && !item.isSeries) Tick(Modifier.align(Alignment.TopStart))
         else episodesLeft(item)?.let { LeftMark(it, Modifier.align(Alignment.TopStart)) }
         item.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) }
-    }
+    } }
 }
-
-
 
 /** The old name for a wide card: an episode's still, or the title's backdrop. */
 @Composable
 fun WideCard(item: Item, catalog: Catalog, modifier: Modifier = Modifier, onHold: (() -> Unit)? = null, onTap: () -> Unit) =
     TitleCard(item, catalog, modifier, onHold, still = item.isEpisode && item.seriesTitle == null, onTap = onTap)
 
-/** A Top 10 entry: a tall outlined numeral with the poster overlapping it. */
+/** A Top 10 entry: a tall solid numeral, read at a glance, with the poster just over its edge. */
 @Composable
 fun TopTenCard(rank: Int, item: Item, catalog: Catalog, posterWidth: Dp, onHold: (() -> Unit)? = null, onTap: () -> Unit) {
-    val digits = rank.toString()
     val height = posterWidth * 1.5f
-    val numeralW = posterWidth * if (digits.length > 1) 0.95f else 0.55f
-    Box(Modifier.width(numeralW + posterWidth - 12.dp).height(height)) {
-        Numeral(digits, height, Modifier.align(Alignment.BottomStart).offset(y = height * 0.12f))
+    val size = (height.value * 0.98f).sp
+    // The numeral is measured in its own letters: a tenth and no more of it goes under the poster.
+    val style = TextStyle(fontFamily = Type.display.fontFamily, fontWeight = Type.display.fontWeight, fontStyle = Type.display.fontStyle, fontSize = size, lineHeight = size, letterSpacing = (-size.value * 0.05f).sp)
+    val measure = androidx.compose.ui.text.rememberTextMeasurer()
+    val still = androidx.compose.ui.platform.LocalDensity.current
+    // A number is a picture here: it keeps its size when the text grows.
+    val plain = androidx.compose.ui.unit.Density(still.density, 1f)
+    val wide = androidx.compose.runtime.remember(rank, style) { with(plain) { measure.measure(rank.toString(), style, density = plain).size.width.toDp() } }
+    Box(Modifier.width(wide * 0.92f + posterWidth).height(height)) {
+        CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides plain) {
+            BasicText(rank.toString(), Modifier.align(Alignment.BottomStart).offset(y = height * 0.13f).clearAndSetSemantics {}, style = style.copy(brush = Brush.verticalGradient(listOf(G.ink, G.ink.copy(alpha = 0.62f)))), softWrap = false)
+        }
         CompositionLocalProvider(LocalTopTen provides emptyMap()) {
             PosterCard(item, catalog, Modifier.align(Alignment.BottomEnd).width(posterWidth), onHold, named = false, onTap = onTap)
         }
-    }
-}
-
-@Composable
-private fun Numeral(text: String, height: Dp, modifier: Modifier) {
-    val size = (height.value * 0.92f).sp
-    val style = TextStyle(fontFamily = Type.display.fontFamily, fontWeight = Type.display.fontWeight, fontSize = size, lineHeight = size, letterSpacing = (-size.value * 0.05f).sp)
-    Box(modifier) {
-        BasicText(text, style = style.copy(color = G.ground))
-        BasicText(text, style = style.copy(color = G.ink.copy(alpha = 0.55f), drawStyle = Stroke(width = 4f)))
     }
 }
 
@@ -193,11 +207,11 @@ fun ShelfRow(
     Column(Modifier.padding(top = 24.dp)) {
         RowHead(title, onSeeAll = onSeeAll)
         Spacer(Modifier.height(10.dp))
-        LazyRow(contentPadding = PaddingValues(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
+        LazyRow(contentPadding = PaddingValues(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(if (kind == RowKind.TopTen) 16.dp else G.cardGap)) {
             itemsIndexed(items, key = { _, it -> it.id }) { i, item ->
                 val hold = onHold?.let { h -> { h(item) } }
                 when (kind) {
-                    RowKind.Wide -> TitleCard(item, catalog, Modifier.animateItem().width(cardWidth * 1.86f), hold) { onTap(item) }
+                    RowKind.Wide -> TitleCard(item, catalog, Modifier.animateItem().width(cardWidth * 1.86f), hold, plays = resume) { onTap(item) }
                     RowKind.Episodes -> TitleCard(item, catalog, Modifier.width(cardWidth * 1.86f), hold, still = true) { onTap(item) }
                     RowKind.TopTen -> TopTenCard(i + 1, item, catalog, cardWidth, hold) { onTap(item) }
                     RowKind.Posters -> PosterCard(item, catalog, Modifier.width(cardWidth), hold) { onTap(item) }
@@ -207,19 +221,43 @@ fun ShelfRow(
     }
 }
 
+/** The shapes of what is on its way. */
 @Composable
-fun Waiting(modifier: Modifier = Modifier) = Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = G.accent) }
+fun Waiting(modifier: Modifier = Modifier, bones: Bones = Bones.Shelves) = Skeleton(bones, modifier)
 
+/**
+ * What went wrong, in one line, and what to do about it in the next. A server that does not answer is
+ * named, with whether this device has a connection at all; the page tries again by itself once it has.
+ */
 @Composable
 fun Problem(message: String, modifier: Modifier = Modifier, onRetry: (() -> Unit)? = null, more: Pair<String, () -> Unit>? = null) {
-    Column(modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        // What happened in one line, what to do about it in the next.
-        val head = message.substringBefore(". ", "")
-        Box(Modifier.size(64.dp).clip(CircleShape).background(G.fill(0.08f)), contentAlignment = Alignment.Center) { Icon(Icons.alert, null, Modifier.size(28.dp), tint = G.inkDim) }
-        Spacer(Modifier.height(16.dp))
-        if (head.isNotEmpty()) { T(head, Type.headline, Modifier.widthIn(max = 420.dp), align = TextAlign.Center); Spacer(Modifier.height(8.dp)) }
-        T(message.substringAfter(". "), Type.body, Modifier.widthIn(max = 420.dp), color = G.inkDim, align = TextAlign.Center)
-        if (onRetry != null) { Spacer(Modifier.height(16.dp)); PillButton("Try again", Icons.restart, onClick = onRetry) }
+    val env = LocalEnv.current
+    val away = message == NO_SERVER
+    val o = rememberOffline()
+    var net by remember { mutableStateOf(o?.library?.reach()) }
+    val again by rememberUpdatedState(onRetry)
+    if (away && o != null) LaunchedEffect(o.library) {
+        while (true) {
+            kotlinx.coroutines.delay(2_000)
+            val now = o.library.reach()
+            if (now != net) { val was = net; net = now; if (was == app.aurora.silo.offline.Net.None) again?.invoke() }
+        }
+    }
+    val none = net == app.aurora.silo.offline.Net.None
+    val where = env.store.server?.substringAfter("://")?.takeIf { away && it.isNotBlank() && !env.demo }
+    val device = o?.device ?: "device"
+    Scenelet(
+        if (away) Icons.cloudOff else Icons.alert,
+        if (away) (if (none) "No internet connection" else "Your server isn't answering") else message.substringBefore(". ", ""),
+        if (!away) message.substringAfter(". ")
+        else if (none) "This $device is offline. The page loads by itself when the connection is back."
+        else (if (net != null) "This $device is online, so the fault is at the server or on the way to it." else "Check your connection, then try again.") + (where?.let { "\nServer: $it" } ?: ""),
+        modifier,
+    ) {
+        if (onRetry != null) { Spacer(Modifier.height(24.dp)); PillButton("Try again", Icons.restart, onClick = onRetry) }
         if (more != null) { Spacer(Modifier.height(8.dp)); PillButton(more.first, onClick = more.second) }
+        if (where != null && env.builtInServer.isBlank() && !none) { val leave = rememberSignOut(); Spacer(Modifier.height(8.dp)); PillButton("Change server", Icons.swap, onClick = {
+            Ask.put(Ask.Question("Change server?", "You sign out of $where, then type the new address.", listOf(Ask.Choice("Change server") { leave() })))
+        }) }
     }
 }

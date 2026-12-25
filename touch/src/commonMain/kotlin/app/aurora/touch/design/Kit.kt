@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -76,7 +77,7 @@ fun PillButton(
     Row(
         modifier.combinedClickable(onClick = onClick, role = Role.Button, onClickLabel = label ?: text)
             .semantics { (label ?: text)?.let { contentDescription = it } }
-            .clip(CircleShape).background(bg)
+            .clip(G.pill).background(bg)
             .heightIn(min = 48.dp).padding(horizontal = if (text == null) 12.dp else 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -96,7 +97,7 @@ fun PlayPill(text: String, modifier: Modifier = Modifier, icon: ImageVector = Ic
     val ink = G.onMain
     Row(
         modifier.combinedClickable(onClick = onClick, role = Role.Button, onClickLabel = text).semantics { contentDescription = text }
-            .clip(CircleShape).background(G.main).heightIn(min = 52.dp).padding(horizontal = 24.dp, vertical = 8.dp),
+            .clip(G.pill).background(G.main).heightIn(min = 52.dp).padding(horizontal = 24.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, null, Modifier.size(22.dp), tint = ink)
@@ -110,7 +111,7 @@ fun PlayPill(text: String, modifier: Modifier = Modifier, icon: ImageVector = Ic
 fun WordButton(word: String, modifier: Modifier = Modifier, label: String = word, active: Boolean = false, onClick: () -> Unit, mark: @Composable () -> Unit) {
     Column(
         modifier.combinedClickable(onClick = onClick, role = Role.Button, onClickLabel = label).semantics { contentDescription = label }
-            .defaultMinSize(minWidth = 72.dp, minHeight = 60.dp).padding(horizontal = 4.dp, vertical = 8.dp),
+            .defaultMinSize(minWidth = 60.dp, minHeight = 60.dp).padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
     ) {
         Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) { mark() }
@@ -144,8 +145,8 @@ fun FactsLine(item: Item, modifier: Modifier = Modifier, watched: Boolean = item
 
 @Composable
 fun ProgressLine(fraction: Float, modifier: Modifier = Modifier, height: Dp = 4.dp, onArt: Boolean = true) {
-    Box(modifier.height(height).clip(CircleShape).background(if (onArt) Color(0x66FFFFFF) else G.fill(0.2f))) {
-        Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0f, 1f)).clip(CircleShape).background(if (onArt) Color.White else G.ink))
+    Box(modifier.height(height).clip(G.pill).background(if (onArt) Color(0x66FFFFFF) else G.fill(0.2f))) {
+        Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0f, 1f)).clip(G.pill).background(if (onArt) Color.White else G.ink))
     }
 }
 
@@ -160,7 +161,7 @@ fun Badge(text: String, modifier: Modifier = Modifier) {
 /** A title's score on its artwork: "8.3" or "93%" in a dark tab. */
 @Composable
 fun ScoreMark(text: String, modifier: Modifier) {
-    Box(modifier.heightIn(min = 24.dp).clip(CircleShape).background(MarkGround).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+    Box(modifier.heightIn(min = 24.dp).clip(G.pill).background(MarkGround).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
         T(text, Type.caption, color = Color.White, weight = FontWeight.SemiBold, maxLines = 1)
     }
 }
@@ -211,7 +212,7 @@ private val MarkGround = Color(0xB80F0F12)
 /** The one mark a card may wear, always the same: small, dark, white letters, at the picture's top left. */
 @Composable
 fun Mark(modifier: Modifier, tight: Boolean = false, content: @Composable BoxScope.() -> Unit) {
-    Box(modifier.padding(8.dp).defaultMinSize(minWidth = 24.dp, minHeight = 24.dp).clip(CircleShape).background(MarkGround).padding(horizontal = if (tight) 4.dp else 8.dp), contentAlignment = Alignment.Center, content = content)
+    Box(modifier.padding(8.dp).defaultMinSize(minWidth = 24.dp, minHeight = 24.dp).clip(G.pill).background(MarkGround).padding(horizontal = if (tight) 4.dp else 8.dp), contentAlignment = Alignment.Center, content = content)
 }
 
 @Composable
@@ -361,19 +362,19 @@ fun MetaLine(item: Item, modifier: Modifier = Modifier, ends: Boolean = false) {
     }
 }
 
-/** Title logo when the server has one, else the title set large. */
+/** Title logo when the server has one, else the title set large. Logos are drawn for dark pictures: on a bright page the name is set in type. */
 @Composable
 fun TitleArt(item: Item, imageUrl: (String?) -> String?, modifier: Modifier = Modifier, maxWidth: Dp = 280.dp, height: Dp = 72.dp, center: Boolean = false) {
     val logo = item.logoUrl
     val name = if (item.isEpisode) item.seriesTitle ?: item.title else item.title
-    if (logo != null) {
+    if (logo != null && !G.light) {
         Art(imageUrl(logo), name, modifier.widthIn(max = maxWidth).fillMaxWidth().height(height), scale = ContentScale.Fit,
             alignment = if (center) Alignment.BottomCenter else Alignment.BottomStart, placeholder = Color.Transparent, logo = true)
     } else {
         Box(modifier.widthIn(max = maxWidth + 80.dp).height(height), contentAlignment = if (center) Alignment.BottomCenter else Alignment.BottomStart) {
-            val long = name.length > 16
-            val size = if (long) (if (height >= 60.dp) 28 else 20) else (if (height >= 60.dp) 40 else 28)
-            T(name, Type.display.copy(fontSize = size.sp, lineHeight = (size * 1.08f).sp), maxLines = if (long) 2 else 1, shadow = true,
+            // The largest step of the scale at which the name stands on two lines at most.
+            val style = when { height < 60.dp -> Type.tile; name.length > 16 -> Type.page; else -> Type.display }
+            T(name, style, maxLines = if (name.length > 16) 2 else 1, shadow = true,
                 align = if (center) androidx.compose.ui.text.style.TextAlign.Center else null)
         }
     }
@@ -383,14 +384,18 @@ fun TitleArt(item: Item, imageUrl: (String?) -> String?, modifier: Modifier = Mo
 @Composable
 fun RowHead(title: String, modifier: Modifier = Modifier, onSeeAll: (() -> Unit)? = null) {
     Row(modifier.fillMaxWidth().padding(horizontal = G.gutter), verticalAlignment = Alignment.CenterVertically) {
-        T(app.aurora.silo.look.RowNames.plain(title), Type.lead, Modifier.weight(1f), maxLines = 1)
+        T(app.aurora.silo.look.RowNames.plain(title), Type.lead, Modifier.weight(1f).semantics { heading() }, maxLines = 2)
         if (onSeeAll != null) Box(Modifier.heightIn(min = 48.dp).combinedClickable(onClick = onSeeAll, role = Role.Button).semantics { contentDescription = "See all, $title" }.padding(start = 12.dp), contentAlignment = Alignment.Center) { T("See all", Type.label, color = G.inkDim) }
     }
 }
 
+/** A tap that opens something, with an optional hold. */
+fun Modifier.tap(label: String, onHold: (() -> Unit)?, onTap: () -> Unit): Modifier = tap(label, onHold, "Open", onTap)
+
+/** What a finger does to a card. [does] is what a tap brings, in a word, for a screen reader. */
 @OptIn(ExperimentalFoundationApi::class)
-fun Modifier.tap(label: String, onHold: (() -> Unit)?, onTap: () -> Unit): Modifier =
-    combinedClickable(onClick = onTap, onLongClick = onHold, onClickLabel = "Open", onLongClickLabel = if (onHold != null) "More" else null)
+fun Modifier.tap(label: String, onHold: (() -> Unit)?, does: String, onTap: () -> Unit): Modifier =
+    combinedClickable(onClick = onTap, onLongClick = onHold, onClickLabel = does, onLongClickLabel = if (onHold != null) "More" else null)
         .semantics { contentDescription = label; role = Role.Button }
 
 @Composable

@@ -1,6 +1,5 @@
 package app.aurora.touch
 
-import app.aurora.touch.design.Icons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,9 +18,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -36,18 +38,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.aurora.silo.Item
 import app.aurora.silo.PlayRequest
 import app.aurora.touch.design.G
 import app.aurora.touch.design.Gap
+import app.aurora.touch.design.Icons
 import app.aurora.touch.design.ProgressLine
 import app.aurora.touch.design.SkyBox
 import app.aurora.touch.design.T
@@ -87,21 +88,24 @@ fun SimpleShell() {
                 is Load.Failed -> Problem(s.message, onRetry = load::retry)
                 is Load.Done -> {
                     val items = remember(s.value, at) { easyItems(s.value, at) }
+                    // Two to a line from a small tablet on: more than one choice, and every name above the bar.
+                    val cols = if (windowWide() >= 600) 2 else 1
+                    val whole: androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
                     key(at) {
-                        LazyColumn(Modifier.fillMaxSize().widthIn(max = 640.dp), rememberLazyListState(), contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-                            item(key = "hello") {
+                        LazyVerticalGrid(GridCells.Fixed(cols), Modifier.fillMaxSize().widthIn(max = 1200.dp), rememberLazyGridState(), horizontalArrangement = Arrangement.spacedBy(24.dp), contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                            item(key = "hello", span = whole) {
                                 Column(Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(top = 16.dp)) {
-                                    T(env.store.profile?.name?.let { "Hello, $it" } ?: "Hello", Type.display, size = 40.sp)
-                                    T("Tap a picture to watch it.", Type.body, size = 20.sp)
+                                    T(env.store.profile?.name?.let { "Hello, $it" } ?: "Hello", Type.display)
+                                    T("Tap a picture to watch it.", Type.lead, color = G.inkDim)
                                 }
                             }
-                            if (items.isEmpty()) item(key = "none") { T(if (at == Easy.CarryOn) "Nothing begun yet. Tap Films or Series below." else "Nothing here yet.", Type.lead, size = 28.sp) }
+                            if (items.isEmpty()) item(key = "none", span = whole) { T(if (at == Easy.CarryOn) "Nothing begun yet. Tap Films or Series below." else "Nothing here yet.", Type.headline) }
                             items(items, key = { it.id }) { EasyCard(it) }
-                            item(key = "leave") {
+                            item(key = "leave", span = whole) {
                                 Row(Modifier.heightIn(min = 56.dp).clickable(role = Role.Button) { asking = true }.semantics { contentDescription = "Grown-ups" }.padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Icon(Icons.lock, null, Modifier.size(22.dp), tint = G.muted)
                                     Gap(w = 8.dp)
-                                    T("Grown-ups", Type.title, color = G.muted, size = 20.sp)
+                                    T("Grown-ups", Type.lead, color = G.muted)
                                 }
                             }
                         }
@@ -116,7 +120,7 @@ fun SimpleShell() {
                     Modifier.weight(1f).heightIn(min = 68.dp).clickable(role = Role.Tab) { at = e }.semantics { selected = on; contentDescription = e.word }
                         .clip(RoundedCornerShape(G.rPanel)).background(if (on) G.ink else G.fill(0.12f)).padding(horizontal = 8.dp, vertical = 24.dp),
                     contentAlignment = Alignment.Center,
-                ) { T(e.word, Type.lead, color = if (on) G.ground else G.ink, size = 20.sp, weight = FontWeight.Bold, maxLines = 1) }
+                ) { T(e.word, Type.lead, color = if (on) G.ground else G.ink, weight = FontWeight.Bold, maxLines = 1) }
             }
         }
     } }
@@ -146,7 +150,7 @@ private fun EasyCard(item: Item) {
             item.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter).padding(16.dp).fillMaxWidth(), height = 7.dp) }
         }
         Gap(h = 12.dp)
-        T(name, Type.headline, size = 28.sp, maxLines = 2)
-        item.episodeLabel?.takeIf { item.isEpisode }?.let { T(it, Type.body, size = 20.sp, maxLines = 1) }
+        T(name, Type.headline, maxLines = 2)
+        item.episodeLabel?.takeIf { item.isEpisode }?.let { T(it, Type.lead, color = G.inkDim, maxLines = 1) }
     }
 }

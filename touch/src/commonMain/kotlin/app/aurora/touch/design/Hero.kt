@@ -1,0 +1,195 @@
+package app.aurora.touch.design
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.toSize
+import app.aurora.touch.Art
+import app.aurora.touch.Seen
+import kotlin.math.roundToInt
+
+/*
+ * One picture from a card to its page. A card says what it shows and where (Lift). The page says where
+ * its own picture stands (Landing). While a page opens or closes the picture travels between the two,
+ * and the page's words come after it. PageStack flies it.
+ */
+
+/** What the cards last touched were of, so the page one of them opens has its picture and its name at once, before the server answers. */
+object Glance {
+    private val kept = LinkedHashMap<String, app.aurora.silo.Item>()
+    fun keep(item: app.aurora.silo.Item) { kept.remove(item.detailTarget); kept[item.detailTarget] = item; while (kept.size > 24) kept.remove(kept.keys.first()) }
+    fun of(id: String): app.aurora.silo.Item? = kept[id]
+}
+
+/** A card's picture, ready to become the head of the page it opens. */
+@Stable
+class Lift(private val item: app.aurora.silo.Item? = null) {
+    internal var at: LayoutCoordinates? = null
+    internal var face: (@Composable BoxScope.() -> Unit)? = null
+    internal var shape: Shape = RectangleShape
+    private var last: Rect? = null
+    /** True while a finger is on the card. */
+    var down by mutableStateOf(false)
+        internal set
+    /** True while the picture is away from its card. */
+    var away: () -> Boolean by mutableStateOf({ false })
+
+    /** Where the picture stands in the window now, or last stood. */
+    fun rect(): Rect? {
+        at?.takeIf { it.isAttached }?.let { last = Rect(it.positionInRoot(), it.size.toSize()) }
+        return last?.takeIf { it.width > 0f && it.height > 0f }
+    }
+
+    companion object {
+        /** The card the finger last came down on. Every new touch clears it first. */
+        private var next: Lift? = null
+        fun clear() { next = null }
+        internal fun mark(l: Lift) { l.rect(); l.item?.let(Glance::keep); next = l }
+        fun take(): Lift? = next.also { next = null }
+    }
+}
+
+@Composable
+fun rememberLift(item: app.aurora.silo.Item? = null): Lift = remember(item?.id) { Lift(item) }
+
+/** On what a finger presses: remembers whose picture opens the next page. */
+fun Modifier.lifts(l: Lift): Modifier = pointerInput(l) {
+    awaitPointerEventScope {
+        while (true) {
+            val e = awaitPointerEvent(PointerEventPass.Initial)
+            if (e.changes.any { it.pressed && !it.previousPressed }) { l.down = true; Lift.mark(l) }
+            if (e.changes.none { it.pressed }) l.down = false
+        }
+    }
+}
+
+/** The picture of a card that may lift off it. */
+@Composable
+fun Lifted(l: Lift, modifier: Modifier, shape: Shape, content: @Composable BoxScope.() -> Unit) {
+    l.face = content; l.shape = shape
+    Box(modifier.onGloballyPositioned { l.at = it }.graphicsLayer { alpha = if (l.away()) 0f else 1f }.clip(shape), content = content)
+}
+
+/** Where a page's own picture stands. */
+@Stable
+class Landing {
+    var rect by mutableStateOf<Rect?>(null)
+        internal set
+    var shape: Shape by mutableStateOf(RectangleShape)
+        internal set
+    internal var draw by mutableStateOf<(@Composable (settled: () -> Float) -> Unit)?>(null)
+    /** True while the picture is on its way: the page then shows neither it nor its own sky. */
+    var aloft: () -> Boolean by mutableStateOf({ false })
+        internal set
+}
+
+val LocalLanding = staticCompositionLocalOf<Landing?> { null }
+
+/** The one picture of a page that a card's picture turns into. [content] hears how far it has settled: 1 in place. */
+@Composable
+fun Lands(modifier: Modifier, shape: Shape = RectangleShape, content: @Composable (settled: () -> Float) -> Unit) {
+    val land = LocalLanding.current
+    val now by rememberUpdatedState(content)
+    if (land != null) DisposableEffect(land, shape) {
+        val mine: @Composable (() -> Float) -> Unit = { now(it) }
+        land.draw = mine; land.shape = shape
+        onDispose { if (land.draw === mine) { land.draw = null; land.rect = null } }
+    }
+    Box(modifier.onGloballyPositioned { land?.rect = Rect(it.positionInRoot(), it.size.toSize()) }.graphicsLayer { alpha = if (land?.aloft?.invoke() == true) 0f else 1f }.clip(shape)) { content(Settled) }
+}
+
+private val Settled: () -> Float = { 1f }
+
+/** How a big picture gives way to the page: its left side from [left] and its foot from [foot], in shares of the box. 0 and 1 leave them whole. */
+class Melt(val left: Float = 0f, val foot: Float = 1f)
+
+/**
+ * The big picture of a page. It is moved so that its subject stands in [free], the part of the box no
+ * words cover, and melts into the page where [melt] says. The subject is found once on the device.
+ */
+@Composable
+fun HeroArt(url: String?, name: String, modifier: Modifier, free: Rect, melt: Melt, grey: Boolean = false, settled: () -> Float = Settled, onSeen: ((Seen) -> Unit)? = null) {
+    var at by remember(url) { mutableStateOf(url?.let { Subject.known(it)?.subject ?: if (it.startsWith("demo:")) DemoScenes.subject(it) else null }) }
+    val spareLeft = if (melt.left > 0f) 0.24f else 0f
+    val spareFoot = if (melt.foot < 1f) 0.16f else 0f
+    fun lie(box: Size): Rect {
+        val end = Subject.place(box, HERO, at, free, spareLeft, spareFoot); val k = settled()
+        if (k >= 1f) return end
+        val from = Subject.place(box, HERO, null, free)
+        return androidx.compose.ui.geometry.lerp(from, end, k.coerceAtLeast(0f))
+    }
+    val soft = Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+        drawContent()
+        val k = settled().coerceIn(0f, 1f); val pic = lie(size)
+        fun dim(a: Float) = Color.Black.copy(alpha = 1f - (1f - a) * k)
+        if (melt.left > 0f) { val x = pic.left.coerceAtLeast(0f); drawRect(Brush.horizontalGradient(0f to dim(0f), 0.5f to dim(0.55f), 1f to Color.Black, startX = x, endX = x + size.width * melt.left), blendMode = BlendMode.DstIn) }
+        if (melt.foot < 1f) { val y = minOf(pic.bottom, size.height); val from = size.height * melt.foot - (size.height - y); drawRect(Brush.verticalGradient(0f to Color.Black, 0.6f to dim(0.34f), 1f to dim(0f), startY = from, endY = y), blendMode = BlendMode.DstIn) }
+    }
+    Box(modifier.then(if (melt.left > 0f || melt.foot < 1f) soft else Modifier).grey(grey)) {
+        Art(url, name, Modifier.layout { m, c ->
+            val r = lie(Size(c.maxWidth.toFloat(), c.maxHeight.toFloat()))
+            val p = m.measure(Constraints.fixed(r.width.roundToInt(), r.height.roundToInt()))
+            layout(c.maxWidth, c.maxHeight) { p.place(r.left.roundToInt(), r.top.roundToInt()) }
+        }, placeholder = Color.Transparent, grey = false, onSeen = { s -> if (s.subject != null) at = s.subject; onSeen?.invoke(s) })
+    }
+}
+
+/** The shape of a film's own picture. */
+private const val HERO = 16f / 9f
+
+/** Black and white, all of it or none. */
+fun Modifier.grey(on: Boolean = true): Modifier = if (!on) this else grey { 1f }
+
+/** Black and white by [much], 0 to 1, read as it draws. */
+fun Modifier.grey(much: () -> Float): Modifier = drawWithContent {
+    val g = much()
+    if (g <= 0.01f) drawContent() else {
+        val p = Paint().apply { colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(1f - g) }) }
+        drawContext.canvas.saveLayer(Rect(Offset.Zero, size), p)
+        drawContent()
+        drawContext.canvas.restore()
+    }
+}
+
+/** In a black and white look every picture is grey, and the one under a finger comes into colour. */
+@Composable
+fun Modifier.ink(l: Lift? = null): Modifier {
+    if (!G.mono) return this
+    if (l == null) return grey()
+    val g by animateFloatAsState(if (l.down) 0f else 1f, tween(Motion.QUICK), label = "ink")
+    return grey { g }
+}
+

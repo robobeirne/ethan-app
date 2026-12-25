@@ -1,5 +1,12 @@
 package app.aurora.touch
 
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.layout.heightIn
+import app.aurora.touch.design.Lifted
+import app.aurora.touch.design.lifts
+import app.aurora.touch.design.rememberLift
 import app.aurora.touch.design.Icons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -62,7 +69,7 @@ internal val tileShape: RoundedCornerShape
 fun <T> TileStrip(title: String, items: List<T>, key: (T) -> Any, allLabel: String? = null, allSize: Pair<Dp, Dp> = 160.dp to 90.dp, onAll: (() -> Unit)? = null, tile: @Composable (T) -> Unit) {
     Column(Modifier.padding(top = 24.dp)) {
         Row(Modifier.padding(horizontal = G.gutter), verticalAlignment = Alignment.Bottom) {
-            T(title, Type.lead)
+            T(title, Type.lead, Modifier.semantics { heading() })
             Gap(w = 8.dp)
             T("${items.size}", Type.meta, Modifier.padding(bottom = 1.dp), color = G.muted)
         }
@@ -89,19 +96,21 @@ fun AllTile(label: String, modifier: Modifier, onClick: () -> Unit) {
 /** Doors as a strip: each wears the picture of its best title under its own colour. */
 @Composable
 fun DoorStrip(title: String, doors: List<Door>, word: String, onOpen: (Door) -> Unit) =
-    TileStrip(title, doors, { it.key }) { d -> DoorTile(d, word, Modifier.size(140.dp, 74.dp)) { onOpen(d) } }
+    TileStrip(title, doors, { it.key }) { d -> DoorTile(d, word, Modifier.size(172.dp, 84.dp)) { onOpen(d) } }
 
+/** A door: its word on a clear plate of colour at the left, its picture whole at the right, one running into the other. */
 @Composable
 fun DoorTile(d: Door, word: String, modifier: Modifier, onClick: () -> Unit) {
     val env = LocalEnv.current
-    val colour = G.tone(Color(d.tint))
-    Box(modifier.clip(tileShape).tap("${d.name}, $word", null, onClick)) {
-        Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(colour.copy(alpha = 0.95f).compositeOver(Color.Black), colour.copy(alpha = 0.45f).compositeOver(Color.Black)))))
-        if (d.art != null) {
-            Art(env.catalog.imageUrl(d.art) ?: d.art, d.name, Modifier.fillMaxSize().then(if (G.mono) Modifier.grey() else Modifier), placeholder = Color.Transparent)
-            Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(colour.copy(alpha = 0.55f), Color.Black.copy(alpha = 0.72f)))))
+    val plate = lerp(Color.Black, G.tone(Color(d.tint)), 0.42f)
+    Box(modifier.clip(tileShape).background(plate).tap("${d.name}, $word", null, onClick)) {
+        if (d.art != null) Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.66f)) {
+            Art(env.catalog.imageUrl(d.art) ?: d.art, d.name, Modifier.fillMaxSize(), placeholder = Color.Transparent)
+            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to plate, 0.5f to plate.copy(alpha = 0.35f), 1f to plate.copy(alpha = 0f))))
         }
-        T(d.name, Type.tile, Modifier.align(Alignment.BottomStart).padding(start = 8.dp, end = 8.dp, bottom = 8.dp), color = Color.White, maxLines = 2, shadow = true)
+        // The word never lies on the bright part of the picture.
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to plate.copy(alpha = 0.8f))))
+        T(d.name, Type.tile, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp), color = Color.White, maxLines = 2, shadow = true)
     }
 }
 
@@ -160,10 +169,11 @@ fun SagaCard(r: SagaRoad, modifier: Modifier = Modifier.fillMaxWidth(), onClick:
     val owned = r.stops.filter { it.owned }
     val fan = (listOfNotNull(r.next) + owned).distinctBy { it.item!!.id }.take(3)
     val countdown = remember(r.saga.id) { finaleLine(r.saga, app.aurora.silo.today()) }
-    Box(modifier.height(112.dp).clip(tileShape).tap("${r.saga.name}. ${roadLine(r)}. ${roadNext(r)}", null, onClick)) {
+    val lift = rememberLift()
+    Box(modifier.heightIn(min = 112.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min).lifts(lift).clip(tileShape).tap("${r.saga.name}. ${roadLine(r)}. ${roadNext(r)}", null, onClick)) {
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(G.wash(tint, 0.3f), G.surface))))
         Row(Modifier.fillMaxSize().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(56.dp + 22.dp * (fan.size - 1).coerceAtLeast(0)).fillMaxHeight()) {
+            Lifted(lift, Modifier.width(56.dp + 22.dp * (fan.size - 1).coerceAtLeast(0)).height(96.dp), RoundedCornerShape(G.rSmall)) {
                 fan.reversed().forEachIndexed { i, s ->
                     val at = fan.size - 1 - i
                     val item = s.item!!
@@ -174,12 +184,12 @@ fun SagaCard(r: SagaRoad, modifier: Modifier = Modifier.fillMaxWidth(), onClick:
             Gap(w = 12.dp)
             Column(Modifier.weight(1f)) {
                 T(r.saga.name, Type.tile, color = G.lit(tint), maxLines = 1)
-                T(roadLine(r), Type.caption, color = G.inkDim, maxLines = 1)
+                T(roadLine(r), Type.caption, color = G.inkDim, maxLines = 2)
                 Gap(h = 8.dp)
                 ProgressLine(r.progress, Modifier.fillMaxWidth(0.9f), onArt = false)
                 Gap(h = 8.dp)
                 // One line of news: the film still to come, else where to go on.
-                T(countdown ?: roadNext(r), Type.caption, color = if (countdown != null) G.lit(tint) else G.muted, maxLines = 1)
+                T(countdown ?: roadNext(r), Type.caption, color = if (countdown != null) G.lit(tint) else G.muted, maxLines = 2)
             }
         }
         if (r.complete) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(20.dp).background(tint, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
@@ -192,7 +202,7 @@ fun SagaCard(r: SagaRoad, modifier: Modifier = Modifier.fillMaxWidth(), onClick:
 @Composable
 fun ShelfHeading(title: String, size: Int, modifier: Modifier = Modifier) {
     Row(modifier.padding(top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
-        T(title, Type.lead)
+        T(title, Type.lead, Modifier.semantics { heading() })
         Gap(w = 8.dp)
         T("$size", Type.meta, Modifier.padding(bottom = 1.dp), color = G.muted)
     }
