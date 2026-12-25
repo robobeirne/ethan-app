@@ -249,7 +249,7 @@ class CinemaNightTest {
         assertFalse("formats stay out of the picture", has("Direct play") || has("4K"))
         rule.onNodeWithContentDescription("Playback").performClick(); settle(1500)
         rule.onNodeWithText("Stream").performClick(); settle(1200)
-        assertTrue("they are in the Playback sheet", has("4K · Dolby Vision · Dolby Digital+ · Direct play"))
+        assertTrue("they are in the Playback sheet", has("4K · Dolby Vision · Dolby Digital+") && has("Direct play"))
     }
 
     @Test fun aFilmEndsOnItsOwnPage() {

@@ -45,7 +45,7 @@ fun EmptyPage(title: String, text: String, icon: ImageVector, button: String, mo
         Gap(h = 8.dp)
         T(text, Type.body, maxLines = 4)
         Gap(h = 24.dp)
-        PillButton(button, onClick = onClick, focusRequester = fr)
+        PillButton(button, onClick = onClick, focusRequester = fr, lead = true)
     }
     if (grab) LaunchedEffect(Unit) { fr.focusSoon() }
 }

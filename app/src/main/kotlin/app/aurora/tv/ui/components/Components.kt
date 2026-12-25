@@ -349,7 +349,7 @@ fun PillButton(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 ) {
-                    if (icon != null) Icon(icon, 20.dp, if (active && !f) G.accent else fg)
+                    if (icon != null) Icon(icon, 20.dp, fg)
                     else if (active) Icon(Icons.check, 16.dp, fg)
                     if (text != null) T(text, Type.label, color = fg, maxLines = 1)
                 }
