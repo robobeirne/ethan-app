@@ -349,15 +349,15 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
      */
     fun markWatched(fromMore: Boolean) {
         val on = !watched
-        fun set(v: Boolean, then: () -> Unit) {
-            watched = v; marked = v
-            scope.launch {
-                runCatching { graph.catalog.setWatched(item.id, v) }.onSuccess { if (item.isSeries) DetailsMemo.clear(); changed++; then(); reload() }
-                    .onFailure { watched = !v; marked = null; Toast.show("Couldn’t reach Silo. Try again.") }
-            }
-        }
         val mark = {
-            set(on) { app.aurora.tv.ui.components.Undo.after(if (on) "Marked as watched" else "Marked as unwatched") { set(!on) { Toast.show("Undone") } } }
+            watched = on; marked = on
+            app.aurora.tv.ui.components.mark(scope, graph.catalog, on, if (on) "Marked as watched" else "Marked as unwatched",
+                { app.aurora.silo.WatchState.of(graph.catalog, item) }, { graph.catalog.setWatched(item.id, on) }, failed = { watched = !on; marked = null }) { undone ->
+                // After Undo every episode has its own mark again, so the server's word counts.
+                watched = on != undone; marked = on.takeIf { !undone }
+                if (item.isSeries) DetailsMemo.clear()
+                changed++; reload()
+            }
         }
         val ask = {
             app.aurora.tv.ui.components.Confirm.ask(app.aurora.tv.ui.components.seriesMarkTitle(item.title, on),
@@ -733,14 +733,12 @@ private fun EpisodesPanel(series: Item, next: Item?, changed: Int, onMarked: () 
 
     /** Marks every episode of [s]. Silo takes the season's own id; a server without one gets each episode in turn. */
     fun markSeason(s: Season, on: Boolean) {
-        scope.launch {
-            runCatching {
+        app.aurora.tv.ui.components.mark(scope, graph.catalog, on, "${seasonName(s)} marked as ${if (on) "watched" else "unwatched"}",
+            { app.aurora.silo.WatchState.of(graph.catalog, series.id, s) }, {
                 val id = s.contentId
                 if (id != null) graph.catalog.setWatched(id, on)
                 else graph.catalog.episodes(series.id, s.number).filter { it.played != on }.forEach { graph.catalog.setWatched(it.id, on) }
-            }.onSuccess { Toast.show("${seasonName(s)} marked as ${if (on) "watched" else "unwatched"}"); DetailsMemo.clear(); onMarked() }
-                .onFailure { Toast.show("Couldn’t reach Silo. Try again.") }
-        }
+            }) { DetailsMemo.clear(); onMarked() }
     }
     fun askSeason(s: Season) = app.aurora.tv.ui.components.Confirm.ask(
         "Mark all of ${seasonName(s)}?",

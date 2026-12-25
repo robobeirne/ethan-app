@@ -47,6 +47,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import app.aurora.silo.Catalog
 import app.aurora.silo.HomeSection
+import app.aurora.silo.WatchState
 import app.aurora.silo.Item
 import app.aurora.silo.PlayRequest
 import app.aurora.tv.ui.nav.Navigator
@@ -207,11 +208,7 @@ fun cardActions(
     })
     val watched = item.played
     add(MenuAction(if (watched) "Mark as unwatched" else "Mark as watched", Icons.check, apart = !(resumable && !item.isSeries && canClearProgress)) {
-        fun set(on: Boolean, then: () -> Unit) = scope.launch {
-            runCatching { catalog.setWatched(item.id, on) }.onSuccess { then() }.onFailure { Toast.show("Couldn’t reach Silo. Try again.") }
-            refresh()
-        }
-        val mark = { set(!watched) { Undo.after(if (watched) "Marked as unwatched" else "Marked as watched") { set(watched) { Toast.show("Undone") } } }; Unit }
+        val mark = { mark(scope, catalog, !watched, if (watched) "Marked as unwatched" else "Marked as watched", { WatchState.of(catalog, item) }, { catalog.setWatched(item.id, !watched) }) { refresh() } }
         // A whole series changes many episodes in one press: ask first.
         if (item.isSeries) Confirm.ask(seriesMarkTitle(item.title, !watched), seriesMarkDetail(!watched), seriesMarkYes(!watched) to mark) else mark()
     })

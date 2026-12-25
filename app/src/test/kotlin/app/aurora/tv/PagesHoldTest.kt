@@ -17,6 +17,7 @@ import app.aurora.tv.ui.screens.SearchMemo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import kotlinx.coroutines.launch
 import org.junit.Test
 
 private val L = Key.DirectionLeft; private val R = Key.DirectionRight; private val D = Key.DirectionDown; private val U = Key.DirectionUp
@@ -89,6 +90,24 @@ class UndoStandsTest : HonestBase() {
         hideOne()
         keys(listOf(Key.DirectionCenter), 1500); keys(listOf(D), 500)
         assertEquals("no offer follows to another page", null, Undo.text)
+    }
+
+    @Test fun aMarkTakenBackGivesThePlaceBackToo() {
+        show(Route.Main(Tab.Home)); settle(1500)
+        fun <T> ask(block: suspend () -> T): T { var out: T? = null; Undo.scope.launch { out = block() }; settle(600); return out!! }
+        val half = ask { graph.catalog.home().first { it.isResumeRow }.items.first { !it.isEpisode && it.resumeSeconds > 0 } }
+        keys(listOf(D), 900)
+        repeat(8) { if (!focusedLabel().contains(half.title)) keys(listOf(R), 400) }
+        assertTrue("on ${half.title}: ${focusedLabel()}", focusedLabel().contains(half.title))
+        keys(listOf(Key.Menu), 900)
+        repeat(12) { if (!focusedLabel().startsWith("Mark as watched")) keys(listOf(D), 200) }
+        keys(listOf(Key.DirectionCenter), 2500)
+        assertEquals("Marked as watched", Undo.text)
+        assertTrue("the server has it, and the place is gone", ask { graph.catalog.item(half.id) }.let { it.played && it.resumeSeconds == 0.0 })
+        rule.runOnUiThread { Undo.take() }; settle(2500)
+        val now = ask { graph.catalog.item(half.id) }
+        assertFalse("unwatched again", now.played)
+        assertEquals("and where it was", half.resumeSeconds, now.resumeSeconds, 1.0)
     }
 }
 
