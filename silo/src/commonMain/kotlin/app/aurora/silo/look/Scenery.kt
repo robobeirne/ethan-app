@@ -63,16 +63,16 @@ object Scenery {
     }
 
     private fun down(h: Float, vararg s: Pair<Float, Long>, path: String? = null) = Mark.Run(0f, 0f, 0f, h, s.toList(), path)
-    private fun alpha(c: Long, a: Float): Long = (c and 0xFFFFFF) or ((a.coerceIn(0f, 1f) * 255).toLong() shl 24)
-    private fun n(v: Float): String { val r = kotlin.math.round(v * 10) / 10; return r.toString() }
-    private fun mix(a: Long, b: Long, t: Float): Long {
+    internal fun alpha(c: Long, a: Float): Long = (c and 0xFFFFFF) or ((a.coerceIn(0f, 1f) * 255).toLong() shl 24)
+    internal fun n(v: Float): String { val r = kotlin.math.round(v * 10) / 10; return r.toString() }
+    internal fun mix(a: Long, b: Long, t: Float): Long {
         fun ch(s: Int): Long { val x = (a shr s) and 0xFF; val y = (b shr s) and 0xFF; return (x + (y - x) * t).toLong().coerceIn(0, 255) shl s }
         return 0xFF000000 or ch(16) or ch(8) or ch(0)
     }
-    private fun circle(x: Float, y: Float, r: Float) = "M${n(x - r)},${n(y)} a${n(r)},${n(r)} 0 1,0 ${n(2 * r)},0 a${n(r)},${n(r)} 0 1,0 ${n(-2 * r)},0 Z"
+    internal fun circle(x: Float, y: Float, r: Float) = "M${n(x - r)},${n(y)} a${n(r)},${n(r)} 0 1,0 ${n(2 * r)},0 a${n(r)},${n(r)} 0 1,0 ${n(-2 * r)},0 Z"
 
     /** A beam of light from ([x],0) to the foot, leaning by [lean], soft on both sides: its strength runs out towards each edge. */
-    private fun beam(x: Float, wide: Float, lean: Float, h: Float, a: Float, c: Long = 0xFFFFFF): Mark {
+    internal fun beam(x: Float, wide: Float, lean: Float, h: Float, a: Float, c: Long = 0xFFFFFF): Mark {
         // The colour runs square across the beam, so its edges fade evenly all the way down.
         val len = kotlin.math.sqrt(lean * lean + h * h); val nx = h / len; val ny = -lean / len; val across = wide * nx
         return Mark.Run(x, 0f, x + nx * across, ny * across, listOf(0f to alpha(c, 0f), 0.3f to alpha(c, a * 0.55f), 0.5f to alpha(c, a), 0.7f to alpha(c, a * 0.55f), 1f to alpha(c, 0f)),
@@ -233,15 +233,15 @@ object Scenery {
         }
     }
 
-    private fun MutableList<Mark>.spark(x: Float, y: Float, t: Float, c: Long) =
+    internal fun MutableList<Mark>.spark(x: Float, y: Float, t: Float, c: Long) =
         add(Mark.Shape("M${n(x)},${n(y - t)} Q${n(x)},${n(y)} ${n(x + t)},${n(y)} Q${n(x)},${n(y)} ${n(x)},${n(y + t)} Q${n(x)},${n(y)} ${n(x - t)},${n(y)} Q${n(x)},${n(y)} ${n(x)},${n(y - t)} Z", c))
 
     /** A long low hill along the foot, highest near the right edge and gone by [from] of the way across. */
-    private fun MutableList<Mark>.hill(w: Float, h: Float, from: Float, high: Float, dip: Float, c: Long) =
+    internal fun MutableList<Mark>.hill(w: Float, h: Float, from: Float, high: Float, dip: Float, c: Long) =
         add(Mark.Shape("M${n(w * from)},${n(h)} C${n(w * (from + (1 - from) * 0.35f))},${n(h)} ${n(w * (from + (1 - from) * 0.45f))},${n(h - high)} ${n(w * (from + (1 - from) * 0.72f))},${n(h - high)} C${n(w * (from + (1 - from) * 0.88f))},${n(h - high)} ${n(w * (from + (1 - from) * 0.94f))},${n(h - dip)} ${n(w)},${n(h - dip)} L${n(w)},${n(h)} Z", c))
 
     /** A cloud of five puffs on a flat foot, lit from above. */
-    private fun MutableList<Mark>.cloud(x: Float, y: Float, s: Float, top: Long, foot: Long) {
+    internal fun MutableList<Mark>.cloud(x: Float, y: Float, s: Float, top: Long, foot: Long) {
         val d = StringBuilder("M${n(x - 40 * s)},${n(y + 14 * s)} ")
         d.append("a${n(12 * s)},${n(12 * s)} 0 0,1 ${n(2 * s)},${n(-23 * s)} a${n(15 * s)},${n(15 * s)} 0 0,1 ${n(24 * s)},${n(-12 * s)} a${n(19 * s)},${n(19 * s)} 0 0,1 ${n(33 * s)},${n(6 * s)} a${n(13 * s)},${n(13 * s)} 0 0,1 ${n(17 * s)},${n(14 * s)} a${n(8 * s)},${n(8 * s)} 0 0,1 ${n(-2 * s)},${n(15 * s)} Z")
         add(Mark.Run(0f, y - 26 * s, 0f, y + 16 * s, listOf(0f to top, 0.45f to top, 1f to foot), d.toString()))
@@ -274,12 +274,12 @@ object Scenery {
     }
 
     /** A branching coral, [t] tall, from its root. */
-    private fun MutableList<Mark>.coral(x: Float, y: Float, t: Float, c: Long) {
+    internal fun MutableList<Mark>.coral(x: Float, y: Float, t: Float, c: Long) {
         fun b(x0: Float, y0: Float, x1: Float, y1: Float, wide: Float) = add(Mark.Shape("M${n(x + x0 * t)},${n(y - y0 * t)} Q${n(x + x0 * t)},${n(y - (y0 + (y1 - y0) * 0.6f) * t)} ${n(x + x1 * t)},${n(y - y1 * t)}", c, wide * t))
         b(0f, 0f, 0.05f, 1.0f, 0.17f); b(0f, 0.15f, -0.48f, 0.80f, 0.15f); b(0.02f, 0.28f, 0.46f, 0.88f, 0.14f); b(-0.24f, 0.40f, -0.22f, 0.94f, 0.12f); b(0.26f, 0.45f, 0.72f, 0.60f, 0.12f)
     }
 
-    private fun MutableList<Mark>.fish(x: Float, y: Float, s: Float, lit: Long, body: Long, fin: Long) {
+    internal fun MutableList<Mark>.fish(x: Float, y: Float, s: Float, lit: Long, body: Long, fin: Long) {
         // Tail, back fin and belly fin first, then the body over their roots.
         add(Mark.Shape("M${n(x + 34 * s)},${n(y)} C${n(x + 48 * s)},${n(y - 8 * s)} ${n(x + 56 * s)},${n(y - 26 * s)} ${n(x + 72 * s)},${n(y - 24 * s)} C${n(x + 64 * s)},${n(y - 8 * s)} ${n(x + 64 * s)},${n(y + 8 * s)} ${n(x + 72 * s)},${n(y + 24 * s)} C${n(x + 56 * s)},${n(y + 26 * s)} ${n(x + 48 * s)},${n(y + 8 * s)} ${n(x + 34 * s)},${n(y)} Z", fin))
         add(Mark.Shape("M${n(x - 12 * s)},${n(y - 20 * s)} C${n(x)},${n(y - 42 * s)} ${n(x + 20 * s)},${n(y - 38 * s)} ${n(x + 28 * s)},${n(y - 12 * s)} Z", fin))
@@ -330,7 +330,7 @@ object Scenery {
     }
 
     /** A rocket on its way up and to the right. */
-    private fun MutableList<Mark>.rocket(cx: Float, cy: Float, s: Float) {
+    internal fun MutableList<Mark>.rocket(cx: Float, cy: Float, s: Float) {
         val a = PI.toFloat() * 0.27f; val co = cos(a) * s; val si = sin(a) * s
         // Points are written for a rocket that stands upright, then leaned.
         fun p(x: Float, y: Float) = "${n(cx + x * co - y * si)},${n(cy + x * si + y * co)}"
@@ -374,18 +374,18 @@ object Scenery {
     }
 
     /** Tree tops as a row of soft domes, from [top] down. */
-    private fun MutableList<Mark>.canopy(w: Float, top: Float, h: Float, domes: Int, rise: Float, c: Long) {
+    internal fun MutableList<Mark>.canopy(w: Float, top: Float, h: Float, domes: Int, rise: Float, c: Long) {
         val b = w / domes; val r = Random(domes); val p = StringBuilder("M0,${n(h)} L0,${n(top)}")
         repeat(domes) { i -> val up = rise * (0.5f + r.nextFloat() * 0.8f); p.append(" Q${n((i + 0.5f) * b)},${n(top - up * 2)} ${n((i + 1) * b)},${n(top + (r.nextFloat() - 0.5f) * rise * 0.3f)}") }
         add(Mark.Shape(p.append(" L${n(w)},${n(h)} Z").toString(), c))
     }
 
-    private fun MutableList<Mark>.trunks(w: Float, h: Float, at: List<Float>, wide: Float, c: Long) = at.forEach { x ->
+    internal fun MutableList<Mark>.trunks(w: Float, h: Float, at: List<Float>, wide: Float, c: Long) = at.forEach { x ->
         add(Mark.Shape("M${n(w * x - wide * 0.4f)},0 C${n(w * x - wide * 0.3f)},${n(h * 0.5f)} ${n(w * x - wide * 0.6f)},${n(h * 0.8f)} ${n(w * x - wide * 1.1f)},${n(h)} L${n(w * x + wide * 1.1f)},${n(h)} C${n(w * x + wide * 0.5f)},${n(h * 0.8f)} ${n(w * x + wide * 0.4f)},${n(h * 0.5f)} ${n(w * x + wide * 0.4f)},0 Z", c))
     }
 
     /** One leaf from its stalk at ([x],[y]), [len] long, pointing [turn] radians round: one half in [c], the lit half in [lit], and veins that stop inside its edge. */
-    private fun MutableList<Mark>.leaf(x: Float, y: Float, len: Float, turn: Float, c: Long, lit: Long) {
+    internal fun MutableList<Mark>.leaf(x: Float, y: Float, len: Float, turn: Float, c: Long, lit: Long) {
         val co = cos(turn); val si = sin(turn)
         fun p(u: Float, v: Float) = "${n(x + (u * co - v * si) * len)},${n(y + (u * si + v * co) * len)}"
         val up = if (co > 0) -1f else 1f
@@ -397,7 +397,7 @@ object Scenery {
         add(Mark.Shape(veins.toString(), 0x3DE6FFD0, len * 0.011f))
     }
 
-    private fun MutableList<Mark>.parrot(x: Float, y: Float, s: Float) {
+    internal fun MutableList<Mark>.parrot(x: Float, y: Float, s: Float) {
         // Tail behind the branch, then the body, the wing in three colours, the face.
         add(Mark.Shape("M${n(x + 2 * s)},${n(y + 24 * s)} C${n(x + 4 * s)},${n(y + 44 * s)} ${n(x + 12 * s)},${n(y + 58 * s)} ${n(x + 24 * s)},${n(y + 70 * s)} C${n(x + 26 * s)},${n(y + 52 * s)} ${n(x + 22 * s)},${n(y + 36 * s)} ${n(x + 16 * s)},${n(y + 22 * s)} Z", 0xFF2E86DE))
         add(Mark.Shape("M${n(x - 1 * s)},${n(y + 24 * s)} C${n(x - 1 * s)},${n(y + 42 * s)} ${n(x + 5 * s)},${n(y + 54 * s)} ${n(x + 13 * s)},${n(y + 63 * s)} C${n(x + 16 * s)},${n(y + 48 * s)} ${n(x + 13 * s)},${n(y + 34 * s)} ${n(x + 9 * s)},${n(y + 22 * s)} Z", 0xFFE8483F))
@@ -446,7 +446,7 @@ object Scenery {
 
     private val SPRINKLES = listOf(0xFFFF6FA5, 0xFFFFB84D, 0xFF5CC9B0, 0xFFA58BFF, 0xFF6BB8FF)
 
-    private fun MutableList<Mark>.doughnut(x: Float, y: Float, r: Float) {
+    internal fun MutableList<Mark>.doughnut(x: Float, y: Float, r: Float) {
         for (d in listOf(-1f, 1f)) add(Mark.Shape("M${n(x + d * r * 0.72f)},0 L${n(x + d * r * 0.40f)},${n(y - r * 0.82f)}", 0xFFF0588F, r * 0.07f))
         add(Mark.Glow(x, y + r * 0.12f, r * 1.5f, 0x40C2477A))
         add(Mark.Run(x - r * 0.7f, y - r * 0.7f, x + r * 0.7f, y + r * 0.7f, listOf(0f to 0xFFFFDDA3, 0.55f to 0xFFEFB56A, 1f to 0xFFC9823A), circle(x, y, r)))
@@ -467,7 +467,7 @@ object Scenery {
     }
 
     /** A sweet in its paper, twisted at both ends. */
-    private fun MutableList<Mark>.candy(x: Float, y: Float, r: Float, turn: Float, c: Long) {
+    internal fun MutableList<Mark>.candy(x: Float, y: Float, r: Float, turn: Float, c: Long) {
         val co = cos(turn); val si = sin(turn)
         fun p(u: Float, v: Float) = "${n(x + (u * co - v * si) * r)},${n(y + (u * si + v * co) * r)}"
         for (d in listOf(-1f, 1f)) add(Mark.Shape("M${p(d * 0.8f, 0f)} L${p(d * 2.0f, -0.75f)} Q${p(d * 1.75f, 0f)} ${p(d * 2.0f, 0.75f)} Z", mix(c, 0xFFFFFFFF, 0.35f)))
@@ -475,7 +475,7 @@ object Scenery {
         add(Mark.Shape("M${p(-0.35f, -0.86f)} Q${p(0.15f, 0f)} ${p(-0.35f, 0.86f)} M${p(0.30f, -0.88f)} Q${p(0.80f, 0f)} ${p(0.30f, 0.88f)}", 0xB3FFFFFF, r * 0.2f))
     }
 
-    private fun MutableList<Mark>.cupcake(x: Float, y: Float, s: Float, lit: Long = 0xFFFFB3CF, shade: Long = 0xFFF789B3) {
+    internal fun MutableList<Mark>.cupcake(x: Float, y: Float, s: Float, lit: Long = 0xFFFFB3CF, shade: Long = 0xFFF789B3) {
         // The case with its pleats, then three rolls of icing, a cherry and a few sprinkles.
         add(Mark.Run(x - 24 * s, 0f, x + 24 * s, 0f, listOf(0f to 0xFFF6C27A, 0.4f to 0xFFFFDFA6, 1f to 0xFFD9964B), "M${n(x - 25 * s)},${n(y - 24 * s)} L${n(x + 25 * s)},${n(y - 24 * s)} L${n(x + 18 * s)},${n(y + 10 * s)} Q${n(x)},${n(y + 14 * s)} ${n(x - 18 * s)},${n(y + 10 * s)} Z"))
         val pleats = StringBuilder(); for (i in -3..3) pleats.append("M${n(x + i * 7 * s)},${n(y - 22 * s)} L${n(x + i * 5 * s)},${n(y + 11 * s)} "); add(Mark.Shape(pleats.toString(), 0x40A5642A, 1.4f * s))
@@ -487,7 +487,7 @@ object Scenery {
         listOf(Triple(-16f, -32f, 0xFF6BB8FF), Triple(-4f, -27f, 0xFFFFFFFF), Triple(12f, -33f, 0xFFFFD166), Triple(-7f, -45f, 0xFFFFD166), Triple(8f, -44f, 0xFF7ED9C3)).forEach { (dx, dy, c) -> add(Mark.Shape("M${n(x + dx * s)},${n(y + dy * s)} l${n(3.6f * s)},${n(2f * s)}", c, 2.2f * s)) }
     }
 
-    private fun MutableList<Mark>.lolly(x: Float, y: Float, r: Float, stick: Float, c: Long, swirl: Long) {
+    internal fun MutableList<Mark>.lolly(x: Float, y: Float, r: Float, stick: Float, c: Long, swirl: Long) {
         add(Mark.Run(x - r * 0.08f, 0f, x + r * 0.08f, 0f, listOf(0f to 0xFFFFFFFF, 1f to 0xFFF0C9D8), "M${n(x - r * 0.08f)},${n(y)} L${n(x + r * 0.08f)},${n(y)} L${n(x + r * 0.08f)},${n(y + stick + r)} L${n(x - r * 0.08f)},${n(y + stick + r)} Z"))
         add(Mark.Run(x - r * 0.7f, y - r * 0.7f, x + r * 0.7f, y + r * 0.7f, listOf(0f to mix(c, 0xFFFFFFFF, 0.25f), 0.5f to c, 1f to mix(c, 0xFF7A1F4A, 0.22f)), circle(x, y, r)))
         val p = StringBuilder(); val turns = 2.4f; val steps = 44

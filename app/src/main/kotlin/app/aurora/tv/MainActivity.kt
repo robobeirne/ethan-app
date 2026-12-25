@@ -123,7 +123,7 @@ fun startRoute(graph: Graph): Route = when {
 
 @OptIn(ExperimentalComposeUiApi::class)
 /** Pages made like a film, on a dark ground of their own whatever the look. */
-private val THEATRE = setOf(Route.WatchTonight, Route.Advent, Route.YearReview, Route.MovieNight, Route.Badges, Route.Channels, Route.Networks, Route.Quiz, Route.BlindTicket, Route.TimeMachine, Route.Lounge, Route.TasteSeed)
+private val THEATRE = setOf(Route.WatchTonight, Route.Advent, Route.YearReview, Route.MovieNight, Route.Badges, Route.Channels, Route.Networks, Route.Quiz, Route.BlindTicket, Route.TimeMachine, Route.TasteSeed)
 
 @Composable
 fun AuroraRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link: Route? = null, onLinkUsed: () -> Unit = {}) {
@@ -173,6 +173,7 @@ fun AuroraRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link
         Box(Modifier.fillMaxSize().onPreviewKeyEvent { e ->
             lastInput = System.currentTimeMillis()
             if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) Pulse.key(e.nativeKeyEvent.eventTime)
+            if (e.type == KeyEventType.KeyDown) app.aurora.tv.ui.theme.Room.went = e.key
             when {
                 saver && e.type == KeyEventType.KeyDown -> { saver = false; swallowUp = true; true }
                 swallowUp && e.type == KeyEventType.KeyUp -> { swallowUp = false; true }
@@ -183,7 +184,7 @@ fun AuroraRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link
             // A film's own pages and the player lower the lights of a bright look, before the page is drawn.
             val dark = nav.current.let { it is Route.Details || it is Route.Player || it is Route.Trailer || it in THEATRE || it is Route.Saga }
             remember(dark) { app.aurora.tv.ui.theme.Look.stage = dark }
-            val film = nav.current is Route.Player
+            val film = nav.current.let { it is Route.Player || it is Route.Trailer }
             remember(film) { app.aurora.tv.ui.theme.Look.film = film }
             NavHost(nav) { route ->
                 when (route) {
@@ -232,6 +233,9 @@ fun AuroraRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link
                     Route.Inbox -> RailPage { app.aurora.tv.ui.theme.SkyBox { app.aurora.tv.ui.screens.InboxTab() } }
                 }
             }
+            // The room's own front: a curtain, a hill along the foot. Never before a film, nor on the pages before anyone has chosen a profile.
+            app.aurora.tv.ui.theme.Room.Front(film = nav.current is Route.Details || nav.current is Route.Saga,
+                shown = !film && !saver && app.aurora.tv.ui.components.FocusTrail.panels == 0 && nav.current !is Route.SignIn && nav.current != Route.Connect && nav.current != Route.Profiles)
             app.aurora.tv.ui.components.Side.Host()
             if (saver) Screensaver()
             app.aurora.tv.ui.components.Confirm.Host()

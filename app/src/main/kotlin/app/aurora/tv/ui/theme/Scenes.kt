@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import app.aurora.silo.look.Mark
+import app.aurora.silo.look.Rooms
 import app.aurora.silo.look.Scene
 import app.aurora.silo.look.Scenery
 import kotlinx.coroutines.Dispatchers
@@ -38,16 +39,35 @@ import kotlinx.coroutines.withContext
  * the same as one over a plain colour. One picture is kept, the last one drawn.
  */
 object SceneArt {
-    private data class Key(val scene: Scene, val w: Int, val h: Int)
+    private data class Key(val scene: Scene, val late: Boolean, val w: Int, val h: Int)
     @Volatile private var kept: Pair<Key, ImageBitmap>? = null
 
-    fun ready(scene: Scene, size: IntSize): ImageBitmap? = kept?.takeIf { it.first == Key(scene, size.width, size.height) }?.second
+    fun ready(scene: Scene, late: Boolean, size: IntSize): ImageBitmap? = kept?.takeIf { it.first == Key(scene, late, size.width, size.height) }?.second
 
-    suspend fun paint(scene: Scene, size: IntSize, density: Float): ImageBitmap = ready(scene, size) ?: withContext(Dispatchers.Default) {
+    suspend fun paint(scene: Scene, late: Boolean, size: IntSize): ImageBitmap = ready(scene, late, size) ?: withContext(Dispatchers.Default) {
         val art = ImageBitmap(size.width, size.height)
-        val full = Size(size.width.toFloat(), size.height.toFloat())
-        CanvasDrawScope().draw(Density(density), LayoutDirection.Ltr, Canvas(art), full) { marks(Scenery.of(scene, full.width / density, full.height / density)) }
-        art.also { kept = Key(scene, size.width, size.height) to it }
+        // The page is painted for 960 dp of width, whatever the screen: a larger set shows the same picture, larger.
+        val fit = size.width / Rooms.W
+        CanvasDrawScope().draw(Density(fit), LayoutDirection.Ltr, Canvas(art), Size(size.width.toFloat(), Rooms.H * fit)) { marks(Rooms.ground(scene, late)) }
+        art.also { kept = Key(scene, late, size.width, size.height) to it }
+    }
+
+    /** The layers of the look in use, the newest used last. Eight are the most any one look shows. */
+    private val layers = object : LinkedHashMap<String, ImageBitmap>(8, 0.75f, true) { override fun removeEldestEntry(e: MutableMap.MutableEntry<String, ImageBitmap>) = size > 8 }
+
+    fun layer(key: String): ImageBitmap? = synchronized(layers) { layers[key] }
+
+    /** One [Rooms.Sheet] as a picture, sharp at [density]. Where [fade] says so it comes up out of nothing between two heights of the page. */
+    suspend fun paint(key: String, density: Float, fade: Pair<Float, Float>? = null, make: () -> Rooms.Sheet): ImageBitmap = layer(key) ?: withContext(Dispatchers.Default) {
+        val sheet = make()
+        val art = ImageBitmap((sheet.wide * density).toInt(), (sheet.high * density).toInt())
+        val canvas = Canvas(art); canvas.save(); canvas.translate(-sheet.left * density, -sheet.top * density)
+        CanvasDrawScope().draw(Density(density), LayoutDirection.Ltr, canvas, Size(Rooms.W * density, Rooms.H * density)) {
+            marks(sheet.marks)
+            if (fade != null) drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.35f to Color.Black.copy(alpha = 0.18f), 0.7f to Color.Black.copy(alpha = 0.72f), 1f to Color.Black.copy(alpha = 0.96f), startY = fade.first * density, endY = fade.second * density), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+        }
+        canvas.restore()
+        art.also { synchronized(layers) { layers[key] = it } }
     }
 
     /**
@@ -65,7 +85,7 @@ object SceneArt {
             fun end(floor: Boolean) {
                 val canvas = Canvas(art)
                 canvas.saveLayer(androidx.compose.ui.geometry.Rect(0f, 0f, art.width.toFloat(), high), androidx.compose.ui.graphics.Paint())
-                canvas.save(); canvas.translate(art.width - page.width, if (floor) high - page.height else 0f)
+                canvas.save(); canvas.translate(art.width - page.width + if (floor || scene != Scene.Space) 0f else -8f * near, if (floor) high - page.height else 0f)
                 CanvasDrawScope().draw(Density(near), LayoutDirection.Ltr, canvas, page) { marks(marks) }
                 canvas.restore()
                 if (floor) CanvasDrawScope().draw(Density(density), LayoutDirection.Ltr, canvas, Size(art.width.toFloat(), high)) {
@@ -105,13 +125,17 @@ fun DrawScope.marks(marks: List<Mark>) = scale(density, density, Offset.Zero) {
 @Composable
 internal fun SceneGround(scene: Scene, modifier: Modifier) {
     var size by remember { mutableStateOf(IntSize.Zero) }
+    val late = remember { Room.late() }
     var art by remember(scene) { mutableStateOf<ImageBitmap?>(null) }
-    val density = androidx.compose.ui.platform.LocalDensity.current.density
-    LaunchedEffect(scene, size) { if (size != IntSize.Zero) art = SceneArt.paint(scene, size, density) }
+    LaunchedEffect(scene, size) { if (size != IntSize.Zero) art = SceneArt.paint(scene, late, size) }
     val ground = G.ground
-    Box(modifier.onSizeChanged { size = it; SceneArt.ready(scene, it)?.let { a -> art = a } }.graphicsLayer().drawBehind {
+    Box(modifier.onSizeChanged { size = it; SceneArt.ready(scene, late, it)?.let { a -> art = a } }.graphicsLayer().drawBehind {
         val a = art
         if (a == null || a.width < this.size.width) drawRect(ground)
         if (a != null) drawImage(a)
     })
+    if (scene == Scene.Velvet) Box(modifier) { Room.Hung() }
+    if (scene == Scene.Sea) Box(modifier) { Room.Shoal() }
+    // What hangs beside the page's name stands on the ground, under everything else.
+    if (Room.friends(scene)) Box(modifier) { Room.Sign(scene, late) }
 }

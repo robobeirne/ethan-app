@@ -453,7 +453,7 @@ private fun MakerStrip(tiles: List<KidsTile>, films: Boolean, faces: Map<String,
             items(tiles, key = { it.name }) { t ->
                 BrandCard(
                     t.name, placeTint(tiles.indexOf(t), t.tint), "", if (films) Icons.film else Icons.tv, Modifier.size(172.dp, 86.dp),
-                    fr = if (t.name == restore) back else null, nameSize = 20, spoken = "${t.name}, $word", art = faces[t.name],
+                    fr = if (t.name == restore) back else null, nameSize = 20, spoken = "${t.name}, $word", art = faces[t.name], among = tiles.map { it.name },
                     onFocus = { if (it) onTile(t.name) },
                 ) { onOpen(t) }
             }

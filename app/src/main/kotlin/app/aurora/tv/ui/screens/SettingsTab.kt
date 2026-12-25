@@ -232,8 +232,12 @@ private fun Switch(on: Boolean, focused: Boolean) {
     val track = if (focused) G.onFocus.copy(alpha = if (on) 0.9f else 0.28f) else if (on) G.accent else G.fill(0.24f)
     val knob = if (focused) (if (on) G.focus else G.onFocus) else if (on) G.onAccent else G.muted
     androidx.compose.foundation.Canvas(Modifier.size(32.dp, 18.dp)) {
-        drawRoundRect(track, cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2))
+        // A look with square buttons has square switches.
+        val square = app.aurora.tv.ui.theme.Look.now.spec.control?.dp?.toPx()
+        drawRoundRect(track, cornerRadius = androidx.compose.ui.geometry.CornerRadius(square ?: (size.height / 2)))
         val r = size.height / 2 - 3.dp.toPx()
-        drawCircle(knob, r, androidx.compose.ui.geometry.Offset(size.height / 2 + (size.width - size.height) * at, size.height / 2))
+        val mid = androidx.compose.ui.geometry.Offset(size.height / 2 + (size.width - size.height) * at, size.height / 2)
+        if (square == null) drawCircle(knob, r, mid)
+        else drawRoundRect(knob, mid - androidx.compose.ui.geometry.Offset(r, r), androidx.compose.ui.geometry.Size(2 * r, 2 * r), androidx.compose.ui.geometry.CornerRadius(square / 2))
     }
 }

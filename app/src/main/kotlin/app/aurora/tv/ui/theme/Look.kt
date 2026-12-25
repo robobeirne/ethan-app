@@ -76,6 +76,8 @@ val Grid = FontFamily(Font(R.font.grid_regular, FontWeight.Normal), Font(R.font.
 val G.haloOwn: Boolean get() = Look.now.haloOwn
 /** The light a halo is drawn with: [art], the colour of the picture in focus, or the look's own. */
 fun G.haloOf(art: Color): Color = Look.now.let { if (it.haloOwn) it.halo else art }
+/** The small mark beside the page you are on: as the halo, unless the look keeps one line of colour for it. */
+fun G.markOf(art: Color): Color = if (Look.now.spec.line != null) progress else haloOf(art)
 /** A tile's own colour as this look shows it: a look without colour turns it into a grey of the same depth. */
 fun G.tint(c: Color): Color = if (!Look.now.spec.mono) c else (0.16f + c.luminance() * 0.5f).coerceAtMost(0.6f).let { Color(it, it, it, c.alpha) }
 
@@ -97,7 +99,7 @@ object Look {
     private var child by mutableStateOf<Palette?>(null)
     /** True on pages that belong to a film, and in the player: the room goes dark whatever the look. */
     var stage by mutableStateOf(false)
-    /** True in the player, whose buttons are white in every look. */
+    /** True while a film has the whole screen: what has focus is then white in every look, and the film's own colour stands alone on its line. */
     var film by mutableStateOf(false)
 
     val now: Palette get() = (child ?: chosen).let { p -> if (stage && p.spec.stage != null) of(Looks.onStage(p.spec)) else p }

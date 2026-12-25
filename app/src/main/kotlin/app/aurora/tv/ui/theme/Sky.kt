@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
@@ -128,7 +129,7 @@ object Aurora {
 fun Sky(modifier: Modifier = Modifier.fillMaxSize(), follow: Boolean = false, drift: Boolean = false, strength: Float = 1f, stars: Boolean = drift, tint: Color? = null, look: Palette = Look.now) {
     when (val scene = look.scene) {
         app.aurora.silo.look.Scene.Aurora -> {}
-        app.aurora.silo.look.Scene.Plain -> { Canvas(modifier) { drawRect(look.ground) }; return }
+        app.aurora.silo.look.Scene.Plain -> { Plain(modifier, follow, look); return }
         else -> { SceneGround(scene, modifier); return }
     }
     // A sky that does not follow never reads the colour, so a change of colour leaves it alone.
@@ -141,15 +142,37 @@ fun Sky(modifier: Modifier = Modifier.fillMaxSize(), follow: Boolean = false, dr
         val r = kotlin.random.Random(7)
         List(54) { floatArrayOf(r.nextFloat(), r.nextFloat() * 0.62f, 0.5f + r.nextFloat() * 1.1f, 0.18f + r.nextFloat() * 0.42f) }
     }
+    // Each main page has its own stretch of the sky, and a page opened from it looks the other way.
+    val nav = app.aurora.tv.ui.nav.LocalNav.current
+    val lean by androidx.compose.animation.core.animateFloatAsState(if (look !== Look.now || drift) 0f else LEAN[nav.tab.ordinal % LEAN.size] * (if (nav.stack.size % 2 == 0) -1f else 1f), tween(Motion.ms(1400)), label = "sky-lean")
+    // At rest the light still wanders, less than a point at a time and four times a second: too slow to see it move, and cheap.
+    var beat by remember { mutableFloatStateOf(0f) }
+    if (!drift && !Motion.reduced) androidx.compose.runtime.LaunchedEffect(Unit) { while (beat < WANDER_S * 4) { kotlinx.coroutines.delay(250); beat += 0.25f } }
     // A layer of its own: while the sky changes colour, the page over it is not drawn again.
     Canvas(modifier.graphicsLayer()) {
         // The ground, with a deep blue lift at the top that keeps the black from reading as a switched-off
-        // screen. One fill of the screen: the ground and the lift were two.
-        drawRect(Brush.verticalGradient(0f to Color(0xFF0B1424), 0.7f to look.ground, 1f to look.ground), size = size)
+        // screen, and at the foot a breath of the light that falls on it. One fill of the screen for all three.
+        val lift = Color(0xFF0B1424); val fallen = androidx.compose.ui.graphics.lerp(look.ground, lead, 0.055f * strength.coerceAtMost(1f))
+        drawRect(Brush.verticalGradient(0f to lift, 0.55f to androidx.compose.ui.graphics.lerp(look.ground, fallen, 0.2f), 1f to fallen), size = size)
         if (stars) for (d in dots) drawCircle(Color.White.copy(alpha = d[3]), d[2] * density, Offset(d[0] * size.width, d[1] * size.height))
-        val p = t.value
-        curtain(Aurora.far, back, 0.30f * strength, shift = -0.045f * p, stretch = 1.12f)
-        curtain(Aurora.near, lead, 0.42f * strength, shift = 0.035f * p, stretch = 1.10f)
+        val p = if (drift) t.value else sin(2 * PI.toFloat() * beat / WANDER_S)
+        curtain(Aurora.far, back, 0.30f * strength, shift = -0.045f * p - lean * 0.6f, stretch = 1.12f + 0.28f * abs(lean) / 0.2f)
+        curtain(Aurora.near, lead, 0.42f * strength, shift = 0.035f * p + lean, stretch = 1.10f + 0.34f * abs(lean) / 0.2f)
+    }
+}
+
+/** How far the curtain stands to the side on each main page, as a share of its width. */
+private val LEAN = floatArrayOf(-0.17f, 0.12f, -0.12f, 0.17f, 0f, -0.18f, 0.06f, 0.18f, -0.09f)
+/** One slow wander there and back, in seconds. After four of them the sky rests. */
+private const val WANDER_S = 120f
+
+/** The ground of a look without a scene: its own flat colour, and with [follow] a wash of the film's along the top. */
+@Composable
+private fun Plain(modifier: Modifier, follow: Boolean, look: Palette) {
+    val wash by animateColorAsState(if (follow && Aura.on && Aura.lit) Aura.color else look.ground, tween(Motion.ms(900)), label = "wash")
+    Canvas(modifier.graphicsLayer()) {
+        val top = androidx.compose.ui.graphics.lerp(look.ground, wash, 0.16f)
+        drawRect(Brush.verticalGradient(0f to top, 0.5f to look.ground, 1f to look.ground))
     }
 }
 

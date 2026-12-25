@@ -160,6 +160,11 @@ fun Focusable(
                 val k = if (p.width > 0) w / p.width.toFloat() else 1f
                 layout(w, p.height) { p.placeWithLayer(0, 0) { scaleX = k; scaleY = k; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f) } }
             })
+            // On paper a card lies like a print: a soft brown shadow under it, longer when it is lifted.
+            .then(if (ring && aura != null && Look.now.spec.light) Modifier.drawBehind {
+                val up = lit.value.coerceIn(0f, 1f)
+                translate(0f, (5 + 4 * up).dp.toPx()) { Glow.draw(this, PAPER_SHADE, 0.36f + 0.20f * up, G.cardRadius) }
+            } else Modifier)
             // Light falls from the ring onto what lies around it, in the artwork's colour, and fades to nothing.
             .then(if (glow) Modifier.drawBehind { Glow.draw(this, halo, lit.value * 0.5f, G.cardRadius) } else Modifier)
             .then(if (ring) Modifier.drawWithContent {
@@ -175,6 +180,9 @@ fun Focusable(
             .clickable(interactionSource = src, indication = null, onClick = onClick),
     ) { if (Look.now.spec.mono) androidx.compose.runtime.CompositionLocalProvider(LocalLit provides focused) { content(focused) } else content(focused) }
 }
+
+/** The shadow of a card on paper. */
+private val PAPER_SHADE = Color(0xFF3A2A14)
 
 /**
  * True where the page's own words stand on a picture. A bright look keeps those words, and the buttons
@@ -243,7 +251,11 @@ fun Art(
     val graph = LocalGraph.current
     val resolved = remember(url) { graph.catalog.imageUrl(url) }
     val ctx = LocalContext.current
-    val grey = Look.now.spec.mono && !LocalLit.current
+    val grey = Look.now.spec.mono
+    // Colour floods into a black and white picture from the side focus came from, and drains out as one.
+    val lit = grey && LocalLit.current
+    val flood = animateFloatAsState(if (lit) 1f else 0f, tween(Motion.ms(if (lit) 350 else 150)), label = "flood")
+    val from = remember(lit) { app.aurora.tv.ui.theme.Room.went }
     Box(modifier.background(placeholder)) {
         if (resolved != null) {
             val request = remember(resolved, obscure) {
@@ -255,22 +267,32 @@ fun Art(
                     .build()
             }
             if (onColor != null) LaunchedEffect(resolved) { artMood(ctx, resolved)?.let(onColor) }
-            AsyncImage(
+            val picture: @Composable (Boolean, Modifier) -> Unit = { bare, over -> AsyncImage(
                 model = request,
                 contentDescription = null,
                 contentScale = scale,
                 alignment = alignment,
                 filterQuality = if (obscure) androidx.compose.ui.graphics.FilterQuality.Low else androidx.compose.ui.graphics.FilterQuality.Medium,
-                colorFilter = if (mono || grey) MONO else null,
+                colorFilter = if (bare) MONO else null,
                 // A picture cut to fit a card is drawn a hair past its edges: rounded to whole points it left a pale line of ground at the foot.
-                modifier = if (scale == ContentScale.Crop && !obscure) Modifier.fillMaxSize().drawWithContent { clipRect { scale(1f + 2f / size.minDimension.coerceAtLeast(200f)) { this@drawWithContent.drawContent() } } }
+                modifier = over.then(if (scale == ContentScale.Crop && !obscure) Modifier.fillMaxSize().drawWithContent { clipRect { scale(1f + 2f / size.minDimension.coerceAtLeast(200f)) { this@drawWithContent.drawContent() } } }
                 else if (!ink || alignment == Alignment.BottomCenter) Modifier.fillMaxSize() else Modifier.fillMaxSize().graphicsLayer {
                     // The letters stand on the line. Their shadow or glow may reach past it.
                     val m = InkOnly.margins[resolved] ?: return@graphicsLayer
                     val fit = minOf(size.width / m.width, size.height / m.height)
                     translationX = -m.left * fit; translationY = m.bottom * fit
-                },
-            )
+                }),
+            ) }
+            picture(mono || grey, Modifier)
+            if (grey && !mono && (lit || flood.value > 0f)) picture(false, if (!lit) Modifier.graphicsLayer { alpha = flood.value } else Modifier.drawWithContent {
+                val f = flood.value; val w = size.width; val h = size.height
+                when (from) {
+                    Key.DirectionLeft -> clipRect(left = w * (1f - f)) { this@drawWithContent.drawContent() }
+                    Key.DirectionUp -> clipRect(top = h * (1f - f)) { this@drawWithContent.drawContent() }
+                    Key.DirectionDown -> clipRect(bottom = h * f) { this@drawWithContent.drawContent() }
+                    else -> clipRect(right = w * f) { this@drawWithContent.drawContent() }
+                }
+            })
         }
     }
 }
@@ -368,7 +390,7 @@ fun PillButton(
     val h = if (lead) 44.dp else 40.dp
     var on by remember { mutableStateOf(false) }
     Box(modifier.then(if (on && text == null) Modifier.zIndex(1f) else Modifier), contentAlignment = Alignment.TopCenter) {
-        Focusable(onClick, Modifier, shape = CircleShape, scale = 1.06f, fromLeft = lead, ring = false, focusRequester = focusRequester, onPlay = onPlay, onFocus = { on = it; onFocus(it) }, label = label ?: text) { f ->
+        Focusable(onClick, Modifier, shape = G.pill, scale = 1.06f, fromLeft = lead, ring = false, focusRequester = focusRequester, onPlay = onPlay, onFocus = { on = it; onFocus(it) }, label = label ?: text) { f ->
             // The chosen one of a set shows a tick and a brighter fill, focused or not, so a row of speeds or sorts shows its pick.
             val bg by turning(if (f) G.focus else fillHere(if (active || lead) 0.42f else 0.16f))
             val fg by turning(if (f) G.onFocus else inkHere())
@@ -409,7 +431,7 @@ private fun UnderWord(text: String, under: Dp) {
 }
 
 @Composable
-fun ProgressLine(fraction: Float, modifier: Modifier = Modifier, height: Dp = 4.dp, track: Color = Color(0x59FFFFFF), color: Color = Color.White) {
+fun ProgressLine(fraction: Float, modifier: Modifier = Modifier, height: Dp = 4.dp, track: Color = Color(0x59FFFFFF), color: Color = G.progress) {
     Box(modifier.height(height).clip(RoundedCornerShape(height)).background(track)) {
         Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0f, 1f)).clip(CircleShape).background(color))
     }
@@ -418,7 +440,7 @@ fun ProgressLine(fraction: Float, modifier: Modifier = Modifier, height: Dp = 4.
 /** A small outlined label for quality and rating facts: 4K, HDR10, Atmos, 15. */
 @Composable
 fun Badge(text: String, modifier: Modifier = Modifier) {
-    Box(modifier.background(fillHere(0.16f), CircleShape).padding(horizontal = 8.dp, vertical = 2.dp)) {
+    Box(modifier.background(fillHere(0.16f), G.pill).padding(horizontal = 8.dp, vertical = 2.dp)) {
         T(text, Type.caption, color = inkDimHere(), maxLines = 1)
     }
 }

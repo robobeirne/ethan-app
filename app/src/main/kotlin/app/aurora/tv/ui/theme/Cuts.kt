@@ -1,5 +1,7 @@
 package app.aurora.tv.ui.theme
 
+import android.graphics.Bitmap
+import android.graphics.BlurMaskFilter
 import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -8,18 +10,24 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.drawOutline
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.aurora.silo.look.Cut
@@ -32,17 +40,35 @@ data class CutShape(val cut: Cut, val corner: Float) : Shape {
         Outline.Generic(PathParser().parsePathString(cut.path(size.width, size.height, corner * density.density)).toPath())
 }
 
-/** A soft light round [shape], in [color]: four wide strokes, each fainter, and no blur to pay for. */
-fun Modifier.glow(shape: Shape, color: Color): Modifier = drawBehind {
-    val line = shape.createOutline(size, layoutDirection, this)
-    for ((w, a) in listOf(24f to 0.05f, 16f to 0.09f, 10f to 0.16f, 5f to 0.34f)) drawOutline(line, color, alpha = a, style = Stroke(w.dp.toPx(), join = StrokeJoin.Round))
+/** A soft light round [shape], in [color], that falls to nothing with no edge anywhere: see [CutLight]. */
+fun Modifier.glow(shape: Shape, color: Color): Modifier = drawWithCache {
+    val reach = CutLight.REACH.toPx()
+    val sheet = CutLight.sheet(shape, size, this, layoutDirection)
+    val at = IntOffset(-reach.toInt(), -reach.toInt()); val whole = IntSize((size.width + 2 * reach).toInt(), (size.height + 2 * reach).toInt())
+    onDrawBehind { drawImage(sheet, IntOffset.Zero, IntSize(sheet.width, sheet.height), at, whole, colorFilter = ColorFilter.tint(color), filterQuality = FilterQuality.Low) }
+}
+
+/** The light of a cut card, blurred once from the card's own outline, at half size since it has no detail. The last few are kept: a page shows two or three kinds of card. */
+private object CutLight {
+    val REACH = 24.dp
+    private val made = object : LinkedHashMap<String, ImageBitmap>(4, 0.75f, true) { override fun removeEldestEntry(e: MutableMap.MutableEntry<String, ImageBitmap>) = size > 4 }
+
+    fun sheet(shape: Shape, size: Size, density: Density, dir: LayoutDirection): ImageBitmap = made.getOrPut("$shape ${size.width.toInt()} ${size.height.toInt()} ${density.density}") {
+        val reach = with(density) { REACH.toPx() }
+        val b = Bitmap.createBitmap(((size.width + 2 * reach) / 2).toInt().coerceAtLeast(1), ((size.height + 2 * reach) / 2).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(b); c.scale(0.5f, 0.5f); c.translate(reach, reach)
+        val line = Path().apply { addOutline(shape.createOutline(size, dir, density)) }.asAndroidPath()
+        // A wide faint light and a close bright one: together they fall off as a lamp's does.
+        for ((blur, a) in listOf(0.50f to 150, 0.20f to 160)) c.drawPath(line, android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { this.color = android.graphics.Color.WHITE; alpha = a; maskFilter = BlurMaskFilter(reach * blur, BlurMaskFilter.Blur.NORMAL) })
+        b.asImageBitmap()
+    }
 }
 
 /** The cut of the look in use. */
 @Composable
 fun rememberCut(): Shape { val l = Look.now.spec; return remember(l.cut, l.corner) { CutShape(l.cut, l.corner.toFloat()) } }
 
-/** How many loops a card moves for before it rests: a page left alone draws nothing. */
+/** How many loops a card moves for before it rests: a page left alone draws nothing. The last of them dies away. */
 private const val LOOPS = 4
 
 /** Moves the card in focus the way its place moves: a bob, a swing, a breath. Still under reduced motion. */
@@ -54,7 +80,7 @@ fun Modifier.sway(on: Boolean): Modifier {
     LaunchedEffect(kind) {
         val from = withInfiniteAnimationFrameNanos { it }
         var t = 0f
-        while (t < LOOPS) { t = withInfiniteAnimationFrameNanos { (it - from) / 1_000_000f / Sway.LOOP }; pose = kind.at(t % 1f) }
+        while (t < LOOPS) { t = withInfiniteAnimationFrameNanos { (it - from) / 1_000_000f / Sway.LOOP }; pose = kind.fading(t, LOOPS) }
         pose = Pose()
     }
     // Read in the layer alone: a moving card is never laid out or drawn again.

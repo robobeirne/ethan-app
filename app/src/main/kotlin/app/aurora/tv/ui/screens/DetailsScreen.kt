@@ -421,6 +421,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
             val at = androidx.compose.ui.geometry.Offset(size.width * 0.86f, -size.height * 0.1f)
             drawRect(Brush.radialGradient(0f to glow, 0.45f to glow.copy(alpha = 0.45f), 1f to androidx.compose.ui.graphics.Color.Transparent, center = at, radius = size.width * 0.78f))
         })
+        app.aurora.tv.ui.theme.Room.Kept { page.value / 400f }
         // Down among the rows the page folds: its words go, and the title stands small at the top.
         if (section == null) Box(Modifier.padding(start = G.titleX, top = G.safeTop + 8.dp).graphicsLayer { alpha = ((page.value - 130.dp.toPx()) / 90.dp.toPx()).coerceIn(0f, 1f) }.clearAndSetSemantics { }) { TitleArt(item, maxWidth = 220.dp, height = 40.dp) }
         if (section == null) BoxWithConstraints(Modifier.fillMaxSize()) {

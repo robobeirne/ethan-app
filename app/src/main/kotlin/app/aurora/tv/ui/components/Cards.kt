@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,6 +30,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -189,7 +189,11 @@ fun TopTenCard(rank: Int, item: Item, onClick: () -> Unit, modifier: Modifier = 
     val digits = rank.toString()
     val numeralW = if (digits.length > 1) 112.dp else 66.dp
     Box(modifier.width(numeralW + G.posterW - 16.dp).height(G.posterH)) {
-        Numeral(digits, Modifier.align(Alignment.BottomStart).offset(y = 22.dp))
+        // Every face stands its figures on the poster's foot. Any lower and they reach the next heading.
+        Numeral(digits, Modifier.align(Alignment.BottomStart).layout { m, c ->
+            val p = m.measure(c); val foot = p[androidx.compose.ui.layout.LastBaseline].let { if (it == androidx.compose.ui.layout.AlignmentLine.Unspecified) p.height else it } + 3.dp.roundToPx()
+            layout(p.width, foot) { p.place(0, 0) }
+        })
         // The numeral already says Top 10, so the badge stays off here.
         androidx.compose.runtime.CompositionLocalProvider(LocalTopTen provides emptyMap()) {
             PosterCard(item, onClick, Modifier.align(Alignment.BottomEnd), onMenu = onMenu, onFocus = onFocus)
@@ -199,10 +203,13 @@ fun TopTenCard(rank: Int, item: Item, onClick: () -> Unit, modifier: Modifier = 
 
 @Composable
 private fun Numeral(text: String, modifier: Modifier) {
-    val style = TextStyle(fontFamily = Marquee, fontWeight = FontWeight.Bold, fontSize = 150.sp, lineHeight = 150.sp, letterSpacing = (-14).sp)
+    // The figure is written in the letters of the look's own names, in its own ink. A wide or a round face is drawn narrower, to stand in the same place.
+    val face = app.aurora.tv.ui.theme.Look.now.spec.names
+    val style = TextStyle(fontFeatureSettings = "lnum", fontFamily = Type.marquee.fontFamily, fontStyle = Type.marquee.fontStyle, fontWeight = FontWeight.Bold, fontSize = 150.sp, lineHeight = 150.sp, letterSpacing = (-14).sp,
+        textGeometricTransform = when (face) { app.aurora.silo.look.Face.Wide -> androidx.compose.ui.text.style.TextGeometricTransform(scaleX = 0.42f); app.aurora.silo.look.Face.Narrow -> null; else -> androidx.compose.ui.text.style.TextGeometricTransform(scaleX = 0.72f) })
     Box(modifier) {
         androidx.compose.foundation.text.BasicText(text, style = style.copy(color = G.ground))
-        androidx.compose.foundation.text.BasicText(text, style = style.copy(color = Color(0xFF8E8E92), drawStyle = Stroke(width = 5f)))
+        androidx.compose.foundation.text.BasicText(text, style = style.copy(color = G.ink.copy(alpha = 0.45f), drawStyle = Stroke(width = 5f)))
     }
 }
 

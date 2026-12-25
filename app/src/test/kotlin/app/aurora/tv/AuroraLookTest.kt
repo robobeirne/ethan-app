@@ -185,12 +185,25 @@ class AuroraLookTest {
         assertTrue("the sides fade out", light[(0.3f * Aurora.H).toInt() * Aurora.W] < 0.05f)
     }
 
-    @Test fun classicKeepsTheOldAccent() {
+    @Test fun classicKeepsTheOldRedOnItsLine() {
         val aurora = G.accent
         Look.id = "classic"
         assertNotEquals(aurora, G.accent)
-        assertEquals(androidx.compose.ui.graphics.Color(0xFFE8473B), G.accent)
-        assertEquals("black reads best on that red", androidx.compose.ui.graphics.Color.Black, G.onAccent)
+        assertEquals("the red stands on the line of progress alone", androidx.compose.ui.graphics.Color(0xFFE8473B), G.progress)
+        assertEquals("everything else that is lit is white", androidx.compose.ui.graphics.Color.White, G.accent)
+        assertEquals(androidx.compose.ui.graphics.Color.Black, G.onAccent)
+        assertEquals("on true black", androidx.compose.ui.graphics.Color.Black, G.ground)
+    }
+
+    /** With a film on the screen what has focus is white in every look, so the film's own colour stands alone on its line. */
+    @Test fun aFilmsPageHasOneColour() {
+        try {
+            for (l in app.aurora.silo.look.Looks.adults) {
+                Look.id = l.id; Look.film = true
+                assertEquals(l.id, androidx.compose.ui.graphics.Color.White, G.focus)
+                assertEquals(l.id, androidx.compose.ui.graphics.Color.Black, G.onFocus)
+            }
+        } finally { Look.film = false }
     }
 
     // ---- Screens ----

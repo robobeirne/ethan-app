@@ -75,7 +75,7 @@ fun <T> TileStrip(
                     Column(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 12.dp, bottom = 8.dp)) {
                         Icon(Icons.grid, 18.dp, G.ink)
                         Gap(h = 4.dp)
-                        MarqueeText(allLabel, 28.sp, maxLines = 1)
+                        app.aurora.tv.ui.components.FitLine(allLabel, Type.marquee, listOf(28.sp, 20.sp, 16.sp), plain = Type.title)
                     }
                 }
             }
@@ -99,7 +99,7 @@ fun SagaStrip(title: String, roads: List<SagaRoad>, restore: String?, onTile: (S
 @Composable
 fun MakerStrip(title: String, tiles: List<NetworkTile>, restore: String?, onTile: (String) -> Unit, onAll: () -> Unit, onOpen: (NetworkTile) -> Unit) =
     TileStrip(title, topTiles(tiles), { "maker:${it.name}" }, restore, onTile, "All ${title.lowercase()}", onAll = onAll) { t, fr, onFocus ->
-        NetworkCard(t, Modifier.size(190.dp, 106.dp), fr, nameSize = 24, onFocus = onFocus) { onOpen(t) }
+        NetworkCard(t, Modifier.size(190.dp, 106.dp), fr, nameSize = 28, among = tiles.take(STRIP_TILES).map { it.name }, onFocus = onFocus) { onOpen(t) }
     }
 
 internal const val STRIP_TILES = 18

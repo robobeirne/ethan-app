@@ -53,7 +53,9 @@ object G {
     val auroraFar = Color(0xFF9B7BFF)
     /** [accent] as a line that runs to its neighbour: progress bars and the player's track. */
     val accentLine: androidx.compose.ui.graphics.Brush get() =
-        if (p.accent == p.accentTo) androidx.compose.ui.graphics.SolidColor(accent) else androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(p.accent, p.accentTo))
+        if (p.spec.line != null) androidx.compose.ui.graphics.SolidColor(progress) else if (p.accent == p.accentTo) androidx.compose.ui.graphics.SolidColor(accent) else androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(p.accent, p.accentTo))
+    /** How far a film has got, on its card. */
+    val progress: Color get() = p.spec.line?.let { Color(it) } ?: Color.White
     /** Errors and warnings keep red, whatever the accent. */
     val alert = Color(0xFFFF6B5E)
     /** What you stand on. Over a film it is white in every look: the one colour there is the film's own, on its line. */
@@ -75,16 +77,18 @@ object G {
     val titleX = 84.dp
 
     // Cards: five and a half landscape tiles per row at rest, the density people asked for.
-    val cardW = 164.dp
-    val cardH = 92.dp // 16:9
-    val posterW = 104.dp
-    val posterH = 156.dp // 2:3
+    val cardW get() = Look.now.spec.wide.dp
+    val cardH get() = (Look.now.spec.wide * 9f / 16f).toInt().dp // 16:9
+    val posterW get() = (Look.now.spec.wide * 104f / 164f).toInt().dp
+    val posterH get() = posterW * 1.5f // 2:3
     val cardGap = 16.dp
     // Three corners and the pill: small marks and thumbnails, cards and rows, panels.
     val rSmall get() = Look.now.corner * 0.5f
     val rCard get() = Look.now.corner
     val rPanel get() = (Look.now.corner * 1.75f).coerceAtMost(32.dp)
     val cardRadius get() = rCard
+    /** The outline of a button, a chip and a small label: round ends, or the look's own small corner. */
+    val pill: androidx.compose.ui.graphics.Shape get() = Look.now.spec.control?.let { androidx.compose.foundation.shape.RoundedCornerShape(it.dp) } ?: androidx.compose.foundation.shape.CircleShape
     val focusScale = 1.06f
     /** Twice as thick with stronger contrast: where you stand shows from the far end of the room. */
     val focusRing get() = if (Look.now.strong) 4.dp else 2.dp
@@ -202,7 +206,8 @@ object Type {
         // A serif's own box is lower than the app's letters: its lines keep the full line height, or they crowd each other.
         private val base = TextStyle(fontFamily = p.reading, color = p.ink, letterSpacing = 0.sp,
             lineHeightStyle = if (p.spec.reading == app.aurora.silo.look.Face.Book) androidx.compose.ui.text.style.LineHeightStyle(androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.None) else null)
-        private val name = TextStyle(fontFamily = p.names, fontWeight = FontWeight.Bold, color = p.ink, letterSpacing = 0.sp,
+        // Figures as tall as capitals: Noir's face would hang its 3, 4 and 5 under the line.
+        private val name = TextStyle(fontFeatureSettings = "lnum", fontFamily = p.names, fontWeight = FontWeight.Bold, color = p.ink, letterSpacing = 0.sp,
             fontStyle = if (p.spec.slant) androidx.compose.ui.text.font.FontStyle.Italic else null)
         val display = name.copy(fontSize = 40.sp, lineHeight = 42.sp)
         val headline = base.copy(fontSize = 28.sp, lineHeight = 33.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp)
@@ -210,7 +215,7 @@ object Type {
         val body = base.copy(fontSize = 16.sp, lineHeight = 23.sp, fontWeight = FontWeight.Normal, color = p.inkDim)
         val meta = base.copy(fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium, color = p.inkDim)
         val label = base.copy(fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
-        val heading = title.copy(fontFamily = p.headings)
+        val heading = title.copy(fontFeatureSettings = "lnum", fontFamily = p.headings, fontSize = p.spec.headingSize.sp, letterSpacing = (p.spec.headingSize * p.spec.headingAir).sp)
         val caption = base.copy(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, color = p.muted)
         val marquee = name.copy(fontSize = 40.sp, lineHeight = 41.sp)
     }
