@@ -82,7 +82,7 @@ class LoungeScreensTest {
             ?: c.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.joinToString().orEmpty()
     }
     private fun snap(name: String) = rule.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
-    private fun has(text: String) = rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+    private fun has(text: String) = rule.onAllNodesWithText(text, substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty()
 
     /** A year of plays from the demo library: every title once, spread over the months, a few late at night. */
     private fun richYear(): List<Item> = kotlinx.coroutines.runBlocking {

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -115,7 +116,7 @@ fun ComingUpTab(kind: String? = null, heading: Boolean = true) {
         graph.catalog.calendar(today.toString(), today.plusDays(30).toString(), filter, zone)
             .map { d -> if (kind == null) d else d.copy(items = d.items.filter { app.aurora.silo.discover.LibraryTabs.eventFits(kind, it.seriesId) }) }
     }
-    Column(Modifier.fillMaxSize().padding(top = if (heading) G.safeTop + 6.dp else 0.dp)) {
+    Column(Modifier.fillMaxSize().padding(top = if (heading) G.safeTop + 8.dp else 0.dp)) {
         if (heading) {
             T("Coming Up", Type.page, Modifier.padding(start = G.contentX))
             Gap(h = 4.dp)
@@ -146,7 +147,7 @@ fun ComingUpTab(kind: String? = null, heading: Boolean = true) {
 
 @Composable
 private fun DayRows(days: List<CalendarDay>, today: LocalDate, onOpen: (CalendarEvent) -> Unit) {
-    LazyColumn(contentPadding = PaddingValues(bottom = 60.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+    LazyColumn(contentPadding = PaddingValues(bottom = 60.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         days.filter { it.items.isNotEmpty() }.forEach { day ->
             item(key = day.date) {
                 Column {
@@ -171,15 +172,15 @@ private fun EventCard(e: CalendarEvent, onClick: () -> Unit) {
             Box {
                 Art(e.posterUrl, Modifier.size(150.dp, 225.dp))
                 flag?.let {
-                    T(it.uppercase(), Type.caption, color = Color.Black, maxLines = 1,
-                        modifier = Modifier.align(Alignment.TopStart).padding(6.dp).background(Color(0xFFFFC83D), RoundedCornerShape(3.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
+                    T(it, Type.caption, color = Color.Black, maxLines = 1,
+                        modifier = Modifier.align(Alignment.TopStart).padding(8.dp).background(Color(0xFFFFC83D), CircleShape).padding(horizontal = 4.dp, vertical = 1.dp))
                 }
-                if (e.watched) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(22.dp).background(Color(0xCC000000), RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
+                if (e.watched) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(22.dp).background(Color(0xCC000000), RoundedCornerShape(G.rCard)), contentAlignment = Alignment.Center) {
                     Icon(Icons.check, 14.dp, G.ink)
                 }
             }
         }
-        Gap(h = 6.dp)
+        Gap(h = 8.dp)
         T(e.title, Type.label, color = G.ink, maxLines = 1)
         T(line, Type.caption, color = G.inkDim, maxLines = 1)
         e.episodeTitle?.let { T(it, Type.caption, color = G.muted, maxLines = 1) }

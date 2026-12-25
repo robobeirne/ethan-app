@@ -85,9 +85,9 @@ private fun OnboardingFrame(heading: String, help: String, right: @Composable ()
         Row(Modifier.fillMaxSize().padding(horizontal = G.safeX, vertical = G.safeTop + 16.dp)) {
             Column(Modifier.weight(0.42f).fillMaxHeight().padding(end = 32.dp), verticalArrangement = Arrangement.Center) {
                 BrandMark(size = 40.dp)
-                Gap(h = 30.dp)
-                T(heading, Type.page, size = 50.sp, maxLines = 3)
-                Gap(h = 10.dp)
+                Gap(h = 32.dp)
+                T(heading, Type.page, size = 40.sp, maxLines = 3)
+                Gap(h = 8.dp)
                 T(help, Type.body)
             }
             Box(Modifier.weight(0.58f).fillMaxHeight(), contentAlignment = Alignment.CenterStart) { right() }
@@ -152,9 +152,9 @@ fun ConnectScreen() {
         if (!manual) {
             val builtIn = Brand.SERVER
             var inList by remember { mutableStateOf(false) }
-            Column(Modifier.width(420.dp).onFocusChanged { inList = it.hasFocus }, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.width(420.dp).onFocusChanged { inList = it.hasFocus }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (found.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Spinner(18.dp, G.muted); Gap(w = 10.dp); T("Searching your network…", Type.meta)
+                    Spinner(18.dp, G.muted); Gap(w = 12.dp); T("Searching your network…", Type.meta)
                 }
                 found.forEachIndexed { i, s ->
                     ChoiceRow(s.name, s.url.removePrefix("http://"), if (i == 0 && builtIn.isEmpty()) first else null) { connect(s.url, s.name) }
@@ -170,11 +170,11 @@ fun ConnectScreen() {
             LaunchedEffect(found.size) { if (!inList) first.focusSoon() }
         } else {
             val key = remember { FocusRequester() }
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Field(address.ifEmpty { "192.168.1.20:8096" }, placeholder = address.isEmpty(), width = 420.dp)
-                Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                     Keyboard(onKey = { if (address.length < 120) address += it }, onBackspace = { address = address.dropLast(1) }, extended = true, firstKey = key)
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         PillButton(if (checking) "Checking…" else "Connect", onClick = { if (address.isNotBlank()) connect(normalizeServer(address), null) })
                         PillButton("Back", onClick = { manual = false; error = null })
                     }
@@ -188,10 +188,10 @@ fun ConnectScreen() {
 
 @Composable
 private fun ChoiceRow(title: String, sub: String?, fr: FocusRequester? = null, onClick: () -> Unit) {
-    Focusable(onClick, Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp), scale = 1.03f, ring = false, focusRequester = fr) { f ->
-        Column(Modifier.fillMaxWidth().background(if (f) G.focus else Color(0x14F3EFE9)).padding(horizontal = 18.dp, vertical = 12.dp)) {
-            T(title, Type.label, color = if (f) Color.Black else G.ink, maxLines = 1)
-            if (sub != null) T(sub, Type.caption, color = if (f) Color(0xFF3A3632) else G.muted, maxLines = 1)
+    Focusable(onClick, Modifier.fillMaxWidth(), shape = RoundedCornerShape(G.rCard), scale = 1.03f, ring = false, focusRequester = fr) { f ->
+        Column(Modifier.fillMaxWidth().background(if (f) G.focus else G.fill(0.08f)).padding(horizontal = 16.dp, vertical = 12.dp)) {
+            T(title, Type.label, color = if (f) G.onFocus else G.ink, maxLines = 1)
+            if (sub != null) T(sub, Type.caption, color = if (f) G.onFocusDim else G.muted, maxLines = 1)
         }
     }
 }
@@ -201,8 +201,8 @@ private fun Field(text: String, placeholder: Boolean = false, width: androidx.co
     Column {
         if (label != null) { T(label, Type.caption); Gap(h = 4.dp) }
         Box(
-            Modifier.width(width).height(44.dp).clip(RoundedCornerShape(6.dp)).background(Color(0x1FF3EFE9))
-                .border(if (active) 2.dp else 1.dp, if (active) G.ink else G.line, RoundedCornerShape(6.dp)).padding(horizontal = 14.dp),
+            Modifier.width(width).height(44.dp).clip(RoundedCornerShape(G.rSmall)).background(G.fill(0.12f))
+                .border(if (active) 2.dp else 1.dp, if (active) G.ink else G.line, RoundedCornerShape(G.rSmall)).padding(horizontal = 16.dp),
             contentAlignment = Alignment.CenterStart,
         ) { T(text, Type.title, color = if (placeholder) G.muted else G.ink, maxLines = 1) }
     }
@@ -274,15 +274,15 @@ fun SignInScreen(server: String, name: String?) {
                 code == null -> Spinner()
                 else -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(32.dp)) {
                     val c = code!!
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         T("1. Go to", Type.meta)
                         T(c.verificationUri.removePrefix("http://").removePrefix("https://"), Type.title, maxLines = 2, modifier = Modifier.width(300.dp))
-                        Gap(h = 6.dp)
+                        Gap(h = 8.dp)
                         T("2. Enter this code", Type.meta)
                         T(c.userCode.chunked(4).joinToString(" "), Type.display, size = 40.sp, weight = FontWeight.ExtraBold)
                         Gap(h = 4.dp)
                         T(status, Type.meta, color = G.muted, modifier = Modifier.width(300.dp))
-                        Gap(h = 10.dp)
+                        Gap(h = 8.dp)
                         val fr = remember { FocusRequester() }
                         PillButton("Use a password instead", onClick = { usePassword = true }, focusRequester = fr)
                         PillButton("Use another server", onClick = otherServer)
@@ -300,22 +300,22 @@ fun SignInScreen(server: String, name: String?) {
         var error by remember { mutableStateOf<String?>(null) }
         val key = remember { FocusRequester() }
         OnboardingFrame("Sign in with a password", "Use the username and password you use for Silo. Codes are safer on a shared TV.") {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Focusable({ field = 0 }, shape = RoundedCornerShape(6.dp), scale = 1f, ring = false) {
+                    Focusable({ field = 0 }, shape = RoundedCornerShape(G.rSmall), scale = 1f, ring = false) {
                         Field(user.ifEmpty { "Username" }, user.isEmpty(), 220.dp, field == 0)
                     }
-                    Focusable({ field = 1 }, shape = RoundedCornerShape(6.dp), scale = 1f, ring = false) {
+                    Focusable({ field = 1 }, shape = RoundedCornerShape(G.rSmall), scale = 1f, ring = false) {
                         Field(if (pass.isEmpty()) "Password" else "•".repeat(pass.length), pass.isEmpty(), 220.dp, field == 1)
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                     Keyboard(
                         onKey = { if (field == 0) user += it else pass += it },
                         onBackspace = { if (field == 0) user = user.dropLast(1) else pass = pass.dropLast(1) },
                         extended = true, firstKey = key,
                     )
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         PillButton(if (field == 0) "Next" else if (busy) "Signing in…" else "Sign in", onClick = {
                             if (field == 0) { field = 1; return@PillButton }
                             if (busy || user.isBlank() || pass.isEmpty()) return@PillButton
@@ -339,7 +339,7 @@ fun SignInScreen(server: String, name: String?) {
 
 // ---------------------------------------------------------------- Profiles
 
-private val avatarColors = listOf(0xFFE4572E, 0xFF17BEBB, 0xFFF3A712, 0xFF7D5BA6, 0xFF43AA8B, 0xFF5BC0EB).map { Color(it) }
+internal val avatarColors = listOf(0xFFE4572E, 0xFF17BEBB, 0xFFF3A712, 0xFF7D5BA6, 0xFF43AA8B, 0xFF5BC0EB).map { Color(it) }
 
 @Composable
 fun ProfilesScreen() {
@@ -347,19 +347,16 @@ fun ProfilesScreen() {
     val nav = LocalNav.current
     val scope = rememberCoroutineScope()
     val loader = rememberLoader(graph.demo) { graph.catalog.profiles() }
+    // What the last profile removed is told to the server while that profile is still the one speaking.
+    LaunchedEffect(Unit) { app.aurora.tv.ui.components.Undo.flush() }
     var pinFor by remember { mutableStateOf<Profile?>(null) }
 
-    fun choose(p: Profile, token: String? = null) {
-        graph.store.profileToken = token
-        graph.store.profile = p
-        graph.profileChanged()
-        nav.reset(Route.Main())
-    }
+    fun choose(p: Profile, token: String? = null) = become(graph, nav, p, token)
 
     // The sky wears the colour of the profile in focus: move along the row and the light follows.
     var lit by remember { mutableStateOf<Color?>(null) }
     app.aurora.tv.ui.theme.SkyBox(drift = true, tint = lit) {
-        BrandMark(Modifier.align(Alignment.TopStart).padding(start = G.safeX, top = G.safeTop + 6.dp))
+        BrandMark(Modifier.align(Alignment.TopStart).padding(start = G.safeX, top = G.safeTop + 8.dp))
         when (val l = loader.load) {
             Load.Loading -> Centered { Spinner() }
             is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
@@ -369,16 +366,16 @@ fun ProfilesScreen() {
                 Column(Modifier.fillMaxSize().onFocusChanged { held = it.hasFocus }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     T(app.aurora.tv.ui.theme.Today.greeting() + ".", Type.title, color = G.inkDim, weight = FontWeight.Medium)
                     Gap(h = 4.dp)
-                    T("Who's watching?", Type.page, size = 50.sp)
-                    Gap(h = 30.dp)
+                    T("Who's watching?", Type.page, size = 40.sp)
+                    Gap(h = 32.dp)
                     // Scrolls when a household has more profiles than fit, centred when it doesn't.
                     val profiles = l.value
                     val at = profiles.indexOfFirst { it.id == graph.store.profile?.id }.coerceAtLeast(0)
                     androidx.compose.foundation.lazy.LazyRow(
                         Modifier.fillMaxWidth(),
                         state = androidx.compose.foundation.lazy.rememberLazyListState((at - 2).coerceAtLeast(0)),
-                        contentPadding = PaddingValues(horizontal = G.safeX, vertical = 14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(30.dp, Alignment.CenterHorizontally),
+                        contentPadding = PaddingValues(horizontal = G.safeX, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(32.dp, Alignment.CenterHorizontally),
                     ) {
                         items(profiles.size, key = { profiles[it].id }) { i ->
                             val p = profiles[i]
@@ -388,12 +385,11 @@ fun ProfilesScreen() {
                             }
                         }
                     }
-                    Gap(h = 30.dp)
+                    Gap(h = 32.dp)
                     PillButton(if (graph.demo) "Leave the demo" else "Sign out", onClick = {
-                        scope.launch {
-                            if (graph.demo) graph.enterDemo(false) else runCatching { graph.silo.logout() }
-                            nav.reset(Route.Connect)
-                        }
+                        val leave: () -> Unit = { scope.launch { if (graph.demo) graph.enterDemo(false) else runCatching { graph.silo.logout() }; nav.reset(Route.Connect) } }
+                        if (graph.demo) leave()
+                        else app.aurora.tv.ui.components.Confirm.ask("Sign out of this TV?", "Everyone here will need the username and password, or a code, to come back.", "Sign out" to leave, stay = "Stay signed in")
                     })
                 }
                 // A first request made while the page before is still turning away can fail, and then nothing holds focus:
@@ -404,19 +400,32 @@ fun ProfilesScreen() {
                 }
             }
         }
-        pinFor?.let { p ->
-            PinPad(p, knownLength = graph.settings.pinLength(p.id), onCancel = { pinFor = null }) { pin ->
-                try {
-                    val r = graph.catalog.verifyPin(p.id, pin)
-                    if (r.valid) { graph.settings.rememberPinLength(p.id, pin.length); pinFor = null; choose(p, r.profileToken); PinOutcome.Ok }
-                    else PinOutcome.Wrong
-                } catch (e: CancellationException) { throw e } catch (e: app.aurora.silo.SiloException) {
-                    when {
-                        e.status == 429 -> PinOutcome.Locked
-                        e.isOffline -> PinOutcome.Problem("Can't reach your Silo server. Check it is running, then try again.")
-                        else -> PinOutcome.Problem(e.message)
-                    }
-                }
+        pinFor?.let { p -> ProfilePin(p, onCancel = { pinFor = null }) { token -> pinFor = null; choose(p, token) } }
+    }
+}
+
+/** This TV now belongs to [p]: every page starts again as theirs. */
+internal fun become(graph: app.aurora.tv.Graph, nav: app.aurora.tv.ui.nav.Navigator, p: Profile, token: String? = null) {
+    graph.store.profileToken = token
+    graph.store.profile = p
+    graph.profileChanged()
+    nav.reset(Route.Main())
+}
+
+/** Asks for [p]'s PIN and hands the server's token to [onOpen] once it is right. */
+@Composable
+internal fun ProfilePin(p: Profile, onCancel: () -> Unit, onOpen: (String?) -> Unit) {
+    val graph = LocalGraph.current
+    PinPad(p, knownLength = graph.settings.pinLength(p.id), onCancel = onCancel) { pin ->
+        try {
+            val r = graph.catalog.verifyPin(p.id, pin)
+            if (r.valid) { graph.settings.rememberPinLength(p.id, pin.length); onOpen(r.profileToken); PinOutcome.Ok }
+            else PinOutcome.Wrong
+        } catch (e: CancellationException) { throw e } catch (e: app.aurora.silo.SiloException) {
+            when {
+                e.status == 429 -> PinOutcome.Locked
+                e.isOffline -> PinOutcome.Problem("Can't reach your Silo server. Check it is running, then try again.")
+                else -> PinOutcome.Problem(e.message)
             }
         }
     }
@@ -424,23 +433,23 @@ fun ProfilesScreen() {
 
 /** One profile: a round face in its own colour. In focus it grows, brightens and lights the sky. */
 @Composable
-private fun ProfileTile(p: Profile, color: Color, fr: FocusRequester?, onFocus: () -> Unit, onClick: () -> Unit) {
+internal fun ProfileTile(p: Profile, color: Color, fr: FocusRequester?, size: Dp = 116.dp, note: String? = null, onFocus: () -> Unit, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val dim by animateFloatAsState(if (focused) 1f else 0.6f, label = "profile-dim")
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Focusable(onClick, Modifier.size(116.dp), shape = CircleShape, scale = 1.12f, focusRequester = fr, onFocus = { focused = it; if (it) onFocus() }, label = p.name) {
+        Focusable(onClick, Modifier.size(size), shape = CircleShape, scale = 1.12f, focusRequester = fr, onFocus = { focused = it; if (it) onFocus() }, label = listOfNotNull(p.name, note).joinToString(", ")) {
             Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(color, app.aurora.tv.ui.theme.Aurora.cousin(color).copy(alpha = 0.55f).compositeOver(color)))), contentAlignment = Alignment.Center) {
                 if (p.avatarUrl != null) Art(p.avatarUrl, Modifier.fillMaxSize(), placeholder = color)
-                else T(p.name.take(1).uppercase(), Type.marquee, size = 50.sp, color = Color(0xF2FFFFFF))
+                else T(p.name.take(1).uppercase(), Type.marquee, size = if (size < 100.dp) 28.sp else 40.sp, color = Color(0xF2FFFFFF))
                 if (!focused) Box(Modifier.fillMaxSize().background(Color(0x59000000)))
             }
         }
-        Gap(h = 14.dp)
+        Gap(h = 12.dp)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (p.hasPin) { Icon(Icons.lock, 13.dp, G.ink.copy(alpha = dim)); Gap(w = 6.dp) }
-            T(p.name, Type.title, color = G.ink.copy(alpha = dim), maxLines = 1)
+            if (p.hasPin) { Icon(Icons.lock, 13.dp, G.ink.copy(alpha = dim)); Gap(w = 8.dp) }
+            T(p.name, if (size < 100.dp) Type.label else Type.title, color = G.ink.copy(alpha = dim), maxLines = 1)
         }
-        if (p.isChild) T("Kids", Type.caption)
+        if (note != null) T(note, Type.caption, color = G.accent) else if (p.isChild && !p.name.equals("Kids", true)) T("Kids", Type.caption)
     }
 }
 
@@ -452,7 +461,7 @@ internal fun BrandMark(modifier: Modifier = Modifier, size: Dp = 30.dp) {
         Gap(w = size / 3)
         T(Brand.MARK, Type.title, size = (size.value * 0.78f).sp, weight = FontWeight.ExtraBold)
         if (Brand.TAG.isNotEmpty()) {
-            Gap(w = 6.dp)
+            Gap(w = 8.dp)
             T(Brand.TAG, Type.title, size = (size.value * 0.78f).sp, weight = FontWeight.Medium, color = G.accent)
         }
     }
@@ -500,18 +509,18 @@ private fun PinPad(p: Profile, knownLength: Int?, onCancel: () -> Unit, verify: 
         message = null; pin += d
         if (knownLength != null && pin.length == knownLength) submit()
     }
-    Box(Modifier.fillMaxSize().background(Color(0xF20B0A09)), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().background(G.ground.copy(alpha = 0.96f)), contentAlignment = Alignment.Center) {
         Column(Modifier.modal(), horizontalAlignment = Alignment.CenterHorizontally) {
             T(message ?: "Enter ${p.name}'s PIN", Type.headline, color = if (message != null) G.alert else G.ink)
-            Gap(h = 22.dp)
-            Row(Modifier.height(16.dp).semantics { contentDescription = "${pin.length} digits entered" }, horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Gap(h = 24.dp)
+            Row(Modifier.height(16.dp).semantics { contentDescription = "${pin.length} digits entered" }, horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 val slots = maxOf(knownLength ?: 4, minOf(pin.length, 12))
                 repeat(slots) { i ->
-                    Box(Modifier.size(16.dp).clip(CircleShape).background(if (i < pin.length) G.ink else Color(0x33F3EFE9)))
+                    Box(Modifier.size(16.dp).clip(CircleShape).background(if (i < pin.length) G.ink else G.fill(0.20f)))
                 }
                 if (pin.length > 12) T("+${pin.length - 12}", Type.label)
             }
-            Gap(h = 26.dp)
+            Gap(h = 24.dp)
             val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", "OK")
             keys.chunked(3).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -520,18 +529,18 @@ private fun PinPad(p: Profile, knownLength: Int?, onCancel: () -> Unit, verify: 
                         Focusable(
                             { when (k) { "⌫" -> { pin = pin.dropLast(1); message = null }; "OK" -> submit(); else -> press(k) } },
                             Modifier.size(64.dp, 48.dp).semantics { contentDescription = label },
-                            RoundedCornerShape(6.dp), scale = 1f, ring = false, focusRequester = if (k == "1") first else null,
+                            RoundedCornerShape(G.rSmall), scale = 1f, ring = false, focusRequester = if (k == "1") first else null,
                         ) { f ->
-                            Box(Modifier.fillMaxSize().background(if (f) G.focus else Color(0x1FF3EFE9)), contentAlignment = Alignment.Center) {
-                                if (k == "⌫") Icon(Icons.backspace, 20.dp, if (f) Color.Black else G.ink)
-                                else T(k, Type.title, color = if (f) Color.Black else G.ink, size = 22.sp)
+                            Box(Modifier.fillMaxSize().background(if (f) G.focus else G.fill(0.12f)), contentAlignment = Alignment.Center) {
+                                if (k == "⌫") Icon(Icons.backspace, 20.dp, if (f) G.onFocus else G.ink)
+                                else T(k, Type.title, color = if (f) G.onFocus else G.ink, size = 20.sp)
                             }
                         }
                     }
                 }
                 Gap(h = 8.dp)
             }
-            Gap(h = 10.dp)
+            Gap(h = 8.dp)
             T(if (busy) "Checking…" else "Choose Unlock when done. Back cancels.", Type.caption)
         }
     }

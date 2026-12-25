@@ -8,7 +8,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import app.aurora.tv.ui.components.Screensaver
@@ -78,7 +80,7 @@ class MainActivity : ComponentActivity() {
     // Back from the download: the button opens the phone app once it is installed.
     override fun onResume() { super.onResume(); if (wrongApp.value) phoneAppHere.value = PhoneApp.installed(this) }
 
-    override fun onStop() { (application as AuroraApp).graph.onScreen(false); super.onStop() }
+    override fun onStop() { app.aurora.tv.ui.components.Undo.flush(); (application as AuroraApp).graph.onScreen(false); super.onStop() }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -121,6 +123,9 @@ fun startRoute(graph: Graph): Route = when {
 }
 
 @OptIn(ExperimentalComposeUiApi::class)
+/** Pages made like a film, on a dark ground of their own whatever the look. */
+private val THEATRE = setOf(Route.WatchTonight, Route.Advent, Route.YearReview, Route.MovieNight, Route.Badges, Route.Channels, Route.Networks, Route.Quiz, Route.BlindTicket, Route.TimeMachine, Route.Lounge, Route.TasteSeed)
+
 @Composable
 fun AuroraRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link: Route? = null, onLinkUsed: () -> Unit = {}) {
     // A fresh start owes no panel its focus back.
@@ -170,9 +175,14 @@ fun AuroraRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link
             when {
                 saver && e.type == KeyEventType.KeyDown -> { saver = false; swallowUp = true; true }
                 swallowUp && e.type == KeyEventType.KeyUp -> { swallowUp = false; true }
+                // While something can be taken back the Menu key takes it back, wherever focus is.
+                e.key == Key.Menu && e.type == KeyEventType.KeyDown && app.aurora.tv.ui.components.Undo.take() -> { swallowUp = true; true }
                 else -> false
             }
         }) {
+            // A film's own pages and the player lower the lights of a bright look, before the page is drawn.
+            val dark = nav.current.let { it is Route.Details || it is Route.Player || it is Route.Trailer || it in THEATRE || it is Route.Saga }
+            remember(dark) { app.aurora.tv.ui.theme.Look.stage = dark }
             NavHost(nav) { route ->
                 when (route) {
                     Route.Connect -> ConnectScreen()
@@ -212,6 +222,7 @@ fun AuroraRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link
                     is Route.RowGrid -> RailPage { app.aurora.tv.ui.screens.RowGridScreen(route.id, route.title) }
                     is Route.RowMaker -> app.aurora.tv.ui.screens.RowMakerScreen(route.index)
                     Route.SimpleSetup -> app.aurora.tv.ui.screens.SimpleSetupScreen()
+                    is Route.Looks -> app.aurora.tv.ui.screens.LooksScreen(route.kids)
                     Route.KidsSetup -> app.aurora.tv.ui.screens.KidsSetupScreen()
                     is Route.Categories -> RailPage { app.aurora.tv.ui.theme.SkyBox(follow = true) { app.aurora.tv.ui.screens.CategoriesTab(route.kind) } }
                     Route.Coming -> RailPage { app.aurora.tv.ui.theme.SkyBox { app.aurora.tv.ui.screens.ComingUpTab() } }
@@ -222,6 +233,7 @@ fun AuroraRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link
             if (saver) Screensaver()
             app.aurora.tv.ui.components.Confirm.Host()
             app.aurora.tv.ui.components.Toast.Host()
+            app.aurora.tv.ui.components.Undo.Host()
         }
     }
 }

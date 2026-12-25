@@ -41,7 +41,6 @@ fun watchedWhen(iso: String, today: LocalDate = LocalDate.now(), zone: ZoneId = 
 @Composable
 fun WatchedGrid() {
     val graph = LocalGraph.current
-    val scope = rememberCoroutineScope()
     val loader = rememberLoader("history" to (graph.store.profile?.id to graph.demo)) { graph.catalog.watchHistory(limit = 60) }
     when (val l = loader.load) {
         Load.Loading -> RowsSkeleton()
@@ -52,19 +51,15 @@ fun WatchedGrid() {
             val paged = rememberPaged("history|${graph.store.profile?.id}", l.value) { c -> graph.catalog.watchHistory(cursor = c, limit = 60) }
             PosterGrid(null, paged.items, loader::retry, topPad = 0.dp, onNearEnd = paged::more,
                 caption = { it.watch?.let { w -> watchedWhen(w.watchedAt) } },
-                extraActions = { item, hide -> listOf(removeAction(item, hide, scope, graph.catalog)) })
+                extraActions = { item, hide, unhide -> listOf(removeAction(item, hide, unhide, graph.catalog)) })
         }
     }
 }
 
-private fun removeAction(item: Item, hide: () -> Unit, scope: kotlinx.coroutines.CoroutineScope, catalog: app.aurora.silo.Catalog) =
+private fun removeAction(item: Item, hide: () -> Unit, unhide: () -> Unit, catalog: app.aurora.silo.Catalog) =
     MenuAction(if (item.isSeries) "Remove series from history" else "Remove from history", Icons.close) {
         hide()
-        scope.launch {
-            runCatching { catalog.removeFromHistory(item.id) }
-                .onSuccess { Toast.show("Removed from your history") }
-                .onFailure { Toast.show("Couldn't reach Silo. Try again.") }
-        }
+        app.aurora.tv.ui.components.Undo.later("Removed from your history", back = unhide) { catalog.removeFromHistory(item.id) }
     }
 
 /**
@@ -84,7 +79,7 @@ fun HiddenGrid() {
         } else {
             val paged = rememberPaged("hidden|${graph.store.profile?.id}", l.value) { c -> graph.catalog.notInterestedTitles(cursor = c, limit = 60) }
             PosterGrid(null, paged.items, loader::retry, topPad = 0.dp, onNearEnd = paged::more,
-                extraActions = { item, hide ->
+                extraActions = { item, hide, _ ->
                     listOf(MenuAction("Show in recommendations again", Icons.eyeOff) {
                         hide()
                         scope.launch {

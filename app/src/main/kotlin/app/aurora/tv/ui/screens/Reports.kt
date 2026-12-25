@@ -74,14 +74,14 @@ fun ReportsScreen() {
     }
 
     app.aurora.tv.ui.theme.SkyBox {
-        Column(Modifier.padding(start = G.contentX, top = G.safeTop + 6.dp)) {
+        Column(Modifier.padding(start = G.contentX, top = G.safeTop + 8.dp)) {
             Row(verticalAlignment = Alignment.Bottom) {
                 T("Your reports", Type.page)
-                if (busy) { Gap(w = 14.dp); Spinner(18.dp, G.muted) }
+                if (busy) { Gap(w = 16.dp); Spinner(18.dp, G.muted) }
             }
             Gap(h = 4.dp)
             T("Problems you reported to your server owner, and what they said.", Type.meta)
-            Gap(h = 14.dp)
+            Gap(h = 12.dp)
             when (val l = loader.load) {
                 Load.Loading -> Spinner(28.dp)
                 is Load.Failed -> ErrorPanel(l.error, loader::retry)

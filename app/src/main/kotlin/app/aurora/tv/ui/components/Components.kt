@@ -65,8 +65,12 @@ import app.aurora.tv.LocalGraph
 import app.aurora.tv.ui.nav.liftSource
 import app.aurora.tv.ui.theme.Motion
 import app.aurora.tv.ui.theme.G
+import app.aurora.tv.ui.theme.Look
 import app.aurora.tv.ui.theme.T
 import app.aurora.tv.ui.theme.Type
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
@@ -95,7 +99,7 @@ fun Focusable(
     content: @Composable BoxScope.(focused: Boolean) -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val glow = aura != null && ring && focused && app.aurora.tv.ui.theme.Aura.on
+    val glow = aura != null && ring && focused && app.aurora.tv.ui.theme.Aura.on && !Look.now.spec.light
     if (glow) {
         val graph = LocalGraph.current
         val ctx = LocalContext.current
@@ -108,7 +112,7 @@ fun Focusable(
     val halo by androidx.compose.animation.animateColorAsState(if (glow) app.aurora.tv.ui.theme.Aura.color else G.focus, tween(Motion.ms(G.slow)), label = "halo")
     var longFired by remember { mutableStateOf(false) }
     // Reduced motion keeps the ring and drops the zoom.
-    val s by animateFloatAsState(if (focused && !Motion.reduced) scale else 1f, tween(Motion.ms(G.normal)), label = "focus-scale")
+    val s by animateFloatAsState(if (focused && !Motion.reduced) scale else 1f, Motion.brisk(), label = "focus-scale")
     val src = remember { MutableInteractionSource() }
     val own = focusRequester ?: remember { FocusRequester() }
     Box(
@@ -141,8 +145,22 @@ fun Focusable(
             .then(if (focused && ring) Modifier.border(G.focusRing, G.focus, shape) else Modifier)
             .clip(shape)
             .clickable(interactionSource = src, indication = null, onClick = onClick),
-    ) { content(focused) }
+    ) { if (Look.now.spec.mono) androidx.compose.runtime.CompositionLocalProvider(LocalLit provides focused) { content(focused) } else content(focused) }
 }
+
+/**
+ * True where the page's own words stand on a picture. A bright look keeps those words, and the buttons
+ * among them, light: the picture behind them is always shaded dark.
+ */
+val LocalOnArt = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/** The ink and the quiet fill of the place a control stands in. */
+@Composable fun inkHere(): Color = if (LocalOnArt.current) G.onArt else G.ink
+@Composable fun inkDimHere(): Color = if (LocalOnArt.current) G.onArtDim else G.inkDim
+@Composable fun fillHere(alpha: Float): Color = if (LocalOnArt.current) G.artFill(alpha) else G.fill(alpha)
+
+/** True inside a control that has focus. The Noir look gives the picture there its colours back. */
+val LocalLit = androidx.compose.runtime.compositionLocalOf { false }
 
 /**
  * Long-press OK or the Menu key opens a card's actions; the Play key plays
@@ -186,6 +204,7 @@ fun Art(
     val graph = LocalGraph.current
     val resolved = remember(url) { graph.catalog.imageUrl(url) }
     val ctx = LocalContext.current
+    val grey = Look.now.spec.mono && !LocalLit.current
     Box(modifier.background(placeholder)) {
         if (resolved != null) {
             val request = remember(resolved, obscure) {
@@ -201,7 +220,7 @@ fun Art(
                 contentScale = scale,
                 alignment = alignment,
                 filterQuality = if (obscure) androidx.compose.ui.graphics.FilterQuality.Low else androidx.compose.ui.graphics.FilterQuality.Medium,
-                colorFilter = if (mono) MONO else null,
+                colorFilter = if (mono || grey) MONO else null,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -231,7 +250,10 @@ private fun moodColor(image: coil3.Image): Color? = runCatching {
     Color(android.graphics.Color.HSVToColor(hsv))
 }.getOrNull()
 
-/** White when focused, translucent when not: the pattern every big streaming app uses on TV. */
+/**
+ * The one button: a pill with a word, or a circle with an icon alone. White in focus, a quiet fill
+ * at rest. A circle in focus says its name underneath, so no icon has to be guessed.
+ */
 @Composable
 fun PillButton(
     text: String?,
@@ -242,26 +264,46 @@ fun PillButton(
     active: Boolean = false,
     progress: Float? = null,
     onFocus: (Boolean) -> Unit = {},
-    /** Spoken name for an icon-only button. */
+    /** Spoken name for an icon-only button, and the word shown under it in focus. */
     label: String? = null,
+    /** The page's main button: a step larger and a stronger fill at rest. */
+    lead: Boolean = false,
 ) {
-    val shape = RoundedCornerShape(8.dp)
-    Focusable(onClick, modifier, shape = shape, scale = 1.06f, ring = false, focusRequester = focusRequester, onFocus = onFocus, label = label ?: text) { f ->
-        // The chosen one of a set shows a tick and a brighter fill, focused or not, so a row of speeds or sorts shows its pick.
-        val bg = if (f) G.focus else if (active) Color(0x80F3EFE9) else Color(0x4DF3EFE9)
-        val fg = if (f) Color.Black else G.ink
-        Column(Modifier.background(bg)) {
-            Row(
-                Modifier.height(40.dp).padding(horizontal = if (text == null) 10.dp else 18.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (icon != null) Icon(icon, 20.dp, if (active && !f) G.accent else fg)
-                else if (active) Icon(Icons.check, 16.dp, fg)
-                if (text != null) T(text, Type.label, color = fg, maxLines = 1)
+    val h = if (lead) 44.dp else 40.dp
+    var on by remember { mutableStateOf(false) }
+    Box(modifier.then(if (on && text == null) Modifier.zIndex(1f) else Modifier), contentAlignment = Alignment.TopCenter) {
+        Focusable(onClick, Modifier, shape = CircleShape, scale = 1.06f, ring = false, focusRequester = focusRequester, onFocus = { on = it; onFocus(it) }, label = label ?: text) { f ->
+            // The chosen one of a set shows a tick and a brighter fill, focused or not, so a row of speeds or sorts shows its pick.
+            val bg = if (f) G.focus else fillHere(if (active) 0.42f else if (lead) 0.30f else 0.16f)
+            val fg = if (f) G.onFocus else inkHere()
+            Column(Modifier.background(bg)) {
+                Row(
+                    (if (text == null) Modifier.size(h) else Modifier.height(h).padding(horizontal = if (lead) 24.dp else 16.dp)),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                ) {
+                    if (icon != null) Icon(icon, 20.dp, if (active && !f) G.accent else fg)
+                    else if (active) Icon(Icons.check, 16.dp, fg)
+                    if (text != null) T(text, Type.label, color = fg, maxLines = 1)
+                }
+                if (progress != null) ProgressLine(progress, Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 8.dp), track = if (f) G.onFocus.copy(alpha = 0.2f) else fillHere(0.2f))
             }
-            if (progress != null) ProgressLine(progress, Modifier.fillMaxWidth().padding(horizontal = 10.dp).padding(bottom = 6.dp), track = if (f) Color(0x33000000) else Color(0x33FFFFFF))
         }
+        if (on && text == null && label != null) UnderWord(label, h)
+    }
+}
+
+/** A word under a round button, laid over whatever is below: it takes no room, so nothing moves when it comes. */
+@Composable
+private fun UnderWord(text: String, under: Dp) {
+    val a = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) { a.animateTo(1f, tween(Motion.ms(G.fast))) }
+    Box(Modifier.layout { m, _ ->
+        val p = m.measure(androidx.compose.ui.unit.Constraints())
+        // No width and no height of its own: the row keeps its spacing.
+        layout(0, 0) { p.place(-p.width / 2, (under + 6.dp).roundToPx()) }
+    }.clearAndSetSemantics { }.graphicsLayer { alpha = a.value; translationY = (1f - a.value) * -4.dp.toPx() }) {
+        T(text, Type.caption, color = inkHere(), maxLines = 1, shadow = LocalOnArt.current || !Look.now.spec.light)
     }
 }
 
@@ -275,8 +317,8 @@ fun ProgressLine(fraction: Float, modifier: Modifier = Modifier, height: Dp = 3.
 /** A small outlined label for quality and rating facts: 4K, HDR10, Atmos, 15. */
 @Composable
 fun Badge(text: String, modifier: Modifier = Modifier) {
-    Box(modifier.border(1.dp, Color(0x80F3EFE9), RoundedCornerShape(3.dp)).padding(horizontal = 5.dp, vertical = 1.dp)) {
-        T(text, Type.caption, color = G.inkDim, maxLines = 1)
+    Box(modifier.background(fillHere(0.16f), CircleShape).padding(horizontal = 8.dp, vertical = 2.dp)) {
+        T(text, Type.caption, color = inkDimHere(), maxLines = 1)
     }
 }
 
@@ -291,10 +333,10 @@ fun Skeleton(modifier: Modifier, shape: Shape = RoundedCornerShape(G.cardRadius)
 /** A row heading, aligned with the first card. */
 @Composable
 fun RowHeading(text: String, modifier: Modifier = Modifier, position: Int? = null, count: Int = 0) {
-    Row(modifier.padding(start = G.contentX, end = G.safeX, bottom = 6.dp), verticalAlignment = Alignment.Bottom) {
-        T(text, Type.title, Modifier.weight(1f, fill = false), maxLines = 1)
+    Row(modifier.padding(start = G.contentX, end = G.safeX, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
+        T(app.aurora.silo.look.RowNames.plain(text), Type.heading, Modifier.weight(1f, fill = false), maxLines = 1)
         // Where focus is in a long row, like the page marks other TV apps draw.
-        if (position != null && count > 6) { Gap(w = 12.dp); T("${position + 1} of $count", Type.meta, color = G.muted) }
+        if (position != null && count > 6) { Gap(w = 12.dp); T("${position + 1} of $count", Type.caption) }
     }
 }
 

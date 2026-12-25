@@ -71,7 +71,7 @@ class CubeReport39Test {
         key(Key.DirectionDown); key(Key.DirectionRight)
         val card = focusedLabel()
         key(Key.Menu)
-        val info = rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("info", substring = true, ignoreCase = true)).fetchSemanticsNodes()
+        val info = rule.onAllNodes(androidx.compose.ui.test.hasText("info", substring = true, ignoreCase = true)).fetchSemanticsNodes()
         assertTrue("the menu offers the title page: ${focusedLabel()}", info.isNotEmpty())
         var n = 0
         while (!focusedLabel().contains("info", ignoreCase = true) && n++ < 8) key(Key.DirectionDown, 400)

@@ -45,6 +45,8 @@ class Settings(private val prefs: SharedPreferences) {
     var scoreOnCards by Pref("off")
     /** Show "92% match" and the reason for a pick on the billboard and title pages. */
     var showMatch by Pref(true)
+    /** Scores, match, moods and faces on Home and title pages. Off, one line of facts, and the rest under Details. */
+    var fullFacts by Pref(false)
     /** Add Aurora's Because You Watched rows to Home. */
     var recsOnHome by Pref(true)
     /** How far back "New on" and "New Episodes" rows look, in days. */
@@ -84,6 +86,8 @@ class Settings(private val prefs: SharedPreferences) {
     var artColour by Pref(true)
     /** "aurora": northern light on every ground and a green accent. "classic": the plain ground and red accent of every release before 0.35. */
     var look by Pref("aurora")
+    /** The look of Kids mode: one of the children's places. */
+    var kidsLook by Pref("night")
     /** A page opens out of the card that was pressed. Off: pages fade. */
     var pageLift by Pref(true)
     /** Networks, studios and kids' makers show their logo, and directors their face. Off: names in type. */

@@ -364,7 +364,7 @@ fun KidsTab() {
                 val strips = tiles.isNotEmpty() || page.genres.isNotEmpty() || page.decades.isNotEmpty()
                 if (page.rows.isEmpty()) Column(Modifier.fillMaxSize().padding(top = G.safeTop + 2.dp)) {
                     Row(Modifier.padding(start = G.contentX), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        T("Kids", Type.page, size = 24.sp, shadow = true); chips()
+                        T("Kids", Type.page, size = 28.sp); chips()
                     }
                     Gap(h = 48.dp)
                     if (tiles.isEmpty()) EmptyNote(
@@ -380,8 +380,8 @@ fun KidsTab() {
                         browse = {
                             chips()
                             ChipRule()
-                            Chip("All ${cut.word}Kids $word", icon = Icons.grid) {
-                                nav.go(Route.Browse(BrowseFilter(type = type, title = "All ${cut.word}Kids $word", preset = page.makers.base.encode())))
+                            Chip("All ${cut.word.lowercase()}kids ${word.lowercase()}", icon = Icons.grid) {
+                                nav.go(Route.Browse(BrowseFilter(type = type, title = "All ${cut.word.lowercase()}kids ${word.lowercase()}", preset = page.makers.base.encode())))
                             }
                         },
                         strip = if (!strips) null else { restore, onTile ->
@@ -393,7 +393,7 @@ fun KidsTab() {
                         },
                         // Three more ways in, each between rows: the top of the page stays three strips deep.
                         midStrips = listOfNotNull(
-                            page.worlds.takeIf { it.isNotEmpty() }?.let { MidStrip(2, "worlds") { restore, onTile -> DoorStrip("Characters and Worlds", it, word, restore, onTile, enter) } },
+                            page.worlds.takeIf { it.isNotEmpty() }?.let { MidStrip(2, "worlds") { restore, onTile -> DoorStrip("Characters and worlds", it, word, restore, onTile, enter) } },
                             page.ages.takeIf { it.isNotEmpty() }?.let { MidStrip(4, "ages") { restore, onTile -> DoorStrip("Ages", it, word, restore, onTile, enter) } },
                             page.languages.takeIf { it.isNotEmpty() }?.let { MidStrip(6, "languages") { restore, onTile -> DoorStrip("Languages", it, word, restore, onTile, enter) } },
                         ),
@@ -419,7 +419,7 @@ private fun MakerStrip(tiles: List<KidsTile>, films: Boolean, restore: String?, 
     val word = if (films) "Films" else "Series"
     Column(Modifier.padding(bottom = 16.dp)) {
         RowHeading("Studios and Channels", count = tiles.size)
-        LazyRow(state = state, contentPadding = PaddingValues(start = G.contentX, end = 240.dp, top = 6.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 2.dp)) {
+        LazyRow(state = state, contentPadding = PaddingValues(start = G.contentX, end = 240.dp, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 2.dp)) {
             items(tiles, key = { it.name }) { t ->
                 BrandCard(
                     t.name, t.tint, "", if (films) Icons.film else Icons.tv, Modifier.size(172.dp, 86.dp),

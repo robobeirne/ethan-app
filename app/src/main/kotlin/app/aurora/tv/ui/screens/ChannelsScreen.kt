@@ -104,21 +104,21 @@ fun ChannelsScreen() {
                     Row(Modifier.fillMaxSize().padding(start = G.contentX, end = G.safeX, top = G.safeTop)) {
                         Column(Modifier.width(410.dp)) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                                MarqueeText("Channels", 50.sp)
+                                MarqueeText("Channels", 40.sp)
                                 Spacer(Modifier.weight(1f))
                                 T(wallClock(now), Type.title, Modifier.padding(bottom = 8.dp))
                             }
                             T("Your films, on air. Every screen in the house sees the same film at the same moment.", Type.body, maxLines = 2)
-                            Gap(h = 10.dp)
+                            Gap(h = 8.dp)
                             val state = rememberLazyListState((at - 3).coerceAtLeast(0))
-                            LazyColumn(state = state, verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(top = 4.dp, bottom = 40.dp)) {
+                            LazyColumn(state = state, verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(top = 4.dp, bottom = 32.dp)) {
                                 itemsIndexed(channels, key = { _, c -> c.id }) { i, ch ->
                                     ChannelRow(ch, tuned[i], if (i == at) first else null, { if (it) sel = i }) { lounge.tuneIn(ch)?.let { nav.go(Route.Player(it)) } }
                                 }
                             }
                         }
-                        Gap(w = 30.dp)
-                        if (t != null) OnAir(t, now, Modifier.weight(1f).fillMaxHeight().padding(bottom = G.safeBottom + 10.dp))
+                        Gap(w = 32.dp)
+                        if (t != null) OnAir(t, now, Modifier.weight(1f).fillMaxHeight().padding(bottom = G.safeBottom + 12.dp))
                     }
                     LaunchedEffect(channels) { first.focusSoon() }
                 }
@@ -130,18 +130,18 @@ fun ChannelsScreen() {
 @Composable
 private fun ChannelRow(ch: Channel, t: Tuned?, fr: FocusRequester?, onFocus: (Boolean) -> Unit, onClick: () -> Unit) {
     val line = t?.let { "On now: ${it.now.item.title}, ${leftText(it.leftSeconds)}. Next: ${it.next.item.title}" }.orEmpty()
-    Focusable(onClick, Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(8.dp), scale = 1.03f, focusRequester = fr, onFocus = onFocus, label = "Channel ${ch.number}, ${ch.name}. $line") { f ->
-        val ink = if (f) Color.Black else G.ink
-        Box(Modifier.fillMaxSize().background(if (f) G.focus else Color(0x1FF5F5F2)))
+    Focusable(onClick, Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(G.rCard), scale = 1.03f, focusRequester = fr, onFocus = onFocus, label = "Channel ${ch.number}, ${ch.name}. $line") { f ->
+        val ink = if (f) G.onFocus else G.ink
+        Box(Modifier.fillMaxSize().background(if (f) G.focus else G.fill(0.12f)))
         Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            MarqueeText(ch.number.toString(), 24.sp, Modifier.width(30.dp), color = if (f) Color.Black else Aura.accent)
-            MarqueeText(ch.name, 24.sp, Modifier.width(118.dp), color = ink)
+            MarqueeText(ch.number.toString(), 28.sp, Modifier.width(30.dp), color = if (f) G.onFocus else Aura.accent)
+            MarqueeText(ch.name, 28.sp, Modifier.width(118.dp), color = ink)
             Column(Modifier.weight(1f)) {
                 T(t?.now?.item?.title.orEmpty(), Type.label, color = ink, maxLines = 1)
-                if (t != null) TintBar(t.fraction, if (f) Color.Black else Aura.accent, Modifier.fillMaxWidth().padding(top = 5.dp))
+                if (t != null) TintBar(t.fraction, if (f) G.onFocus else Aura.accent, Modifier.fillMaxWidth().padding(top = 4.dp))
             }
-            Gap(w = 10.dp)
-            T(t?.let { leftText(it.leftSeconds) }.orEmpty(), Type.caption, color = if (f) Color(0xFF3A3A3A) else G.muted, maxLines = 1)
+            Gap(w = 12.dp)
+            T(t?.let { leftText(it.leftSeconds) }.orEmpty(), Type.caption, color = if (f) G.onFocusDim else G.muted, maxLines = 1)
         }
     }
 }
@@ -151,7 +151,7 @@ private fun ChannelRow(ch: Channel, t: Tuned?, fr: FocusRequester?, onFocus: (Bo
 private fun OnAir(t: Tuned, now: Long, modifier: Modifier) {
     val film = t.now.item
     Column(modifier, verticalArrangement = Arrangement.Bottom) {
-        T("ON NOW · CHANNEL ${t.channel.number} · ${t.channel.name.uppercase()}", Type.label, color = Aura.accent, maxLines = 1, shadow = true)
+        T("On now · Channel ${t.channel.number} · ${t.channel.name}", Type.label, color = Aura.accent, maxLines = 1, shadow = true)
         T(t.channel.blurb, Type.caption, color = G.inkDim, maxLines = 1, shadow = true)
         Gap(h = 4.dp)
         T(film.title, Type.headline, maxLines = 2, shadow = true)
@@ -164,9 +164,9 @@ private fun OnAir(t: Tuned, now: Long, modifier: Modifier) {
             T("Ends ${wallClock(t.now.end)}", Type.caption, color = G.inkDim, shadow = true)
         }
         (if (app.aurora.tv.ui.components.plotHidden(app.aurora.tv.LocalGraph.current.settings.hideFilmPlots, film)) film.tagline else film.overview)
-            ?.takeIf { it.isNotBlank() }?.let { Gap(h = 6.dp); T(it, Type.body, maxLines = 3, shadow = true) }
+            ?.takeIf { it.isNotBlank() }?.let { Gap(h = 8.dp); T(it, Type.body, maxLines = 3, shadow = true) }
         Gap(h = 12.dp)
-        T("COMING UP", Type.label, color = G.inkDim, shadow = true)
+        T("Coming up", Type.label, color = G.inkDim, shadow = true)
         Gap(h = 4.dp)
         Channels.guide(t.channel, now, 4).drop(1).forEach { p ->
             Row(Modifier.padding(vertical = 2.dp)) {
@@ -174,7 +174,7 @@ private fun OnAir(t: Tuned, now: Long, modifier: Modifier) {
                 T(p.item.title + (p.item.year?.let { "  ($it)" } ?: ""), Type.meta, maxLines = 1, shadow = true)
             }
         }
-        Gap(h = 10.dp)
+        Gap(h = 8.dp)
         T("OK joins the film where it is now. Watching here leaves your resume points alone.", Type.caption, shadow = true)
     }
 }

@@ -174,12 +174,12 @@ fun TrailerScreen(video: String, title: String) {
         AnimatedVisibility(chrome || state == YtState.PAUSED || failed != null, enter = fadeIn(tween(G.fast)), exit = fadeOut(tween(G.normal))) {
             Box(Modifier.fillMaxSize()) {
                 Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xCC000000), Color.Transparent)))
-                    .padding(start = G.safeX, end = G.safeX, top = G.safeTop, bottom = 40.dp)) {
+                    .padding(start = G.safeX, end = G.safeX, top = G.safeTop, bottom = 32.dp)) {
                     T("Trailer", Type.caption, color = G.muted)
                     T(title, Type.title)
                 }
                 Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000))))
-                    .padding(start = G.safeX, end = G.safeX, bottom = G.safeBottom, top = 40.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                    .padding(start = G.safeX, end = G.safeX, bottom = G.safeBottom, top = 32.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
                     val f = failed
                     if (f != null) T(if (id == null) "This trailer can't be played." else "YouTube won't play this trailer here. Opening the YouTube app…", Type.body, align = TextAlign.Start)
                     else {

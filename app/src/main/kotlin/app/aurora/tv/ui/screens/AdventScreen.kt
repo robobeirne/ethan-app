@@ -89,7 +89,7 @@ fun AdventScreen() {
                 Column(Modifier.fillMaxSize().padding(start = G.contentX, end = G.safeX, top = G.safeTop)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                         Column(Modifier.weight(1f)) {
-                            MarqueeText("Advent $year", 50.sp)
+                            MarqueeText("Advent $year", 40.sp)
                             T("A film a night until Christmas Eve. ${opened.size} of ${Advent.DOORS} doors opened.", Type.body)
                         }
                         // What the door in focus holds, or when it opens.
@@ -107,7 +107,7 @@ fun AdventScreen() {
                     Gap(h = 12.dp)
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         doors.chunked(8).forEach { row ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 row.forEach { d ->
                                     Door(d, locked = d.day > upTo, open = d.day in opened, today = d.day == today.dayOfMonth,
                                         fr = if (d.day == upTo.coerceIn(1, Advent.DOORS)) start else null, onFocus = { if (it) focusedDay = d.day }) {
@@ -151,24 +151,24 @@ private fun Door(door: AdventDoor, locked: Boolean, open: Boolean, today: Boolea
             else Box(Modifier.fillMaxSize().background(Color(0xFF16283D)), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Icons.snowflake, 26.dp, Color(0xFF9FC4E8))
-                    Gap(h = 6.dp)
-                    T(item?.title ?: "A night off", Type.caption, color = G.inkDim, size = 14.sp, maxLines = 3, modifier = Modifier.padding(horizontal = 6.dp), align = androidx.compose.ui.text.style.TextAlign.Center)
+                    Gap(h = 8.dp)
+                    T(item?.title ?: "A night off", Type.caption, color = G.inkDim, size = 14.sp, maxLines = 3, modifier = Modifier.padding(horizontal = 8.dp), align = androidx.compose.ui.text.style.TextAlign.Center)
                 }
             }
-            Box(Modifier.align(Alignment.TopStart).padding(5.dp).size(22.dp).background(Color(0xD9101012), CircleShape), contentAlignment = Alignment.Center) {
+            Box(Modifier.align(Alignment.TopStart).padding(4.dp).size(22.dp).background(Color(0xD9101012), CircleShape), contentAlignment = Alignment.Center) {
                 T("${door.day}", Type.label, size = 14.sp, maxLines = 1)
             }
         } else if (locked) {
             Box(Modifier.fillMaxSize().background(Color(0xFF13202F)))
-            MarqueeText("${door.day}", 50.sp, Modifier.align(Alignment.Center), color = Color(0xFF55677B))
+            MarqueeText("${door.day}", 40.sp, Modifier.align(Alignment.Center), color = Color(0xFF55677B))
             Icon(Icons.lock, 12.dp, Color(0xFF55677B), Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp))
         } else {
             val red = door.day % 2 == 1
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(if (red) listOf(Color(0xFFA32222), Color(0xFF6B1217)) else listOf(Color(0xFF1F6B45), Color(0xFF12442C)))))
-            Box(Modifier.fillMaxSize().padding(5.dp).border(1.dp, GOLD.copy(alpha = 0.65f), RoundedCornerShape(4.dp)))
-            MarqueeText("${door.day}", 50.sp, Modifier.align(Alignment.Center), color = Color(0xFFFFF3D6))
-            Box(Modifier.align(Alignment.CenterEnd).padding(end = 10.dp).size(6.dp).background(GOLD, CircleShape))
-            if (today) T("TODAY", Type.caption, Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp), color = GOLD, size = 14.sp, maxLines = 1)
+            Box(Modifier.fillMaxSize().padding(4.dp).border(1.dp, GOLD.copy(alpha = 0.65f), RoundedCornerShape(G.rSmall)))
+            MarqueeText("${door.day}", 40.sp, Modifier.align(Alignment.Center), color = Color(0xFFFFF3D6))
+            Box(Modifier.align(Alignment.CenterEnd).padding(end = 12.dp).size(6.dp).background(GOLD, CircleShape))
+            if (today) T("Today", Type.caption, Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp), color = GOLD, size = 14.sp, maxLines = 1)
         }
     }
 }

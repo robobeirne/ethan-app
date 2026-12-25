@@ -76,13 +76,13 @@ import kotlinx.coroutines.delay
 
 /** Kids mode's own look: a night-sky ground, a sunny focus ring and round, friendly type. */
 object KidsLook {
-    val sky = Brush.verticalGradient(listOf(Color(0xFF2A1B7A), Color(0xFF1B2470), Color(0xFF0C2A55)))
-    val sun = Color(0xFFFFD23F)
-    val head = TextStyle(fontFamily = Rounded, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 28.sp, lineHeight = 38.sp)
-    val row = TextStyle(fontFamily = Rounded, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 22.sp, lineHeight = 26.sp)
-    val name = TextStyle(fontFamily = Rounded, color = Color.White, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 18.sp)
+    val sun get() = G.focus
+    val onSun get() = G.onFocus
+    val head get() = Type.headline
+    val row get() = Type.title
+    val name get() = Type.label
     /** One colour per row, in turn, for the dot beside its name. */
-    val dots = listOf(Color(0xFFFF6B6B), Color(0xFFFFD23F), Color(0xFF4ECDC4), Color(0xFF7BD389), Color(0xFFFF9F1C), Color(0xFFB388FF), Color(0xFF64B5F6))
+    val dots get() = app.aurora.tv.ui.theme.Look.now.marks.ifEmpty { listOf(G.accent) }
 }
 
 /** One row of the Kids Home. [wide] rows hold landscape cards: what the child was watching. */
@@ -129,8 +129,7 @@ fun KidsHome() {
     val first = remember { FocusRequester() }
     val list = rememberLazyListState()
 
-    Box(Modifier.fillMaxSize().background(KidsLook.sky)) {
-        KidsSky()
+    Box(Modifier.fillMaxSize()) {
         when (val l = loader.load) {
             Load.Loading -> Centered { Spinner(40.dp) }
             is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
@@ -140,19 +139,19 @@ fun KidsHome() {
                     Column(Modifier.width(520.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         T("Nothing here yet", KidsLook.head)
                         Gap(h = 8.dp)
-                        T("Kids mode shows films and series rated for ${Kids.level(graph.settings.kidsLevel).label.lowercase()}. A grown-up can change the age band under Grown-ups in the side bar.", Type.body, color = Color(0xFFE3E0FF))
+                        T("Kids mode shows films and series rated for ${Kids.level(graph.settings.kidsLevel).label.lowercase()}. A grown-up can change the age band under Grown-ups in the side bar.", Type.body, color = G.inkDim)
                     }
                 } else LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(top = G.safeTop + 2.dp, bottom = 70.dp)) {
                     item(key = "head") { KidsHeader(graph.store.profile?.name) }
                     rows.forEachIndexed { ri, row ->
                         item(key = "row:${row.id}") {
-                            Column(Modifier.padding(bottom = 14.dp)) {
+                            Column(Modifier.padding(bottom = 12.dp)) {
                                 Row(Modifier.padding(start = G.contentX, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Box(Modifier.size(12.dp).clip(CircleShape).background(KidsLook.dots[ri % KidsLook.dots.size]))
-                                    Gap(w = 10.dp)
+                                    Gap(w = 12.dp)
                                     T(row.title, KidsLook.row, maxLines = 1)
                                 }
-                                LazyRow(contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = 10.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                LazyRow(contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                                     itemsIndexed(row.items, key = { _, it -> it.id }) { i, item ->
                                         val k = "${row.id}|${item.id}"
                                         val fr = remember { FocusRequester() }
@@ -173,25 +172,17 @@ fun KidsHome() {
     }
 }
 
-/** Soft, far-off lights on the sky: three still circles, so the ground is not flat. */
-@Composable
-private fun KidsSky() {
-    Box(Modifier.fillMaxSize()) {
-        Box(Modifier.offset(x = 620.dp, y = (-120).dp).size(420.dp).background(Brush.radialGradient(listOf(Color(0x40FF6BD6), Color.Transparent)), CircleShape))
-        Box(Modifier.offset(x = (-80).dp, y = 300.dp).size(380.dp).background(Brush.radialGradient(listOf(Color(0x3340E0D0), Color.Transparent)), CircleShape))
-        Box(Modifier.offset(x = 380.dp, y = 380.dp).size(300.dp).background(Brush.radialGradient(listOf(Color(0x26FFD23F), Color.Transparent)), CircleShape))
-    }
-}
-
 @Composable
 private fun KidsHeader(name: String?) {
+    val nav = LocalNav.current
     Row(Modifier.fillMaxWidth().padding(start = G.contentX, end = G.safeX, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(46.dp).clip(CircleShape).background(KidsLook.sun), contentAlignment = Alignment.Center) {
-            T(name?.take(1)?.uppercase() ?: "?", KidsLook.row, color = Color(0xFF2A1B7A))
+            T(name?.take(1)?.uppercase() ?: "?", KidsLook.row, color = KidsLook.onSun)
         }
-        Gap(w = 14.dp)
-        T(name?.let { "Hi, $it!" } ?: "Hi!", KidsLook.head, Modifier.weight(1f), maxLines = 1)
-        T("What shall we watch?", KidsLook.name, color = Color(0xFFE3E0FF))
+        Gap(w = 16.dp)
+        T(name?.let { "Hi, $it!" } ?: "Hi!", KidsLook.head, maxLines = 1)
+        Gap(w = 24.dp)
+        PillButton(app.aurora.silo.look.Looks.child(LocalGraph.current.settings.kidsLook).name, Icons.sparkle, onClick = { nav.go(Route.Looks(kids = true)) }, label = "Change the place. Now: " + app.aurora.silo.look.Looks.child(LocalGraph.current.settings.kidsLook).name)
     }
 }
 
@@ -203,22 +194,23 @@ private fun KidsCard(item: Item, wide: Boolean, modifier: Modifier, onFocus: (Bo
     val name = if (item.isEpisode) item.seriesTitle ?: item.title else item.title
     val under = if (item.isEpisode) item.episodeLabel else null
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(G.rCard)
     Column(Modifier.width(w)) {
-        Focusable(onClick, modifier.size(w, h).border(4.dp, if (focused) KidsLook.sun else Color.Transparent, shape), shape = shape, scale = 1.07f, ring = false,
+        Focusable(onClick, modifier.size(w, h), shape = shape, scale = 1.07f, ring = false,
             onFocus = { focused = it; onFocus(it) }, label = name + (under?.let { ", $it" } ?: "") + if (item.isSeries) ", series" else "") { f ->
             val art = if (wide) (item.seriesBackdropUrl.takeIf { item.isEpisode } ?: item.backdropUrl) ?: item.posterUrl else item.posterUrl ?: item.seriesPosterUrl
-            Art(art, Modifier.fillMaxSize(), placeholder = Color(0xFF2F2A80))
-            if (art == null) T(name, KidsLook.name, Modifier.align(Alignment.Center).padding(10.dp), maxLines = 4)
+            Art(art, Modifier.fillMaxSize(), placeholder = G.surface)
+            if (art == null) T(name, KidsLook.name, Modifier.align(Alignment.Center).padding(12.dp), maxLines = 4)
             if (wide) {
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color(0xB0000000))))
-                if (f) Box(Modifier.align(Alignment.Center).size(48.dp).clip(CircleShape).background(KidsLook.sun), contentAlignment = Alignment.Center) { Icon(Icons.play, 22.dp, Color(0xFF2A1B7A)) }
-                item.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 10.dp).fillMaxWidth().height(5.dp)) }
+                if (f) Box(Modifier.align(Alignment.Center).size(48.dp).clip(CircleShape).background(KidsLook.sun), contentAlignment = Alignment.Center) { Icon(Icons.play, 22.dp, KidsLook.onSun) }
+                item.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth().height(5.dp)) }
             }
+            if (f) Box(Modifier.fillMaxSize().border(4.dp, KidsLook.sun, shape))
         }
         Gap(h = 8.dp)
-        T(name, KidsLook.name, color = if (focused) Color.White else Color(0xFFD6D2FF), maxLines = if (under == null) 2 else 1)
-        if (under != null) T(under, KidsLook.name, color = Color(0xFFB8B3F0), size = 14.sp, maxLines = 1)
+        T(name, KidsLook.name, color = if (focused) G.ink else G.inkDim, maxLines = if (under == null) 2 else 1)
+        if (under != null) T(under, KidsLook.name, color = G.muted, size = 14.sp, maxLines = 1)
     }
 }
 
@@ -252,20 +244,20 @@ fun GrownUpGate(sum: GrownUpSum, onCancel: () -> Unit, onPass: () -> Unit) {
         typed += d
         if (typed.length == 2) { if (typed.toIntOrNull() == sum.answer) onPass() else { wrong = true; typed = "" } }
     }
-    Box(Modifier.fillMaxSize().background(Color(0xF20B0A1E)), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().background(G.ground.copy(alpha = 0.96f)), contentAlignment = Alignment.Center) {
         Column(Modifier.modal(), horizontalAlignment = Alignment.CenterHorizontally) {
             T("Grown-ups only", Type.headline)
-            Gap(h = 6.dp)
+            Gap(h = 8.dp)
             T(if (wrong) "Not quite. What is ${sum.text}?" else "What is ${sum.text}?", Type.title, color = if (wrong) G.alert else G.inkDim)
-            Gap(h = 18.dp)
-            Row(Modifier.height(40.dp).semantics { contentDescription = "${typed.length} of 2 digits entered" }, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Gap(h = 16.dp)
+            Row(Modifier.height(40.dp).semantics { contentDescription = "${typed.length} of 2 digits entered" }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 repeat(2) { i ->
-                    Box(Modifier.size(44.dp, 40.dp).background(Color(0x1FF3EFE9), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
-                        T(typed.getOrNull(i)?.toString() ?: "", Type.title, size = 22.sp)
+                    Box(Modifier.size(44.dp, 40.dp).background(G.fill(0.12f), RoundedCornerShape(G.rCard)), contentAlignment = Alignment.Center) {
+                        T(typed.getOrNull(i)?.toString() ?: "", Type.title, size = 20.sp)
                     }
                 }
             }
-            Gap(h = 20.dp)
+            Gap(h = 16.dp)
             listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", "✕").chunked(3).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEach { k ->
@@ -273,13 +265,13 @@ fun GrownUpGate(sum: GrownUpSum, onCancel: () -> Unit, onPass: () -> Unit) {
                         Focusable(
                             { when (k) { "⌫" -> { typed = typed.dropLast(1); wrong = false }; "✕" -> onCancel(); else -> press(k) } },
                             Modifier.size(64.dp, 48.dp).semantics { contentDescription = label },
-                            RoundedCornerShape(8.dp), scale = 1f, ring = false, focusRequester = if (k == "1") first else null,
+                            RoundedCornerShape(G.rCard), scale = 1f, ring = false, focusRequester = if (k == "1") first else null,
                         ) { f ->
-                            Box(Modifier.fillMaxSize().background(if (f) G.focus else Color(0x1FF3EFE9)), contentAlignment = Alignment.Center) {
+                            Box(Modifier.fillMaxSize().background(if (f) G.focus else G.fill(0.12f)), contentAlignment = Alignment.Center) {
                                 when (k) {
-                                    "⌫" -> Icon(Icons.backspace, 20.dp, if (f) Color.Black else G.ink)
-                                    "✕" -> Icon(Icons.close, 18.dp, if (f) Color.Black else G.ink)
-                                    else -> T(k, Type.title, color = if (f) Color.Black else G.ink, size = 22.sp)
+                                    "⌫" -> Icon(Icons.backspace, 20.dp, if (f) G.onFocus else G.ink)
+                                    "✕" -> Icon(Icons.close, 18.dp, if (f) G.onFocus else G.ink)
+                                    else -> T(k, Type.title, color = if (f) G.onFocus else G.ink, size = 20.sp)
                                 }
                             }
                         }
@@ -312,11 +304,11 @@ fun KidsSetupScreen() {
     val first = remember { FocusRequester() }
     val level = Kids.level(s.kidsLevel)
     Box(Modifier.fillMaxSize().background(G.ground)) {
-        Column(Modifier.padding(start = G.contentX, top = G.safeTop + 6.dp).width(640.dp)) {
+        Column(Modifier.padding(start = G.contentX, top = G.safeTop + 8.dp).width(640.dp)) {
             T("Kids mode", Type.page)
-            Gap(h = 6.dp)
+            Gap(h = 8.dp)
             T("A Home made for a child, and a check on every list in the app. It applies to $name on this Fire TV.", Type.body)
-            Gap(h = 14.dp)
+            Gap(h = 12.dp)
             listOf(
                 "Home shows only titles rated for the age band below. Horror never shows.",
                 "Search, Films, Series, My List and every row of suggestions go through the same check.",
@@ -324,26 +316,28 @@ fun KidsSetupScreen() {
                 "Requests for titles the server does not hold are closed.",
                 "The side bar holds Search, Home, Films, Series and My List. Settings sit behind a sum.",
             ).forEach { line ->
-                Row(Modifier.padding(bottom = 6.dp)) {
+                Row(Modifier.padding(bottom = 8.dp)) {
                     Box(Modifier.padding(top = 8.dp).size(5.dp).clip(CircleShape).background(G.muted))
-                    Gap(w = 10.dp)
+                    Gap(w = 12.dp)
                     T(line, Type.body, color = G.ink)
                 }
             }
             Gap(h = 12.dp)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 PillButton("Kids mode: " + (KIDS_MODES.firstOrNull { it.first == s.kidsMode }?.second ?: "On for kids profiles"), Icons.lock, onClick = { panel = "mode" }, focusRequester = first)
                 PillButton("Age band: ${level.label}", Icons.chevronDown, onClick = { panel = "level" })
             }
-            Gap(h = 10.dp)
+            Gap(h = 8.dp)
             T(level.note, Type.caption)
+            Gap(h = 8.dp)
+            PillButton("Place: ${app.aurora.silo.look.Looks.child(s.kidsLook).name}", Icons.sparkle, onClick = { nav.go(Route.Looks(kids = true)) })
             if (graph.kids) {
                 Gap(h = 16.dp)
                 PillButton("Open the full settings", Icons.gear, onClick = { graph.grownUp = true; nav.home(app.aurora.tv.ui.nav.Tab.Settings) })
                 Gap(h = 8.dp)
                 T("They close again when you go back to Home.", Type.caption)
             }
-            Gap(h = 14.dp)
+            Gap(h = 12.dp)
             T("This is a filter in the app, not a lock. For a hard limit, set a rating ceiling on the profile in Silo's web app: the server then holds titles back itself.", Type.caption)
         }
         OptionPanel(

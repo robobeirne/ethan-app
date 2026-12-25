@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -66,6 +67,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.aurora.silo.BoxSet
 import app.aurora.silo.RequestMedia
@@ -80,6 +82,7 @@ import app.aurora.tv.ui.components.Art
 import app.aurora.tv.ui.components.Backdrop
 import app.aurora.tv.ui.components.Centered
 import app.aurora.tv.ui.components.ErrorPanel
+import app.aurora.tv.ui.components.FactLine
 import app.aurora.tv.ui.components.Focusable
 import app.aurora.tv.ui.components.Gap
 import app.aurora.tv.ui.components.Icon
@@ -104,7 +107,7 @@ import app.aurora.tv.ui.theme.Type
 import kotlinx.coroutines.launch
 
 private enum class Section(val label: String) {
-    Episodes("Episodes"), Collection("Box Set"), More("More Like This"), Cast("Cast & Crew"), AlsoIn("Collections"), Extras("Trailers & More"), About("Details"),
+    Episodes("Episodes"), Collection("Box set"), More("More like this"), Cast("Cast and crew"), AlsoIn("Collections"), Extras("Trailers and more"), About("Details"),
 }
 
 /** Thumbs as Silo's 1 to 10 scale: not for me, I like this, I love this. */
@@ -329,56 +332,54 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
         }
     }
     Box(Modifier.fillMaxSize().background(G.ground).onPreviewKeyEvent { keyed = true; false }) {
-        Backdrop(item.backdropUrl, widthFraction = 0.86f, heightFraction = 1f)
+        Backdrop(item.backdropUrl, foot = 0.55f)
         if (section == null) BoxWithConstraints(Modifier.fillMaxSize()) {
           val screenH = maxHeight
           // The page scrolls: a long synopsis never pushes the tabs off screen, and a series'
           // episodes sit under the buttons, as on Netflix, Max and Disney+.
           Column(Modifier.fillMaxSize().verticalScroll(page)) {
-            Column(Modifier.heightIn(min = if (item.isSeries || shelf.isNotEmpty()) screenH - 56.dp else screenH).padding(start = G.safeX + 16.dp, top = G.safeTop + 18.dp, bottom = G.safeBottom).width(540.dp)) {
-                TitleArt(item, maxWidth = 360.dp, height = 100.dp)
+            // The words stand low on the page, so the picture has the top of it.
+            Box(Modifier.fillMaxWidth()) {
+            Column(Modifier.heightIn(min = if (item.isSeries || shelf.isNotEmpty()) screenH - 48.dp else screenH).padding(start = G.titleX, top = G.safeTop, bottom = 24.dp).width(560.dp), verticalArrangement = Arrangement.Bottom) {
+                TitleArt(item, maxWidth = 480.dp, height = 104.dp)
                 Gap(h = 12.dp)
-                val rank = app.aurora.tv.ui.components.calloutOf(item)
-                if (rank != null) { T(rank.short, Type.label, color = G.accent, weight = androidx.compose.ui.text.font.FontWeight.Bold); Gap(h = 6.dp) }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    MetaLine(item, ends = true, version = autoVersion.takeIf { versions.size > 1 })
-                    // Seen it: said once, beside the facts. Marking it unwatched lives under More.
-                    if (watched) { Gap(w = 12.dp); Icon(Icons.check, 14.dp, app.aurora.tv.ui.components.MATCH_GREEN); Gap(w = 4.dp); T("Watched", Type.meta, color = G.ink) }
+                val full = graph.settings.fullFacts
+                if (!full) FactLine(item, watched = watched)
+                else {
+                    val rank = app.aurora.tv.ui.components.calloutOf(item)
+                    if (rank != null) { T(rank.short, Type.label, color = G.accent); Gap(h = 8.dp) }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        MetaLine(item, ends = true, version = autoVersion.takeIf { versions.size > 1 })
+                        // Seen it: said once, beside the facts. Marking it unwatched lives under More.
+                        if (watched) { Gap(w = 12.dp); Icon(Icons.check, 16.dp, G.accent); Gap(w = 4.dp); T("Watched", Type.meta, color = G.onArt) }
+                    }
+                    app.aurora.tv.ui.components.MatchLine(item, full = true)
+                    if (graph.settings.showScores) { Gap(h = 8.dp); RatingsStrip(item, full = true, max = 5) }
+                    moodLine(item, 5).takeIf { it.isNotEmpty() }?.let { Gap(h = 8.dp); T(it, Type.caption, color = G.onArtDim) }
                 }
-                app.aurora.tv.ui.components.MatchLine(item, full = true)
-                if (graph.settings.showScores) { Gap(h = 10.dp); RatingsStrip(item, full = true, max = 5) }
-                moodLine(item, 5).takeIf { it.isNotEmpty() }?.let { Gap(h = 8.dp); T(it, Type.caption, color = G.inkDim) }
                 Gap(h = 12.dp)
                 if (item.isSeries && next != null) {
-                    T("${next.episodeLabel ?: ""}  ${next.title}".trim(), Type.label)
+                    T("${next.episodeLabel ?: ""}  ${next.title}".trim(), Type.label, color = G.onArt)
                     Gap(h = 4.dp)
-                    Synopsis(next.overview ?: item.overview.orEmpty(), 3) { synopsis = true }
-                } else {
-                    // The film's own line first, in a stronger voice than the plot under it.
-                    val hook = taglineOf(item)
-                    if (hook != null) { T(hook, Type.title, maxLines = 2); Gap(h = 6.dp) }
-                    if (plotHidden) HiddenPlot { plotShown = true }
-                    else Synopsis(item.overview ?: item.tagline.orEmpty(), if (hook != null) 3 else 4) { synopsis = true }
-                }
-                app.aurora.tv.ui.components.remainingEnds(target)?.let { left ->
-                    Gap(h = 10.dp)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        ProgressLine(target.progress ?: 0f, Modifier.size(140.dp, 3.dp)); Gap(w = 10.dp); T(left, Type.caption, color = G.inkDim)
+                    Synopsis(next.overview ?: item.overview.orEmpty(), 2) { synopsis = true }
+                } else if (plotHidden) HiddenPlot { plotShown = true }
+                else Synopsis(item.overview ?: item.tagline.orEmpty(), 2) { synopsis = true }
+                if (target.progress != null) { Gap(h = 12.dp); ProgressLine(target.progress ?: 0f, Modifier.size(200.dp, 4.dp)); Gap(h = 8.dp); app.aurora.tv.ui.components.LeftLine(if (item.isSeries) target.copy(type = item.type) else target) }
+                if (full) {
+                    // A series gives these two lines to its episodes, which then show at the foot of the page. Cast and crew holds the names.
+                    val stars = if (item.isSeries) emptyList() else item.cast.take(3)
+                    val makers = if (item.isSeries) emptyList() else item.crew.filter { it.job.equals("Director", true) || it.job.equals("Creator", true) }
+                    if (graph.settings.brandLogos && (stars.isNotEmpty() || makers.isNotEmpty())) { Gap(h = 12.dp); FaceLine(stars, makers) }
+                    else {
+                        // With Logos and faces off, the same people in type.
+                        if (stars.isNotEmpty()) { Gap(h = 8.dp); T("Starring: " + stars.joinToString(", ") { it.name }, Type.caption, color = G.onArtDim, maxLines = 1) }
+                        if (makers.isNotEmpty()) T((if (makers.first().job.equals("Creator", true)) "Created by: " else "Director: ") + makers.joinToString(", ") { it.name }, Type.caption, color = G.onArtDim, maxLines = 1)
                     }
                 }
-                // A series gives these two lines to its episodes, which then show at the foot of the page. Cast & Crew holds the names.
-                val stars = if (item.isSeries) emptyList() else item.cast.take(3)
-                val makers = if (item.isSeries) emptyList() else item.crew.filter { it.job.equals("Director", true) || it.job.equals("Creator", true) }
-                if (graph.settings.brandLogos && (stars.isNotEmpty() || makers.isNotEmpty())) { Gap(h = 12.dp); FaceLine(stars, makers) }
-                else {
-                    // With Logos and faces off, the same people in type.
-                    if (stars.isNotEmpty()) { Gap(h = 10.dp); T("Starring: " + stars.joinToString(", ") { it.name }, Type.caption, color = G.inkDim, maxLines = 1) }
-                    if (makers.isNotEmpty()) T((if (makers.first().job.equals("Creator", true)) "Created by: " else "Director: ") + makers.joinToString(", ") { it.name }, Type.caption, color = G.inkDim, maxLines = 1)
-                }
-                Gap(h = 22.dp)
+                Gap(h = 24.dp)
                 // The buttons may run wider than the text column; they spill right over the backdrop rather than squash.
-                if (!rateOpen) Row(Modifier.wrapContentWidth(Alignment.Start, unbounded = true), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PillButton(playLabel, Icons.play, onClick = { nav.go(Route.Player(PlayRequest(target.id, fileId = pickedFile))) }, modifier = Modifier.onFocusChanged { playHas = it.hasFocus }, focusRequester = playFocus)
+                if (!rateOpen) Row(Modifier.wrapContentWidth(Alignment.Start, unbounded = true), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    PillButton(playLabel, Icons.play, lead = true, onClick = { nav.go(Route.Player(PlayRequest(target.id, fileId = pickedFile))) }, modifier = Modifier.onFocusChanged { playHas = it.hasFocus }, focusRequester = playFocus)
                     if (resumable) PillButton(null, Icons.restart, onClick = { nav.go(Route.Player(PlayRequest(target.id, startAt = 0.0, fileId = pickedFile))) }, label = "Play from the start")
                     // The row holds what most visits use: play, trailer, My List, a thumb. The rest sits one press away under More.
                     val kid = graph.kids
@@ -386,7 +387,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
                         app.aurora.tv.ui.components.startShuffle(graph.catalog, nav, scope, "series", item.id)
                     })
                     // A trailer on YouTube leaves the app, and Kids mode with it: there, only a trailer the server holds.
-                    if (!kid || item.bestTrailer() is app.aurora.silo.Extra) PillButton("Trailer", Icons.film, onClick = {
+                    if (!kid || item.bestTrailer() is app.aurora.silo.Extra) PillButton(null, Icons.film, label = "Trailer", onClick = {
                         when (val t = item.bestTrailer()) {
                             is app.aurora.silo.Extra -> nav.go(Route.Player(PlayRequest(t.contentId)))
                             is app.aurora.silo.ItemVideo -> nav.go(Route.Trailer(t.siteKey, item.title))
@@ -403,8 +404,8 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
                         }
                     })
                     // The whole series in one press, every episode, after a question. Single episodes keep their own marks below.
-                    if (item.isSeries && !kid) PillButton(if (watched) "Watched" else "Mark watched", Icons.check, active = watched,
-                        label = if (watched) "Series watched. Press to mark every episode unwatched" else "Mark every episode of the series watched",
+                    if (item.isSeries && !kid) PillButton(null, Icons.eye, active = watched,
+                        label = if (watched) "Mark series unwatched" else "Mark series watched",
                         onClick = { markWatched(false) })
                     PillButton(null, if (inList) Icons.check else Icons.plus, active = inList, label = if (inList) "Remove from My List" else "Add to My List", onClick = {
                         val on = !inList; inList = on
@@ -435,7 +436,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
                 // Down past the tabs moves on to the shelf under them: episodes for a series, similar titles for a film.
                 // A film with nothing like it on the server opens its first tab instead.
                 // Five tabs run wider than the text column. They spill right, as the buttons do, and never squash.
-                Row(Modifier.padding(top = 14.dp).wrapContentWidth(Alignment.Start, unbounded = true).onPreviewKeyEvent { e ->
+                Row(Modifier.padding(top = 48.dp).offset(x = (-12).dp).wrapContentWidth(Alignment.Start, unbounded = true).onPreviewKeyEvent { e ->
                     if (!item.isSeries && shelf.isEmpty() && e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) {
                         val s = tabFocused?.takeIf { it in tabs } ?: tabs.first(); cameFrom = s.name; section = s; true
                     } else false
@@ -444,6 +445,9 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
                         SectionTab(if (s == Section.Episodes) "All episodes" else s.label, tabFocus.getValue(s), onFocus = { if (it) tabFocused = s }) { cameFrom = s.name; section = s }
                     }
                 }
+            }
+            // The other end of the buttons' line: where this film stands on its saga's road.
+            if (!graph.kids) SagaMark(item, Modifier.align(Alignment.BottomEnd).padding(end = G.safeX, bottom = 100.dp))
             }
             Column(Modifier.onFocusChanged { below = it.hasFocus }) {
                 if (item.isSeries) InlineEpisodes(item, next) { menu = it }
@@ -464,9 +468,9 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
             }
         } else {
             Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to G.ground, 0.7f to G.ground.copy(alpha = 0.92f), 1f to G.ground.copy(alpha = 0.75f))))
-            Column(Modifier.fillMaxSize().padding(top = G.safeTop + 6.dp)) {
-                Row(Modifier.padding(start = G.safeX, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TitleArt(item, maxWidth = 150.dp, height = 40.dp)
+            Column(Modifier.fillMaxSize().padding(top = G.safeTop + 8.dp)) {
+                Row(Modifier.padding(start = G.safeX, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
+                    TitleArt(item, maxWidth = 150.dp, height = 32.dp)
                     Gap(w = 16.dp)
                     T(section!!.label, Type.title, color = G.inkDim)
                 }
@@ -497,21 +501,21 @@ private fun Details(item: Item, next: Item?, box: BoxSet?) {
 @Composable
 private fun InlineMore(list: List<Item>, total: Int, state: androidx.compose.foundation.lazy.LazyListState, allFocus: FocusRequester, onAll: () -> Unit, onMenu: (Item) -> Unit) {
     val nav = LocalNav.current
-    val pad = G.safeX + 16.dp
+    val pad = G.titleX
     val whole = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxWidth()
         .bringIntoViewRequester(whole)
         .onFocusChanged { if (it.hasFocus) scope.launch { kotlinx.coroutines.delay(40); whole.bringIntoView() } }
-        .background(Brush.verticalGradient(0f to Color.Transparent, 0.12f to G.ground.copy(alpha = 0.94f), 1f to G.ground)).padding(top = 10.dp, bottom = 40.dp)) {
-        T("More Like This", Type.title, Modifier.padding(start = pad, bottom = 10.dp))
-        androidx.compose.foundation.lazy.LazyRow(Modifier.focusRestorer(), state = state, contentPadding = PaddingValues(start = pad, end = pad, top = 6.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        .background(Brush.verticalGradient(0f to Color.Transparent, 0.12f to G.ground.copy(alpha = 0.94f), 1f to G.ground)).padding(top = 8.dp, bottom = 32.dp)) {
+        T("More like this", Type.label, Modifier.padding(start = pad, bottom = 8.dp))
+        androidx.compose.foundation.lazy.LazyRow(Modifier.focusRestorer(), state = state, contentPadding = PaddingValues(start = pad, end = pad, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             items(list.size, key = { list[it].id }) { i ->
                 val m = list[i]
                 app.aurora.tv.ui.components.PosterCard(m, onClick = { nav.go(Route.Details(m.detailTarget)) }, onMenu = { onMenu(m) })
             }
             // The server knows more than the row holds: the last tile opens them all as a grid.
-            if (total > list.size) item(key = "all") { SeeAllTile(total, "More Like This", G.posterW, G.posterH, Modifier.focusRequester(allFocus), onClick = onAll) }
+            if (total > list.size) item(key = "all") { SeeAllTile(total, "More like this", G.posterW, G.posterH, Modifier.focusRequester(allFocus), onClick = onAll) }
         }
     }
 }
@@ -532,15 +536,15 @@ private fun InlineEpisodes(series: Item, next: Item?, onMenu: (Item) -> Unit) {
     }
     val episodes = rememberLoader(series.id to season) { season?.let { graph.catalog.episodes(series.id, it) } ?: emptyList() }
     val upTo = remember { FocusRequester() }
-    val pad = G.safeX + 16.dp
+    val pad = G.titleX
     // Focus on a card alone would scroll just the picture into view; show the whole shelf, labels included.
     val whole = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxWidth()
         .bringIntoViewRequester(whole)
         .onFocusChanged { if (it.hasFocus) scope.launch { kotlinx.coroutines.delay(40); whole.bringIntoView() } }
-        .background(Brush.verticalGradient(0f to Color.Transparent, 0.12f to G.ground.copy(alpha = 0.94f), 1f to G.ground)).padding(top = 10.dp, bottom = 48.dp)) {
-        T("Episodes", Type.title, Modifier.padding(start = pad, bottom = 10.dp))
+        .background(Brush.verticalGradient(0f to Color.Transparent, 0.12f to G.ground.copy(alpha = 0.94f), 1f to G.ground)).padding(top = 8.dp, bottom = 48.dp)) {
+        T("Episodes", Type.label, Modifier.padding(start = pad, bottom = 8.dp))
         if (seasonList != null && seasonList.size > 1) {
             androidx.compose.foundation.lazy.LazyRow(Modifier.padding(bottom = 12.dp).focusRestorer(), contentPadding = PaddingValues(horizontal = pad), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(seasonList.size) { i ->
@@ -558,7 +562,7 @@ private fun InlineEpisodes(series: Item, next: Item?, onMenu: (Item) -> Unit) {
                 // A new season starts at its own place, never at the last season's scroll (the Cube showed episodes 21 to 23 of Season 2).
                 val state = androidx.compose.runtime.key(season, list.firstOrNull()?.id) { rememberLazyListState((nextAt - 1).coerceAtLeast(0)) }
                 val spoilerSafe = graph.settings.spoilerSafe || graph.features.hideEpisodeImages || graph.features.hideEpisodeText
-                androidx.compose.foundation.lazy.LazyRow(Modifier.focusRestorer(upTo), state = state, contentPadding = PaddingValues(horizontal = pad), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                androidx.compose.foundation.lazy.LazyRow(Modifier.focusRestorer(upTo), state = state, contentPadding = PaddingValues(horizontal = pad), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     itemsIndexed(list, key = { _, e -> e.id }) { i, e ->
                         EpisodeCard(e, spoilerSafe && i > nextAt && !e.played && e.progress == null, if (i == nextAt) upTo else null, onMenu = { onMenu(e) }) {
                             nav.go(Route.Player(PlayRequest(e.id)))
@@ -576,11 +580,11 @@ private fun EpisodeCard(e: Item, hideSpoilers: Boolean, fr: FocusRequester?, onM
         Focusable(onClick, Modifier.size(248.dp, 140.dp), focusRequester = fr, onLongClick = onMenu, onPlay = onClick,
             label = "Episode ${e.episodeNumber ?: ""}, ${e.title}") { f ->
             Art(e.stillUrl ?: e.backdropUrl, Modifier.fillMaxSize(), obscure = hideSpoilers)
-            if (f) Box(Modifier.align(Alignment.Center).size(40.dp).background(Color(0x99000000), RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) {
+            if (f) Box(Modifier.align(Alignment.Center).size(40.dp).background(Color(0x99000000), RoundedCornerShape(G.rPanel)), contentAlignment = Alignment.Center) {
                 Icon(Icons.play, 20.dp, Color.White)
             }
             e.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp)) }
-            if (e.played) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(20.dp).background(G.accent, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+            if (e.played) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(20.dp).background(G.accent, RoundedCornerShape(G.rCard)), contentAlignment = Alignment.Center) {
                 Icon(Icons.check, 11.dp, G.onAccent)
             }
         }
@@ -592,18 +596,13 @@ private fun EpisodeCard(e: Item, hideSpoilers: Boolean, fr: FocusRequester?, onM
 }
 
 @Composable
-private fun SectionTab(label: String, fr: FocusRequester, onFocus: (Boolean) -> Unit, onClick: () -> Unit) {
-    Focusable(onClick, Modifier.onFocusChanged { onFocus(it.hasFocus) }, shape = RoundedCornerShape(16.dp), scale = 1.04f, ring = false, focusRequester = fr) { f ->
-        Box(Modifier.background(if (f) G.focus else Color(0x1FF3EFE9)).padding(horizontal = 14.dp, vertical = 7.dp)) {
-            T(label, Type.meta, color = if (f) Color.Black else G.ink)
-        }
-    }
-}
+private fun SectionTab(label: String, fr: FocusRequester, onFocus: (Boolean) -> Unit, onClick: () -> Unit) =
+    WordDoor(label, Modifier.onFocusChanged { onFocus(it.hasFocus) }, fr = fr, onClick = onClick)
 
 @Composable
 private fun RateRow(current: Thumb?, onPick: (Thumb) -> Unit) {
     val fr = remember { FocusRequester() }
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Thumb.entries.forEachIndexed { i, t ->
             val icon = when (t) { Thumb.Down -> Icons.thumbDown; Thumb.Up -> Icons.thumbUp; Thumb.Love -> Icons.thumbsTwo }
             PillButton(t.label, icon, active = t == current, onClick = { onPick(t) }, focusRequester = if (i == (current?.ordinal ?: 1)) fr else null)
@@ -647,7 +646,7 @@ private fun EpisodesPanel(series: Item, next: Item?) {
         "Mark as watched" to { markSeason(s, true) }, "Mark as unwatched" to { markSeason(s, false) })
 
     Row(Modifier.fillMaxSize()) {
-        Box(Modifier.width(180.dp).fillMaxHeight().padding(start = G.safeX - 8.dp, top = 6.dp)) {
+        Box(Modifier.width(180.dp).fillMaxHeight().padding(start = G.safeX - 8.dp, top = 8.dp)) {
             when (val l = seasons.load) {
                 Load.Loading -> Spinner(24.dp)
                 is Load.Failed -> T("Couldn't load seasons.", Type.meta)
@@ -660,7 +659,7 @@ private fun EpisodesPanel(series: Item, next: Item?) {
                             val s = l.value[i]
                             SeasonRow(s, s.number == season, if (s.number == season) seasonFocus else null, onMark = { askSeason(s) }) { season = s.number }
                         }
-                        item { T("Hold OK on a season to mark all of it watched or unwatched.", Type.caption, Modifier.padding(start = 10.dp, top = 8.dp, end = 6.dp), color = G.muted, maxLines = 4) }
+                        item { T("Hold OK on a season to mark all of it watched or unwatched.", Type.caption, Modifier.padding(start = 12.dp, top = 8.dp, end = 8.dp), color = G.muted, maxLines = 4) }
                     }
                 }
             }
@@ -677,9 +676,9 @@ private fun EpisodesPanel(series: Item, next: Item?) {
                     // Episodes after the next one stay hidden until reached, unless the profile turned this off.
                     val nextAt = list.indexOfFirst { it.id == next?.id }.let { if (it < 0) list.indexOfLast { e -> e.played } + 1 else it }
                     CompositionLocalProvider(LocalBringIntoViewSpec provides pivot) {
-                        LazyColumn(Modifier.fadeEdges(top = 72.dp, bottom = 40.dp), state = state, contentPadding = PaddingValues(start = 12.dp, end = G.safeX, top = 6.dp, bottom = 160.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LazyColumn(Modifier.fadeEdges(top = 72.dp, bottom = 40.dp), state = state, contentPadding = PaddingValues(start = 12.dp, end = G.safeX, top = 8.dp, bottom = 160.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             itemsIndexed(list, key = { _, e -> e.id }) { i, e ->
-                                EpisodeRow(e, spoilerSafe && i > nextAt && !e.played && e.progress == null, Modifier.then(if (e.id == next?.id || next == null && e == list.first()) Modifier.focusRequester(epFocus) else Modifier)) {
+                                EpisodeRow(e, spoilerSafe && i > nextAt && !e.played && e.progress == null, i == nextAt + 1, Modifier.then(if (e.id == next?.id || next == null && e == list.first()) Modifier.focusRequester(epFocus) else Modifier)) {
                                     nav.go(Route.Player(PlayRequest(e.id)))
                                 }
                             }
@@ -695,29 +694,29 @@ private fun EpisodesPanel(series: Item, next: Item?) {
 
 @Composable
 private fun SeasonRow(s: Season, selected: Boolean, fr: FocusRequester?, onMark: (() -> Unit)? = null, onClick: () -> Unit) {
-    Focusable(onClick, Modifier.fillMaxWidth(), shape = RoundedCornerShape(6.dp), scale = 1f, ring = false, focusRequester = fr, onLongClick = onMark) { f ->
-        Row(Modifier.fillMaxWidth().background(if (f) G.focus else Color.Transparent).padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Focusable(onClick, Modifier.fillMaxWidth(), shape = RoundedCornerShape(G.rSmall), scale = 1f, ring = false, focusRequester = fr, onLongClick = onMark) { f ->
+        Row(Modifier.fillMaxWidth().background(if (f) G.focus else Color.Transparent).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             T(seasonName(s), Type.label,
-                color = when { f -> Color.Black; selected -> G.ink; else -> G.muted }, maxLines = 1, modifier = Modifier.weight(1f))
-            if (s.episodeCount > 0) T("${s.episodeCount}", Type.caption, color = if (f) Color(0xFF55504A) else G.muted)
+                color = when { f -> G.onFocus; selected -> G.ink; else -> G.muted }, maxLines = 1, modifier = Modifier.weight(1f))
+            if (s.episodeCount > 0) T("${s.episodeCount}", Type.caption, color = if (f) G.onFocusDim else G.muted)
         }
     }
 }
 
 @Composable
-private fun EpisodeRow(e: Item, hideSpoilers: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    Focusable(onClick, modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp), scale = 1.02f) { f ->
-        Row(Modifier.fillMaxWidth().background(if (f) Color(0x26F3EFE9) else Color.Transparent).padding(8.dp)) {
+private fun EpisodeRow(e: Item, hideSpoilers: Boolean, sayWhy: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Focusable(onClick, modifier.fillMaxWidth(), shape = RoundedCornerShape(G.rCard), scale = 1.02f) { f ->
+        Row(Modifier.fillMaxWidth().background(if (f) G.fill(0.15f) else Color.Transparent).padding(8.dp)) {
             Box(Modifier.size(176.dp, 99.dp)) {
                 Art(e.stillUrl ?: e.backdropUrl, Modifier.fillMaxSize(), obscure = hideSpoilers)
-                if (hideSpoilers && !f) Box(Modifier.align(Alignment.Center).size(30.dp).background(Color(0x80000000), RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
+                if (hideSpoilers && !f) Box(Modifier.align(Alignment.Center).size(30.dp).background(Color(0x80000000), RoundedCornerShape(G.rCard)), contentAlignment = Alignment.Center) {
                     Icon(Icons.eyeOff, 16.dp, G.inkDim)
                 }
-                if (f) Box(Modifier.align(Alignment.Center).size(36.dp).background(Color(0x99000000), RoundedCornerShape(18.dp)), contentAlignment = Alignment.Center) {
+                if (f) Box(Modifier.align(Alignment.Center).size(36.dp).background(Color(0x99000000), RoundedCornerShape(G.rPanel)), contentAlignment = Alignment.Center) {
                     Icon(Icons.play, 18.dp, Color.White)
                 }
-                e.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(6.dp)) }
-                if (e.played) Box(Modifier.align(Alignment.TopEnd).padding(5.dp).size(18.dp).background(G.accent, RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) {
+                e.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp)) }
+                if (e.played) Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(18.dp).background(G.accent, RoundedCornerShape(G.rCard)), contentAlignment = Alignment.Center) {
                     Icon(Icons.check, 10.dp, G.onAccent)
                 }
             }
@@ -727,8 +726,9 @@ private fun EpisodeRow(e: Item, hideSpoilers: Boolean, modifier: Modifier, onCli
                     T("${e.episodeNumber ?: ""}. ${e.title}".removePrefix(". "), Type.label, maxLines = 1, modifier = Modifier.weight(1f))
                     T(runtimeText(e.totalSeconds), Type.caption)
                 }
-                Gap(h = 6.dp)
-                if (hideSpoilers) T("Description hidden until you reach this episode. Turn this off in Settings.", Type.meta, color = G.muted, maxLines = 2)
+                Gap(h = 8.dp)
+                // Said once, on the first of them: the crossed-out eye says it on the rest.
+                if (hideSpoilers) { if (sayWhy) T("From here on, descriptions wait until you reach the episode. Settings, Title pages turns this off.", Type.meta, color = G.muted, maxLines = 2) }
                 else T(e.overview.orEmpty(), Type.meta, maxLines = 3)
                 e.airDate?.take(10)?.let { Gap(h = 4.dp); T("Aired ${shortDate(it)}", Type.caption) }
             }
@@ -776,7 +776,7 @@ private fun AlsoInPanel(item: Item) {
                     val v = s.value
                     T(if (v.items.isEmpty()) "Not in any collection yet." else if (v.items.size == 1) "In 1 collection" else "In ${v.items.size} collections", Type.meta, Modifier.padding(start = G.safeX))
                     Gap(h = 12.dp)
-                    androidx.compose.foundation.lazy.LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = G.safeX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 6.dp)) {
+                    androidx.compose.foundation.lazy.LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = G.safeX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 8.dp)) {
                         items(v.items.size) { i ->
                             val c = v.items[i]
                             app.aurora.tv.ui.components.CollectionCard(c, if (i == 0) Modifier.focusRequester(first) else Modifier) { nav.go(Route.Collection(c.id, c.title, server = c.source != "user")) }
@@ -788,19 +788,19 @@ private fun AlsoInPanel(item: Item) {
                                     if (mine.isEmpty()) Toast.show("No collections of your own yet. Make one in Silo, then add titles here.") else own = mine
                                 }
                             }, Modifier.size(G.cardW, G.cardH), focusRequester = if (v.items.isEmpty()) first else null, label = "Add to a collection") { f ->
-                                Column(Modifier.fillMaxSize().background(if (f) G.focus else Color(0x14F5F5F2)), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                                    Icon(Icons.plus, 28.dp, if (f) Color.Black else G.ink)
-                                    Gap(h = 6.dp)
-                                    T("Add to a collection", Type.label, color = if (f) Color.Black else G.ink, maxLines = 2)
+                                Column(Modifier.fillMaxSize().background(if (f) G.focus else G.fill(0.08f)), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                                    Icon(Icons.plus, 28.dp, if (f) G.onFocus else G.ink)
+                                    Gap(h = 8.dp)
+                                    T("Add to a collection", Type.label, color = if (f) G.onFocus else G.ink, maxLines = 2)
                                 }
                             }
                         }
                     }
                     if (v.previewItems.isNotEmpty() && v.items.size == 1) {
-                        Gap(h = 18.dp)
+                        Gap(h = 16.dp)
                         T("More from ${v.items[0].title}", Type.title, Modifier.padding(start = G.safeX))
                         Gap(h = 8.dp)
-                        androidx.compose.foundation.lazy.LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = G.safeX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 6.dp)) {
+                        androidx.compose.foundation.lazy.LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = G.safeX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 8.dp)) {
                             items(v.previewItems.size) { i -> val it = v.previewItems[i]
                                 app.aurora.tv.ui.components.TitleCard(it, onClick = { nav.go(Route.Details(it.detailTarget)) })
                             }
@@ -829,13 +829,13 @@ private fun AlsoInPanel(item: Item) {
 private fun ExtrasPanel(item: Item) {
     val nav = LocalNav.current
     val first = remember { FocusRequester() }
-    androidx.compose.foundation.lazy.LazyRow(Modifier.padding(top = 8.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = G.safeX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 6.dp)) {
+    androidx.compose.foundation.lazy.LazyRow(Modifier.padding(top = 8.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = G.safeX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 8.dp)) {
         items(item.extras.size) { i -> val x = item.extras[i]
             Column(Modifier.width(G.cardW)) {
                 Focusable({ nav.go(Route.Player(PlayRequest(x.contentId))) }, Modifier.size(G.cardW, G.cardH), focusRequester = if (i == 0) first else null, label = "Play ${x.title}") {
                     Art(x.stillUrl ?: item.backdropUrl, Modifier.fillMaxSize())
                 }
-                Gap(h = 6.dp)
+                Gap(h = 8.dp)
                 T(x.title ?: x.kind.replaceFirstChar { it.uppercase() }, Type.meta, maxLines = 2)
             }
         }
@@ -849,14 +849,16 @@ private fun AboutPanel(item: Item) {
     val v = item.versions.firstOrNull()
     // One focusable column so Back and the remote behave, with the facts set out in two columns.
     Focusable({}, Modifier.padding(start = G.safeX, end = G.safeX).fillMaxWidth(), scale = 1f, ring = false, focusRequester = fr) {
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
             Column(Modifier.weight(1f).padding(end = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Fact("About", item.overview ?: "")
                 Fact("Cast", item.cast.take(10).joinToString(", ") { if (it.character.isNotBlank()) "${it.name} (${it.character})" else it.name })
                 Fact("Directed by", item.crew.filter { it.job.equals("Director", true) }.joinToString(", ") { it.name })
                 Fact("Written by", item.crew.filter { it.job.contains("Writ", true) || it.job.contains("Screenplay", true) }.joinToString(", ") { it.name })
             }
-            Column(Modifier.width(300.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.width(300.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val graph = LocalGraph.current
+                if (graph.settings.showMatch && !graph.kids && graph.store.profile?.isChild != true) graph.discoveryState.value?.let { d -> d.find(item)?.let { own -> d.taste.match(own)?.let { m -> Fact("Your match", listOfNotNull("$m%", d.taste.reason(own)?.text()).joinToString("  ")) } } }
                 Fact("Genres", item.genres.joinToString(", "))
                 Fact(if (item.isSeries) "Network" else "Studio", (item.networks + item.studios).distinct().take(3).joinToString(", "))
                 Fact("Scores", item.allRatings.joinToString("\n") { "${it.name.ifBlank { it.source }}  ${it.display}" })
@@ -883,7 +885,7 @@ private fun Fact(label: String, value: String) {
     if (value.isBlank()) return
     Column {
         T(label, Type.caption)
-        Gap(h = 3.dp)
+        Gap(h = 4.dp)
         T(value, Type.meta, color = G.ink, maxLines = 6)
     }
 }
@@ -898,22 +900,36 @@ private fun FaceLine(stars: List<CastMember>, makers: List<app.aurora.silo.CrewM
     val maker = makers.firstOrNull()
     val role = if (maker?.job.equals("Creator", true)) "Created by" else "Director"
     val spoken = listOfNotNull(stars.takeIf { it.isNotEmpty() }?.let { c -> "Starring " + c.joinToString(", ") { it.name } }, maker?.let { "$role ${it.name}" }).joinToString(". ")
-    Row(Modifier.clearAndSetSemantics { contentDescription = spoken }, horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.clearAndSetSemantics { contentDescription = spoken }, horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
         stars.forEach { Face(it.name, null, it.photoUrl) }
         if (maker != null) Face(maker.name, role, maker.photoUrl)
+    }
+}
+
+/** A portrait with the name and the part under it, for the paused picture. */
+@Composable
+fun PersonFace(p: CastMember) {
+    Column(Modifier.width(92.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(64.dp).clip(androidx.compose.foundation.shape.CircleShape).background(G.fill(0.22f)), contentAlignment = Alignment.Center) {
+            if (p.photoUrl != null) Art(p.photoUrl, Modifier.fillMaxSize(), placeholder = Color.Transparent)
+            else T(p.name.split(' ').mapNotNull { it.firstOrNull()?.uppercase() }.take(2).joinToString(""), Type.label)
+        }
+        Gap(h = 8.dp)
+        T(p.name, Type.meta, color = G.ink, maxLines = 1, align = TextAlign.Center)
+        if (p.character.isNotBlank()) T(p.character, Type.caption, color = G.inkDim, maxLines = 1, align = TextAlign.Center)
     }
 }
 
 @Composable
 private fun Face(name: String, role: String?, photo: String?) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(36.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0x38FFFFFF)), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(36.dp).clip(androidx.compose.foundation.shape.CircleShape).background(G.fill(0.22f)), contentAlignment = Alignment.Center) {
             if (photo != null) Art(photo, Modifier.fillMaxSize(), placeholder = Color.Transparent)
             else T(name.split(' ').mapNotNull { it.firstOrNull()?.uppercase() }.take(2).joinToString(""), Type.caption, color = G.ink, weight = androidx.compose.ui.text.font.FontWeight.Bold)
         }
-        Gap(w = 9.dp)
+        Gap(w = 8.dp)
         Column {
-            if (role != null) T(role.uppercase(), Type.caption, color = G.muted, maxLines = 1, size = 14.sp)
+            if (role != null) T(role, Type.caption, color = G.muted, maxLines = 1, size = 14.sp)
             T(name, Type.caption, color = G.ink, maxLines = 1)
         }
     }
@@ -932,12 +948,12 @@ private fun CollectionPanel(box: BoxSet, current: Item) {
         // Scrolls: a franchise of ten films keeps every one reachable.
         val films = box.items.sortedBy { it.releaseDate ?: it.year?.toString() }
         val state = androidx.compose.foundation.lazy.rememberLazyListState((films.indexOfFirst { it.id == current.id } - 1).coerceAtLeast(0))
-        androidx.compose.foundation.lazy.LazyRow(state = state, contentPadding = androidx.compose.foundation.layout.PaddingValues(end = G.safeX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 6.dp)) {
+        androidx.compose.foundation.lazy.LazyRow(state = state, contentPadding = androidx.compose.foundation.layout.PaddingValues(end = G.safeX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 8.dp)) {
             items(films.size) { i -> val it = films[i]
                 Column(Modifier.width(G.cardW + 20.dp)) {
                     app.aurora.tv.ui.components.TitleCard(it, onClick = { nav.go(Route.Details(it.id)) }, width = G.cardW + 20.dp,
                         modifier = if (it.id == current.id) Modifier.focusRequester(first) else Modifier)
-                    Gap(h = 6.dp)
+                    Gap(h = 8.dp)
                     T("${i + 1}. ${it.title}", Type.label, maxLines = 1, color = if (it.id == current.id) G.ink else G.inkDim)
                     T(listOfNotNull(it.year?.toString(), if (it.played) "Watched" else null).joinToString(" · "), Type.caption)
                 }
@@ -955,7 +971,7 @@ private fun CastPanel(item: Item) {
     val people = item.cast.take(16) + item.crew.filter { it.job in setOf("Director", "Creator", "Writer", "Screenplay") }.map { CastMember(it.name, it.job, it.photoUrl, it.personId) }
     androidx.compose.foundation.lazy.LazyRow(
         contentPadding = PaddingValues(start = G.safeX, end = G.safeX, top = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         itemsIndexed(people, key = { i, p -> "${p.personId ?: p.name}-$i" }) { i, p ->
             Box(if (i == 0) Modifier.focusRequester(first) else Modifier) {
@@ -1088,8 +1104,8 @@ private fun runsLong(text: String, lines: Int) = text.length > lines * 62
 @Composable
 private fun Synopsis(text: String, lines: Int, onOpen: () -> Unit) {
     if (!runsLong(text, lines)) { SynopsisText(text, lines); return }
-    Focusable(onOpen, shape = RoundedCornerShape(8.dp), scale = 1f, ring = false, label = "Synopsis. $text. Press OK to read all of it.") { f ->
-        Column(Modifier.background(if (f) Color(0x26F3EFE9) else Color.Transparent).padding(horizontal = if (f) 8.dp else 0.dp, vertical = if (f) 6.dp else 0.dp)) {
+    Focusable(onOpen, shape = RoundedCornerShape(G.rCard), scale = 1f, ring = false, label = "Synopsis. $text. Press OK to read all of it.") { f ->
+        Column(Modifier.background(if (f) G.fill(0.15f) else Color.Transparent).padding(horizontal = if (f) 8.dp else 0.dp, vertical = if (f) 8.dp else 0.dp)) {
             SynopsisText(text, lines)
             T(if (f) "Press OK to read all of it" else "More…", Type.caption, color = if (f) G.ink else G.inkDim)
         }
@@ -1099,11 +1115,11 @@ private fun Synopsis(text: String, lines: Int, onOpen: () -> Unit) {
 /** Stands in for a film's plot until it has been watched, or until OK asks for it. */
 @Composable
 private fun HiddenPlot(onShow: () -> Unit) {
-    Focusable(onShow, shape = RoundedCornerShape(8.dp), scale = 1f, ring = false, label = "Plot hidden until you have watched this. Press OK to read it.") { f ->
-        Row(Modifier.background(if (f) G.focus else Color(0x14F3EFE9)).padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.eyeOff, 16.dp, if (f) Color.Black else G.inkDim)
-            Gap(w = 10.dp)
-            T("Plot hidden until you have watched this. Press OK to read it.", Type.meta, color = if (f) Color.Black else G.inkDim)
+    Focusable(onShow, shape = RoundedCornerShape(G.rCard), scale = 1f, ring = false, label = "Plot hidden until you have watched this. Press OK to read it.") { f ->
+        Row(Modifier.background(if (f) G.focus else G.fill(0.08f)).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.eyeOff, 16.dp, if (f) G.onFocus else G.inkDim)
+            Gap(w = 12.dp)
+            T("Plot hidden until you have watched this. Press OK to read it.", Type.meta, color = if (f) G.onFocus else G.inkDim)
         }
     }
 }
@@ -1111,12 +1127,8 @@ private fun HiddenPlot(onShow: () -> Unit) {
 /** The whole synopsis in a side panel. Up and Down scroll it; OK or Back closes it. */
 @Composable
 private fun SynopsisPanel(item: Item?, episode: Item?, onClose: () -> Unit) {
-    androidx.compose.animation.AnimatedVisibility(item != null, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
-        Box(Modifier.fillMaxSize().background(Color(0x99000000)))
-    }
-    androidx.compose.animation.AnimatedVisibility(item != null, Modifier.fillMaxSize(),
-        enter = androidx.compose.animation.slideInHorizontally { it / 3 } + androidx.compose.animation.fadeIn(),
-        exit = androidx.compose.animation.slideOutHorizontally { it / 3 } + androidx.compose.animation.fadeOut()) {
+    app.aurora.tv.ui.components.SideShade(item != null, 470.dp)
+    androidx.compose.animation.AnimatedVisibility(item != null, Modifier.fillMaxSize(), enter = app.aurora.tv.ui.components.sideIn(), exit = app.aurora.tv.ui.components.sideOut()) {
         val it = item ?: return@AnimatedVisibility
         val close = remember { FocusRequester() }
         val scroll = rememberScrollState()
@@ -1124,7 +1136,7 @@ private fun SynopsisPanel(item: Item?, episode: Item?, onClose: () -> Unit) {
         BackHandler { onClose() }
         Row(Modifier.fillMaxSize()) {
             androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-            Column(Modifier.fillMaxHeight().width(470.dp).background(Color(0xFA18181A)).padding(top = G.safeTop + 8.dp, start = 28.dp, end = G.safeX, bottom = G.safeBottom).modal()
+            Column(Modifier.fillMaxHeight().width(470.dp).padding(top = G.safeTop + 8.dp, start = 32.dp, end = G.safeX, bottom = G.safeBottom).modal()
                 .onPreviewKeyEvent { e ->
                     val step = when (e.key) { Key.DirectionDown -> 150f; Key.DirectionUp -> -150f; else -> return@onPreviewKeyEvent false }
                     if (e.type == KeyEventType.KeyDown) scope.launch { scroll.animateScrollBy(step) }
@@ -1132,7 +1144,7 @@ private fun SynopsisPanel(item: Item?, episode: Item?, onClose: () -> Unit) {
                 }) {
                 T(it.title, Type.title, maxLines = 2)
                 Gap(h = 12.dp)
-                Column(Modifier.weight(1f).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.weight(1f).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (episode != null && !episode.overview.isNullOrBlank()) {
                         T("${episode.episodeLabel ?: ""}  ${episode.title}".trim(), Type.label)
                         T(episode.overview.orEmpty(), Type.body, maxLines = 60)

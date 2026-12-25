@@ -35,6 +35,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
 import app.aurora.silo.CastMember
 import app.aurora.silo.Item
@@ -48,7 +53,6 @@ import app.aurora.tv.ui.components.Keyboard
 import app.aurora.tv.ui.components.Spinner
 import app.aurora.tv.ui.components.TitleCard
 import app.aurora.tv.ui.components.focusSoon
-import app.aurora.tv.ui.components.friendly
 import app.aurora.tv.ui.nav.BrowseFilter
 import app.aurora.tv.ui.nav.LocalNav
 import app.aurora.tv.ui.nav.Route
@@ -57,6 +61,7 @@ import app.aurora.tv.ui.theme.T
 import app.aurora.tv.ui.theme.Type
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Letter grid on the left; results on the right, grouped the way people
@@ -79,7 +84,8 @@ fun SearchTab() {
     var suggestions by remember { mutableStateOf<List<Item>>(emptyList()) }
     var genres by remember { mutableStateOf<List<String>>(emptyList()) }
     var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<Exception?>(null) }
+    var attempt by remember { mutableStateOf(0) }
     val firstKey = remember { FocusRequester() }
     var requestsOn by remember { mutableStateOf(false) }
     // Why a missing title has no request button here, in a line. Null while requests work or the answer is not in.
@@ -121,13 +127,14 @@ fun SearchTab() {
         delay(500)
         requestable = runCatching { graph.catalog.searchRequests(q).filter { !it.onServer } }.getOrDefault(emptyList())
     }
-    LaunchedEffect(query) {
+    LaunchedEffect(query, attempt) {
         val q = query.trim()
         if (q.isEmpty()) { results = null; busy = false; error = null; return@LaunchedEffect }
+        if (SearchMemo.query != q) busy = true
         delay(260) // wait for a pause in typing before asking the server
         busy = true
         if (SearchMemo.query == q && SearchMemo.results != null && results != null) { busy = false; return@LaunchedEffect }
-        try { results = graph.catalog.search(q); SearchMemo.query = q; SearchMemo.results = results; error = null } catch (c: CancellationException) { throw c } catch (e: Exception) { error = friendly(e) }
+        try { results = graph.catalog.search(q); SearchMemo.query = q; SearchMemo.results = results; error = null } catch (c: CancellationException) { throw c } catch (e: Exception) { error = e }
         busy = false
     }
 
@@ -140,33 +147,40 @@ fun SearchTab() {
     }
     val genreHits = if (q.isEmpty()) genres else genres.filter { it.lowercase().contains(q) }
 
-    Row(Modifier.fillMaxSize().padding(top = G.safeTop + 6.dp)) {
-        Column(Modifier.padding(start = G.contentX).width(260.dp)) {
-            Row(
-                Modifier.width(260.dp).height(40.dp).clip(RoundedCornerShape(6.dp)).background(Color(0x1FF5F5F2)).padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.search, 16.dp, G.muted)
-                Gap(w = 8.dp)
-                T(query.ifEmpty { "Titles, people, genres, moods" }, Type.label, color = if (query.isEmpty()) G.muted else G.ink, maxLines = 1)
-            }
+    // Play on the remote goes from the keys straight to the first result: two letters, Play, OK.
+    val firstResult = remember { FocusRequester() }
+    var onKeys by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxSize().padding(top = G.safeTop + 8.dp).onPreviewKeyEvent { e ->
+        if (!onKeys || e.key != Key.MediaPlayPause && e.key != Key.MediaPlay ) false
+        else { if (e.type == KeyEventType.KeyDown) scope.launch {
+            // The answer to the last letter may still be on its way: wait for it, up to three seconds.
+            repeat(30) { if (!busy && runCatching { firstResult.requestFocus() }.getOrDefault(false)) return@launch; delay(100) }
+        }; true }
+    }) {
+        Column(Modifier.padding(start = G.contentX).width(260.dp).onFocusChanged { onKeys = it.hasFocus }) {
+            SearchField(query, "Titles, people, genres")
             Gap(h = 12.dp)
             Keyboard(onKey = { if (query.length < 60) query += it }, onBackspace = { query = query.dropLast(1) }, firstKey = firstKey, onClear = { query = "" })
             Gap(h = 12.dp)
             PhoneTyping { query = it }
+            Gap(h = 12.dp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.play, 12.dp, G.muted); Gap(w = 8.dp)
+                T("Play goes to the first result", Type.caption, color = G.muted, maxLines = 1)
+            }
         }
         Box(Modifier.weight(1f).fillMaxSize()) {
             val shown = results
             when {
-                error != null -> T(error!!, Type.body, Modifier.padding(start = 32.dp, top = 8.dp))
+                error != null -> app.aurora.tv.ui.components.ErrorPanel(error!!, { error = null; busy = true; attempt++; scope.launch { firstKey.focusSoon() } }, Modifier.align(Alignment.Center), grab = false)
                 shown == null && query.isNotBlank() -> Box(Modifier.padding(start = 32.dp, top = 8.dp)) { Spinner(28.dp) }
-                else -> LazyColumn(contentPadding = PaddingValues(start = 28.dp, end = G.safeX, bottom = 80.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                else -> LazyColumn(contentPadding = PaddingValues(start = 32.dp, end = G.safeX, bottom = 80.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     val titles = if (query.isBlank()) suggestions else shown.orEmpty()
                     if (query.isNotBlank() && titles.isEmpty() && people.isEmpty() && genreHits.isEmpty() && !busy) item {
                         Column(Modifier.width(440.dp)) {
                             T("“${query.trim()}” isn't on your server", Type.title)
-                            Gap(h = 6.dp)
-                            T(if (requestsOn) "Titles your server can fetch are below. Press one to request it." else "Try another spelling, an actor, or a mood such as slow burn.", Type.body)
+                            Gap(h = 8.dp)
+                            T(if (requestsOn) "Titles your server can fetch are below. Press one to request it." else "Try another spelling, an actor or a genre.", Type.body)
                             if (!requestsOn) requestsWhy?.let { Gap(h = 8.dp); T(it, Type.meta) }
                         }
                     }
@@ -183,7 +197,7 @@ fun SearchTab() {
                     if (query.isNotBlank() && boxSets.isNotEmpty()) {
                         item { T("Box sets", Type.title) }
                         item {
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                                 items(boxSets, key = { it.id }) { b ->
                                     app.aurora.tv.ui.components.CollectionCard(app.aurora.silo.Collection(b.id, b.title, posterUrl = b.posterUrl, backdropUrl = b.backdropUrl, itemCount = b.movieCount)) {
                                         graph.settings.rememberSearch(query); nav.go(Route.BoxSet(b.id, b.libraryId, b.title))
@@ -194,11 +208,11 @@ fun SearchTab() {
                     }
                     if (titles.isNotEmpty()) {
                         item { T(if (query.isBlank()) "Top picks for you" else "Titles", Type.title) }
-                        titles.chunked(3).forEach { row ->
+                        titles.chunked(3).forEachIndexed { line, row ->
                             item {
                                 Row(horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
                                     row.forEach { item ->
-                                        Box(Modifier.onFocusChanged { if (it.hasFocus) lastId = item.id }) {
+                                        Box((if (line == 0 && item === row.first()) Modifier.focusRequester(firstResult) else Modifier).onFocusChanged { if (it.hasFocus) lastId = item.id }) {
                                             TitleCard(item, onClick = { graph.settings.rememberSearch(query); openItem(nav, item, graph.settings.okAction == "play") }, width = 168.dp,
                                                 modifier = if (item.id == lastId) Modifier.focusRequester(back) else Modifier, onMenu = { menu = item })
                                         }
@@ -210,7 +224,7 @@ fun SearchTab() {
                     if (people.isNotEmpty()) {
                         item { T("People", Type.title) }
                         item {
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                                 items(people) { p -> PersonChip(p) { graph.settings.rememberSearch(query); p.personId?.let { nav.go(Route.Person(it, p.name)) } } }
                             }
                         }
@@ -218,7 +232,7 @@ fun SearchTab() {
                     if (requestable.isNotEmpty()) {
                         item { T("Not on your server", Type.title) }
                         item {
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                                 items(requestable, key = { it.mediaType + it.tmdbId }) { r ->
                                     RequestCard(r.title, r.posterUrl, r.active?.takeIf { it.outcome == "active" }?.cardText, r.active?.download?.percent?.let { it / 100f }, { open = r })
                                 }
@@ -246,7 +260,7 @@ fun SearchTab() {
                                 Column {
                                     T(row.title, Type.label, color = G.inkDim)
                                     Gap(h = 8.dp)
-                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                                         items(row.results, key = { it.mediaType + it.tmdbId }) { r ->
                                             RequestCard(r.title, r.posterUrl, r.active?.takeIf { it.outcome == "active" }?.cardText, r.active?.download?.percent?.let { it / 100f }, { open = r })
                                         }
@@ -267,6 +281,19 @@ fun SearchTab() {
 /** The last search and its titles, so Back from a result shows them at once. */
 object SearchMemo { var query = ""; var results: List<Item>? = null }
 
+/** What is typed so far, in a box over the keys. [hint] says what to type. */
+@Composable
+internal fun SearchField(query: String, hint: String) {
+    Row(
+        Modifier.width(260.dp).height(40.dp).clip(RoundedCornerShape(G.rSmall)).background(G.fill(0.12f)).padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.search, 16.dp, G.muted)
+        Gap(w = 8.dp)
+        T(query.ifEmpty { hint }, Type.label, color = if (query.isEmpty()) G.muted else G.ink, maxLines = 1)
+    }
+}
+
 /** A round photo with a name and a role. Opens the person's page. */
 @Composable
 fun PersonChip(p: CastMember, onClick: () -> Unit) {
@@ -275,7 +302,7 @@ fun PersonChip(p: CastMember, onClick: () -> Unit) {
             Art(p.photoUrl, Modifier.fillMaxSize().clip(CircleShape))
             if (p.photoUrl == null) T(p.name.split(' ').mapNotNull { it.firstOrNull()?.toString() }.take(2).joinToString(""), Type.title, Modifier.align(Alignment.Center), color = G.inkDim)
         }
-        Gap(h = 6.dp)
+        Gap(h = 8.dp)
         T(p.name, Type.meta, color = G.ink, maxLines = 1, align = TextAlign.Center)
         if (p.character.isNotBlank()) T(p.character, Type.caption, maxLines = 1, align = TextAlign.Center)
     }

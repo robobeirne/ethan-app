@@ -128,10 +128,10 @@ fun DoorStrip(title: String, doors: List<Door>, word: String, restore: String?, 
     val state = rememberLazyListState(at)
     Column(Modifier.padding(bottom = 16.dp)) {
         RowHeading(title, count = doors.size)
-        LazyRow(state = state, contentPadding = PaddingValues(start = G.contentX, end = 240.dp, top = 6.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 2.dp)) {
+        LazyRow(state = state, contentPadding = PaddingValues(start = G.contentX, end = 240.dp, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
             items(doors, key = { it.key }) { d ->
                 val colour = Color(d.tint)
-                Focusable({ onOpen(d) }, Modifier.size(150.dp, 76.dp), shape = RoundedCornerShape(10.dp), scale = 1.05f, focusRequester = if (d.key == restore) back else null,
+                Focusable({ onOpen(d) }, Modifier.size(G.cardW, 80.dp), shape = RoundedCornerShape(G.rCard), scale = 1.05f, focusRequester = if (d.key == restore) back else null,
                     onFocus = { if (it) onTile(d.key) }, label = "${d.name}, $word", aura = d.art) {
                     Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(colour.copy(alpha = 0.95f).compositeOver(Color.Black), colour.copy(alpha = 0.45f).compositeOver(Color.Black)))))
                     if (d.art != null) {
@@ -139,7 +139,7 @@ fun DoorStrip(title: String, doors: List<Door>, word: String, restore: String?, 
                         // The door's colour over its picture, deepest where the name sits.
                         Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(colour.copy(alpha = 0.55f), Color.Black.copy(alpha = 0.72f)))))
                     }
-                    MarqueeText(d.name, 24.sp, Modifier.align(Alignment.BottomStart).padding(start = 11.dp, end = 10.dp, bottom = 7.dp), color = Color.White, maxLines = 2, shadow = true)
+                    MarqueeText(d.name, 28.sp, Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 12.dp, bottom = 8.dp), color = Color.White, maxLines = 2, shadow = true)
                 }
             }
         }

@@ -9,6 +9,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import app.aurora.tv.ui.nav.Route
 import app.aurora.tv.ui.nav.Tab
 import org.junit.Test
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
@@ -70,7 +71,7 @@ class Screens3Test : ScreensBase() {
         val before = focusedLabel()
         keys(listOf(Key.Enter))
         // 0.46: a series page marks the whole series from its own button, after a question.
-        rule.onNodeWithText("Mark watched").performClick(); settle(900)
+        rule.onNodeWithContentDescription("Mark series watched").performClick(); settle(900)
         rule.onNodeWithText("Mark every episode watched").performClick(); settle(1000)
         app.aurora.tv.ui.screens.RowsMemo.clear(); graph.forgetDiscovery()
         remoteBack(5000)
@@ -198,7 +199,7 @@ class Screens3Test : ScreensBase() {
         scroller().performScrollToNode(androidx.compose.ui.test.hasText("Test connection speed")); settle(600)
         rule.onNodeWithText("Test connection speed").performClick(); settle(2500)
         rule.onNodeWithText("96 Mbps").assertExists()
-        rule.onNodeWithText("Enough for 4K remuxes as they are.").assertExists()
+        rule.onNodeWithText("Enough for 4K remuxes as they are.", substring = true).assertExists()
         snap("67-speed-test")
     }
 

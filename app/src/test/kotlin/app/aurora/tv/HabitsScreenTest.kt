@@ -89,7 +89,7 @@ class HabitsScreenTest {
     }.orEmpty()
 
     private fun snap(name: String) = rule.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
-    private fun has(text: String) = rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+    private fun has(text: String) = rule.onAllNodesWithText(text, substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty()
     private fun labelled(text: String) = rule.onAllNodes(hasContentDescription(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
 
     // ---- Your next film
@@ -109,7 +109,7 @@ class HabitsScreenTest {
         keys(listOf(Key.Menu))
         assertTrue(has("See the Tideline road"))
         rule.onNodeWithText("Drop from Your next film").performClick(); settle(2000)
-        assertFalse("the row leaves with its only film", has("Your next film"))
+        assertFalse("the row leaves with its only film: ${rule.onAllNodes(androidx.compose.ui.test.hasText("Your next film", substring = true)).fetchSemanticsNodes().map { it.config }}", has("Your next film"))
         assertEquals(mapOf("tideline" to 1), app.aurora.silo.lounge.NextFilms.dropped(graph.settings.nextFilmDropped))
     }
 
@@ -269,7 +269,7 @@ class HabitsScreenTest {
     @Test fun aSeriesKeepsTheSpeedYouChoose() {
         show(Route.Player(PlayRequest("s0e1x4", startAt = 900.0)), 5000)
         keys(listOf(Key.Info), after = 1500)
-        assertTrue(has("Playback speed"))
+        assertTrue("the sheet opens on speed", has("Speed") && has("Voices"))
         assertTrue(has("Kept for every episode of this series"))
         rule.onNodeWithText("1.25×").performClick(); settle(800)
         assertEquals(1.25f, SpeedBook.get(graph.settings.seriesSpeeds, "s0"))
@@ -330,13 +330,13 @@ class HabitsScreenTest {
     @Test fun markingAWholeSeriesAsksFirst() {
         show(Route.Details("s3"))
         // 0.46: a series has its own Mark watched button in place of the More item.
-        rule.onNodeWithText("Mark watched").performClick(); settle(1500)
+        rule.onNodeWithContentDescription("Mark series watched").performClick(); settle(1500)
         assertTrue(has("Mark all of Signal Fires as watched?"))
         assertEquals("Cancel has focus, so a second press of OK is safe", "Cancel", focusedLabel())
         snap("151-confirm-series-mark")
         keys(listOf(Key.Enter), after = 1500)
         assertFalse("Cancel changes nothing", read { graph.demoCatalog.item("s3") }.played)
-        rule.onNodeWithText("Mark watched").performClick(); settle(1500)
+        rule.onNodeWithContentDescription("Mark series watched").performClick(); settle(1500)
         rule.onNodeWithText("Mark every episode watched").performClick(); settle(2500)
         assertTrue(read { graph.demoCatalog.item("s3") }.played)
     }

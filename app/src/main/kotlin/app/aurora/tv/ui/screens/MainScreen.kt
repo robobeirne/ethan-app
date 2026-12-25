@@ -82,6 +82,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -106,7 +107,12 @@ import app.aurora.tv.ui.components.Icon
 import app.aurora.tv.ui.components.Icons
 import app.aurora.tv.ui.components.Load
 import app.aurora.tv.ui.components.LocalTopTen
+import androidx.compose.foundation.relocation.bringIntoViewResponder
 import app.aurora.tv.ui.components.PillButton
+import app.aurora.tv.ui.components.LocalOnArt
+import app.aurora.tv.ui.components.fillHere
+import app.aurora.tv.ui.components.inkHere
+import app.aurora.tv.ui.components.inkDimHere
 import app.aurora.tv.ui.components.PivotSpec
 import app.aurora.tv.ui.components.PosterCard
 import app.aurora.tv.ui.components.ProgressLine
@@ -150,9 +156,18 @@ const val UPDATE_EVERY_MS = 4 * 3_600_000L
 /** True when [found] has not been offered yet: each version asks once, however often the app looks. */
 fun shouldPrompt(found: String, prompted: String): Boolean = found.isNotBlank() && found.removePrefix("v") != prompted.removePrefix("v")
 
-private val ROWS_TOP = 284.dp
+private val ROWS_TOP = 268.dp
+/** With Play in focus the words and buttons stand this much lower, so the picture has the page and one row looks in. */
+/** Whatever inside asks to be seen, the top of the whole block is what comes to the row pivot's [head]. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private class ToTop(private val head: Float) : androidx.compose.foundation.relocation.BringIntoViewResponder {
+    override fun calculateRectForParent(localRect: androidx.compose.ui.geometry.Rect) = androidx.compose.ui.geometry.Rect(localRect.left, head, localRect.right, head + localRect.height)
+    override suspend fun bringChildIntoView(localRect: () -> androidx.compose.ui.geometry.Rect?) {}
+}
+
+private val BILL_DROP = 60.dp
 /** A row's heading and the gap under it: the focused card sits this far below the top of the list. */
-private val ROW_HEAD = 36.dp
+private val ROW_HEAD = 32.dp
 
 /**
  * Every top-level page under one left rail. The rail sits collapsed as icons
@@ -337,16 +352,15 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, gate: RailGa
     val graph = LocalGraph.current
     val nav = LocalNav.current
     var open by remember { mutableStateOf(false) }
-    val width by animateDpAsState(if (open) 236.dp else G.railW, tween(G.normal), label = "rail")
-    val labels by animateFloatAsState(if (open) 1f else 0f, tween(G.normal), label = "rail-labels")
-    val shade by animateFloatAsState(if (open) 1f else 0f, tween(G.normal), label = "rail-shade")
+    val width by animateDpAsState(if (open) 236.dp else G.railW, app.aurora.tv.ui.theme.Motion.soft(), label = "rail")
+    val labels by animateFloatAsState(if (open) 1f else 0f, app.aurora.tv.ui.theme.Motion.soft(), label = "rail-labels")
+    val shade by animateFloatAsState(if (open) 1f else 0f, app.aurora.tv.ui.theme.Motion.soft(), label = "rail-shade")
 
-    // Closed, the rail still owns its strip: a row scrolled left passes under a solid edge, not through the icons.
-    Box(Modifier.fillMaxHeight().width(G.railW + 22.dp).background(Brush.horizontalGradient(0f to G.ground, 0.72f to G.ground.copy(alpha = 0.94f), 1f to Color.Transparent)))
-    Box(Modifier.fillMaxHeight().width(720.dp).alpha(shade).background(Brush.horizontalGradient(0f to Color(0xFA000000), 0.4f to Color(0xF0000000), 0.7f to Color(0xA0000000), 1f to Color.Transparent)))
+    // Solid under the names: the page's own words must not read through them.
+    Box(Modifier.fillMaxHeight().width(620.dp).alpha(shade).background(Brush.horizontalGradient(0f to G.ground, 0.6f to G.ground, 0.8f to G.ground.copy(alpha = 0.6f), 1f to Color.Transparent)))
     Column(
         Modifier.fillMaxHeight().width(width)
-            .padding(start = 10.dp, top = G.safeTop, bottom = G.safeBottom)
+            .padding(start = 12.dp, top = G.safeTop, bottom = G.safeBottom)
             .onFocusChanged { open = it.hasFocus; onOpen(it.hasFocus) }
             // Right always returns to the page. The open rail covers the page's first column, and the
             // TV's own search for "the nearest thing to the right" can find nothing, as on Categories.
@@ -368,11 +382,18 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, gate: RailGa
         val unread = if (you && graph.features.notifications) graph.unread else 0
         val onYou = you && current.rail == Tab.You
         val under = when { !you -> "Switch profile"; unread == 1 -> "1 unread"; unread > 1 -> "$unread unread"; else -> "You and the Lounge" }
-        Focusable({ if (you) onSelect(Tab.You) else nav.go(Route.Profiles) }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp), scale = 1f, ring = false,
+        // Both doors out of Kids mode, this one and Settings at the foot, wait behind a sum only a grown-up answers at a glance.
+        var asking by remember { mutableStateOf<Route?>(null) }
+        asking?.let { to ->
+            androidx.compose.ui.window.Dialog(onDismissRequest = { asking = null }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+                GrownUpGate(remember { GrownUpSum.of(System.currentTimeMillis() / 60_000) }, onCancel = { asking = null }) { asking = null; nav.go(to) }
+            }
+        }
+        Focusable({ if (you) onSelect(Tab.You) else asking = Route.Profiles }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(G.rCard), scale = 1f, ring = false,
             focusRequester = focus[Tab.You]!!, label = listOfNotNull(p?.name ?: "Profile", under).joinToString(". ")) { f ->
             Row(Modifier.fillMaxWidth().height(44.dp).background(if (f) G.focus else Color.Transparent).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box {
-                    Box(Modifier.size(28.dp).background(G.accent, RoundedCornerShape(5.dp)), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(28.dp).background(G.accent, RoundedCornerShape(G.rSmall)), contentAlignment = Alignment.Center) {
                         T(p?.name?.take(1)?.uppercase() ?: "?", Type.label, color = G.onAccent, weight = FontWeight.Bold)
                     }
                     // Unread notifications show on the face, where the bell used to stand.
@@ -382,29 +403,24 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, gate: RailGa
                 }
                 Gap(w = 12.dp)
                 Column(Modifier.alpha(labels)) {
-                    T(p?.name ?: "Profile", Type.label, color = if (f) Color.Black else G.ink, weight = if (onYou) FontWeight.Bold else null, maxLines = 1)
-                    T(under, Type.caption, color = if (f) Color(0xFF555555) else G.muted, maxLines = 1)
+                    T(p?.name ?: "Profile", Type.label, color = if (f) G.onFocus else G.ink, weight = if (onYou) FontWeight.Bold else null, maxLines = 1)
+                    T(under, Type.caption, color = if (f) G.onFocusDim else G.muted, maxLines = 1)
                 }
             }
             val mark by androidx.compose.animation.animateColorAsState(app.aurora.tv.ui.theme.Aura.accent, tween(G.slow), label = "rail-you")
-            if (onYou && !f) Box(Modifier.align(Alignment.CenterStart).size(3.dp, 22.dp).background(mark, RoundedCornerShape(2.dp)))
+            if (onYou && !f) Box(Modifier.align(Alignment.CenterStart).size(3.dp, 22.dp).background(mark, CircleShape))
         }
         // Kids profiles say so in the rail, in the friendlier yellow, so a grown-up sees at a glance whose Home this is.
-        if (graph.store.profile?.isChild == true || graph.kids) T("KIDS", Type.caption, color = Color(0xFFFFC83D), size = 14.sp, weight = FontWeight.Black, maxLines = 1, modifier = Modifier.padding(start = 4.dp, top = 4.dp).width(40.dp), align = TextAlign.Center)
-        if (graph.demo) T("DEMO", Type.caption, color = G.muted, size = 14.sp, weight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(start = 4.dp, top = 4.dp).width(40.dp), align = TextAlign.Center)
-        Gap(h = if (graph.demo || graph.store.profile?.isChild == true || graph.kids) 6.dp else 18.dp)
+        if (graph.store.profile?.isChild == true || graph.kids) T("Kids", Type.caption, color = Color(0xFFFFC83D), size = 14.sp, weight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(top = 4.dp).width(48.dp), align = TextAlign.Center)
+        if (graph.demo) T("Demo", Type.caption, color = G.muted, size = 14.sp, maxLines = 1, modifier = Modifier.padding(top = 4.dp).width(48.dp), align = TextAlign.Center)
         // Seven destinations (International joined in 0.47). Categories lives on Films and Series; Notifications, Coming Up and the Lounge on the profile's page.
         val all = listOf(Tab.Search to Icons.search, Tab.Home to Icons.home, Tab.Films to Icons.film, Tab.Series to Icons.tv, Tab.Kids to Icons.kids, Tab.World to Icons.globe, Tab.MyList to Icons.bookmark)
         val main = if (graph.kids) all.filter { it.first in KIDS_TABS } else all
+        Spacer(Modifier.weight(1f))
         main.forEach { (t, icon) -> RailItem(t, icon, t == current.rail, labels, focus[t]!!) { onSelect(t) } }
         Spacer(Modifier.weight(1f))
         if (graph.kids) {
-            // Settings wait behind a sum only a grown-up answers at a glance.
-            var asking by remember { mutableStateOf(false) }
-            RailItem(Tab.Settings, Icons.lock, current == Tab.Settings, labels, focus[Tab.Settings]!!, name = "Grown-ups") { asking = true }
-            if (asking) androidx.compose.ui.window.Dialog(onDismissRequest = { asking = false }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-                GrownUpGate(remember { GrownUpSum.of(System.currentTimeMillis() / 60_000) }, onCancel = { asking = false }) { asking = false; nav.go(Route.KidsSetup) }
-            }
+            RailItem(Tab.Settings, Icons.lock, current == Tab.Settings, labels, focus[Tab.Settings]!!, name = "Grown-ups") { asking = Route.KidsSetup }
         } else RailItem(Tab.Settings, Icons.gear, current.rail == Tab.Settings, labels, focus[Tab.Settings]!!) { onSelect(Tab.Settings) }
     }
 }
@@ -412,9 +428,9 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, gate: RailGa
 @Composable
 private fun RailItem(t: Tab, icon: androidx.compose.ui.graphics.vector.ImageVector, selected: Boolean, labels: Float, fr: FocusRequester, badge: Int = 0, name: String = t.label, onClick: () -> Unit) {
     val spoken = (if (badge > 0) "$name, $badge unread" else name) + if (selected) ", selected" else ""
-    Focusable(onClick, Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp), scale = 1f, ring = false, focusRequester = fr, label = spoken) { f ->
-        Row(Modifier.fillMaxWidth().height(35.dp).background(if (f) G.focus else Color.Transparent).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            val c = when { f -> Color.Black; selected -> G.ink; else -> G.muted }
+    Focusable(onClick, Modifier.fillMaxWidth(), shape = RoundedCornerShape(G.rCard), scale = 1f, ring = false, focusRequester = fr, label = spoken) { f ->
+        Row(Modifier.fillMaxWidth().height(40.dp).background(if (f) G.focus else Color.Transparent).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            val c = when { f -> G.onFocus; selected -> G.ink; else -> G.ink.copy(alpha = if (app.aurora.tv.ui.theme.Look.now.spec.light) 0.78f else 0.66f) }
             Box {
                 Icon(icon, 20.dp, c)
                 if (badge > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-5).dp).size(15.dp).background(G.accent, CircleShape), contentAlignment = Alignment.Center) {
@@ -426,7 +442,7 @@ private fun RailItem(t: Tab, icon: androidx.compose.ui.graphics.vector.ImageVect
         }
         // The marker wears the colour of the artwork in focus, when the profile lets it.
         val mark by androidx.compose.animation.animateColorAsState(app.aurora.tv.ui.theme.Aura.accent, tween(G.slow), label = "rail-mark")
-        if (selected && !f) Box(Modifier.align(Alignment.CenterStart).size(3.dp, 18.dp).background(mark, RoundedCornerShape(2.dp)))
+        if (selected && !f) Box(Modifier.align(Alignment.BottomStart).offset(x = 20.dp).size(4.dp).background(mark, CircleShape))
     }
 }
 
@@ -566,38 +582,35 @@ fun RowsPage(
     }
     CompositionLocalProvider(LocalTopTen provides topTen) {
         Box(Modifier.fillMaxSize()) {
-            Backdrop(hero?.let { it.seriesBackdropUrl.takeIf { _ -> it.isEpisode } ?: it.backdropUrl })
-            Box(Modifier.fillMaxWidth().height(ROWS_TOP - 12.dp).padding(start = G.contentX, top = G.safeTop), contentAlignment = Alignment.BottomStart) {
+            val drop by androidx.compose.animation.core.animateFloatAsState(if (atTop) 1f else 0f, app.aurora.tv.ui.theme.Motion.soft(), label = "bill-drop")
+            Backdrop(hero?.let { it.seriesBackdropUrl.takeIf { _ -> it.isEpisode } ?: it.backdropUrl }, frame = { ROWS_TOP - 28.dp + (BILL_DROP + 68.dp) * drop })
+            Box(Modifier.fillMaxWidth().height(ROWS_TOP - 24.dp).graphicsLayer { translationY = BILL_DROP.toPx() * drop }.padding(start = G.contentX, top = G.safeTop), contentAlignment = Alignment.BottomStart) {
                 HeroInfo(hero, showScores = settings.showScores && graph.store.profile?.isChild != true && !graph.kids, carryOn = featured?.id?.takeIf { featured.progress != null }) { item ->
                     // The focused row's heading has scrolled away: say why this film is offered.
-                    if (nextNote != null && focusKey == "$NEXT_FILM_ROW|${item.id}") T(nextNote, Type.caption, color = G.inkDim, maxLines = 1)
-                    app.aurora.tv.ui.components.remainingEnds(item)?.let { left ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            ProgressLine(item.progress ?: 0f, Modifier.size(120.dp, 3.dp)); Gap(w = 10.dp); T(left, Type.caption, color = G.inkDim)
-                        }
-                    }
+                    if (nextNote != null && focusKey == "$NEXT_FILM_ROW|${item.id}") T(nextNote, Type.caption, color = G.onArtDim, maxLines = 1)
                 }
             }
             // The bar belongs to the top of the page: once a row has focus the title's own details take the space.
-            val atTop by remember { androidx.compose.runtime.derivedStateOf { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < 12 } }
             if (pageTitle != null || browse != null) androidx.compose.animation.AnimatedVisibility(atTop, enter = androidx.compose.animation.fadeIn(tween(G.fast)), exit = androidx.compose.animation.fadeOut(tween(G.fast))) { Row(Modifier.padding(start = G.contentX, top = G.safeTop + 2.dp).endsRight(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (pageTitle != null) { T(pageTitle, Type.page, size = 24.sp, shadow = true); Gap(w = 8.dp) }
-                browse?.invoke()
+                if (pageTitle != null) { T(pageTitle, Type.page, size = 28.sp, color = G.onArt, shadow = true); Gap(w = 16.dp) }
+                if (browse != null) CompositionLocalProvider(app.aurora.tv.ui.components.LocalOnArt provides true) { browse() }
             } }
             // A focused row keeps its heading: the name and "3 of 12" stay in view above the cards.
             val pivotRows = remember(density) { PivotSpec(with(density) { ROW_HEAD.toPx() }) }
+            // A button of the billboard brings the whole billboard: the page then stands at its very top.
+            val wholeBill = remember(density) { ToTop(with(density) { ROW_HEAD.toPx() }) }
             val pivotCards = remember(density) { PivotSpec(with(density) { G.contentX.toPx() }) }
             CompositionLocalProvider(LocalBringIntoViewSpec provides pivotRows) {
                 LazyColumn(state = list, modifier = Modifier.fillMaxSize().padding(top = ROWS_TOP), contentPadding = PaddingValues(bottom = 260.dp)) {
-                    item(key = "billboard") {
-                        Row(Modifier.padding(start = G.contentX, bottom = 20.dp, top = 2.dp).endsRight(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    item(key = "billboard") { CompositionLocalProvider(app.aurora.tv.ui.components.LocalOnArt provides true) {
+                        Row(Modifier.bringIntoViewResponder(wholeBill).padding(start = G.contentX, bottom = 32.dp, top = BILL_DROP + 4.dp).endsRight(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             val f = featured
                             if (f != null) {
-                                PillButton(if (f.progress != null) "Resume" else "Play", Icons.play, onClick = { nav.go(Route.Player(PlayRequest(f.playTarget))) },
+                                PillButton(if (f.progress != null) "Resume" else "Play", Icons.play, lead = true, onClick = { nav.go(Route.Player(PlayRequest(f.playTarget))) },
                                     // Focus that falls here as a card's menu closes on the way to a title page is no choice
                                     // of the viewer: the card keeps its place, so Back returns to it.
                                     focusRequester = playFocus, onFocus = { if (it) { focused = null; if (!restorePending && menu == null && FocusTrail.panels == 0 && nav.current.key == ownRoute) focusKey = null } })
-                                PillButton("More info", Icons.info, onClick = { nav.go(Route.Details(f.detailTarget)) }, onFocus = { if (it) focused = null })
+                                PillButton(null, Icons.info, label = "More info", onClick = { nav.go(Route.Details(f.detailTarget)) }, onFocus = { if (it) focused = null })
                                 // The answer to the press is kept here: the page's own data says what was true when it loaded,
                                 // and a reload does not always carry the change back.
                                 val inList = Listed.of(f.detailTarget, f.userState?.inWatchlist)
@@ -612,7 +625,7 @@ fun RowsPage(
                             }
                             extraButton?.invoke()
                         }
-                    }
+                    } }
                     // A strip's tiles pin to the left edge as cards do: under the rows' own rule a long strip slides its first tile under the rail.
                     if (strip != null) item(key = "strip") {
                         CompositionLocalProvider(LocalBringIntoViewSpec provides pivotCards) {
@@ -628,13 +641,13 @@ fun RowsPage(
                         midStrips.filter { it.after.coerceAtMost(rows.size) == rowAt && rowAt > 0 }.forEach { m -> item(key = "strip:${m.key}") { CompositionLocalProvider(LocalBringIntoViewSpec provides pivotCards) { m.content(stripRestore, stripCall) } } }
                         item(key = "row:${s.id}") {
                             val top = isTopTen(s)
-                            Column(Modifier.padding(bottom = if (top) 10.dp else 16.dp)) {
+                            Column(Modifier.padding(bottom = if (top) 12.dp else 16.dp)) {
                                 val here = focusKey?.takeIf { it.startsWith("${s.id}|") }?.let { k -> s.items.indexOfFirst { "${s.id}|${it.id}" == k } }?.takeIf { it >= 0 }
                                 val all = more[s.id]
                                 RowHeading(s.title, position = here, count = all?.first?.count ?: s.items.size.takeIf { it > 0 } ?: s.collections.size)
                                 if (s.items.isEmpty()) CompositionLocalProvider(LocalBringIntoViewSpec provides pivotCards) {
                                     // A row of collections an admin set up in Silo: Pixar, Christmas, Oscar winners.
-                                    LazyRow(contentPadding = PaddingValues(start = G.contentX, end = 240.dp, top = 6.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
+                                    LazyRow(contentPadding = PaddingValues(start = G.contentX, end = 240.dp, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
                                         items(s.collections, key = { it.id }) { c ->
                                             CollectionCard(c, onFocus = { if (it) { focused = null; focusKey = null } }) {
                                                 nav.go(Route.Collection(c.id, c.title, server = c.source != "user"))
@@ -647,7 +660,7 @@ fun RowsPage(
                                     DisposableEffect(s.id) { rowStates[s.id] = rowState; onDispose { if (rowStates[s.id] === rowState) rowStates.remove(s.id) } }
                                     LazyRow(
                                         state = rowState,
-                                        contentPadding = PaddingValues(start = G.contentX, end = 240.dp, top = 6.dp, bottom = 8.dp),
+                                        contentPadding = PaddingValues(start = G.contentX, end = 240.dp, top = 8.dp, bottom = 8.dp),
                                         horizontalArrangement = Arrangement.spacedBy(if (top) 4.dp else G.cardGap),
                                     ) {
                                         itemsIndexed(s.items, key = { _, it -> it.id }) { i, item ->
@@ -688,10 +701,12 @@ fun RowsPage(
                 }
             }
             // Cards slide under a soft edge on the left instead of being cut off.
-            Box(Modifier.padding(top = ROWS_TOP).width(G.contentX - 8.dp).fillMaxHeight().background(Brush.horizontalGradient(listOf(G.ground, G.ground.copy(alpha = 0.7f), Color.Transparent))))
+            // The edge comes with the scrolling: over a row at its start, or the buttons, it was a grey smear.
+            val edge by animateFloatAsState(if (deepInRow) 1f else 0f, app.aurora.tv.ui.theme.Motion.soft(), label = "row-edge")
+            if (edge > 0f) Box(Modifier.padding(top = ROWS_TOP).width(G.contentX).fillMaxHeight().alpha(edge).background(Brush.horizontalGradient(listOf(G.ground, G.ground.copy(alpha = 0.7f), Color.Transparent))))
             val m = menu
             ActionPanel(m?.second, m?.let { (row, item) ->
-                cardActions(item, row, graph.catalog, nav, scope, hide = { hidden = hidden + it }, refresh = refresh, canClearProgress = graph.features.clearProgress) +
+                cardActions(item, row, graph.catalog, nav, scope, hide = { hidden = hidden + it }, refresh = refresh, canClearProgress = graph.features.clearProgress, unhide = { hidden = hidden - it }) +
                     if (row?.id == NEXT_FILM_ROW) nextFilmActions(item, graph, nav) { hidden = hidden + "${row.id}|${item.id}" } else emptyList()
             }.orEmpty()) { menu = null }
         }
@@ -772,18 +787,18 @@ internal fun restoreTarget(rows: List<HomeSection>, key: String, at: Pair<String
 internal fun RowsSkeleton() {
     Column(Modifier.fillMaxSize().padding(top = ROWS_TOP - 190.dp, start = G.contentX)) {
         Skeleton(Modifier.size(300.dp, 70.dp))
-        Gap(h = 14.dp)
+        Gap(h = 12.dp)
         Skeleton(Modifier.size(260.dp, 14.dp))
-        Gap(h = 10.dp)
+        Gap(h = 8.dp)
         Skeleton(Modifier.size(380.dp, 14.dp))
         Gap(h = 8.dp)
         Skeleton(Modifier.size(340.dp, 14.dp))
         Gap(h = 64.dp)
         repeat(2) {
             Skeleton(Modifier.size(160.dp, 16.dp))
-            Gap(h = 10.dp)
+            Gap(h = 8.dp)
             Row(horizontalArrangement = Arrangement.spacedBy(G.cardGap)) { repeat(6) { Skeleton(Modifier.size(G.cardW, G.cardH)) } }
-            Gap(h = 22.dp)
+            Gap(h = 24.dp)
         }
     }
 }
@@ -863,18 +878,40 @@ private fun HomeTab() {
                 val lead = sections.takeWhile { it.isResumeRow || it.isNextUpRow }.count { it.items.isNotEmpty() }.coerceAtLeast(1)
                 // Speed on this Fire TV: the first time Home shows its rows ends the cold start.
                 LaunchedEffect(Unit) { androidx.compose.runtime.withFrameNanos { }; app.aurora.tv.Pulse.homeReady() }
-                RowsPage(sections, featured, "home", loader::retry, shelf = remember(sections, graph.settings.posterShelf) { shelfRow(sections).takeIf { graph.settings.posterShelf } }, extraButton = {
-                    // Straight to everything, from under the billboard (0.47).
-                    PillButton("All films", Icons.grid, onClick = { nav.openLibrary(Tab.Films, LibraryTabs.ALL) })
-                    PillButton("All series", Icons.grid, onClick = { nav.openLibrary(Tab.Series, LibraryTabs.ALL) })
-                    PillButton("Can't decide?", Icons.sparkle, onClick = { nav.go(Route.WatchTonight) })
-                    if (cold) PillButton("Tell us what you like", Icons.thumbUp, onClick = { nav.go(Route.TasteSeed) })
+                // The lead title is on the billboard already: its row starts with the next one, unless it stands there alone.
+                val shownRows = remember(sections, featured) { withoutLead(sections, featured?.takeIf { it.progress != null }) }
+                RowsPage(shownRows, featured, "home", loader::retry, shelf = remember(sections, graph.settings.posterShelf) { shelfRow(sections).takeIf { graph.settings.posterShelf } }, browse = {
+                    // Straight to everything (0.47), as quiet words along the top: one Up from Play.
+                    WordDoor("All films") { nav.openLibrary(Tab.Films, LibraryTabs.ALL) }
+                    WordDoor("All series") { nav.openLibrary(Tab.Series, LibraryTabs.ALL) }
+                    WordDoor("Can't decide?") { nav.go(Route.WatchTonight) }
+                    if (cold) WordDoor("Tell us what you like") { nav.go(Route.TasteSeed) }
                 }, midStrips = if (bill.isEmpty()) emptyList() else listOf(MidStrip(lead, "tonight") { restore, onTile ->
                     TonightStrip(bill, day, restore, onTile) { nav.go(it.route) }
                 }))
             }
         }
     }
+}
+
+/** A way into a page, as a bare word: white in focus, quiet over the picture at rest. */
+@Composable
+fun WordDoor(text: String, modifier: Modifier = Modifier, on: Boolean = false, fr: FocusRequester? = null, spoken: String? = null, trail: (@Composable (Color) -> Unit)? = null, onClick: () -> Unit) {
+    Focusable(onClick, modifier, shape = CircleShape, scale = 1.04f, ring = false, focusRequester = fr, label = spoken ?: text) { f ->
+        Row(Modifier.background(if (f) G.focus else Color.Transparent).height(34.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            val c = when { f -> G.onFocus; on -> inkHere(); else -> inkDimHere() }
+            T(text, if (on) Type.label else Type.meta, color = c, maxLines = 1, shadow = !f && (LocalOnArt.current || !app.aurora.tv.ui.theme.Look.now.spec.light))
+            trail?.invoke(c)
+        }
+    }
+}
+
+/** The rows with [lead] taken out of the one it leads: the billboard shows it, and twice on one screen reads as a fault. */
+fun withoutLead(sections: List<HomeSection>, lead: Item?): List<HomeSection> {
+    if (lead == null) return sections
+    val at = sections.indexOfFirst { s -> (s.isResumeRow || s.isNextUpRow) && s.items.any { it.id == lead.id } }
+    if (at < 0 || sections[at].items.size < 2) return sections
+    return sections.mapIndexed { i, s -> if (i == at) s.copy(items = s.items.filter { it.id != lead.id }) else s }
 }
 
 /**
@@ -1009,7 +1046,7 @@ private fun LibraryTab(kind: String) {
     LaunchedEffect(nav.wantLibraryTab) { nav.wantLibraryTab?.let { want -> nav.wantLibraryTab = null; if (tabs.any { it.id == want }) { picked = true; away = want; tab = want } } }
     Box(Modifier.fillMaxSize()) {
         if (tab == LibraryTabs.HOME) when (val l = loader.load) {
-            Load.Loading -> { RowsSkeleton(); LibraryProgress(Modifier.align(Alignment.BottomCenter).padding(bottom = 40.dp)) }
+            Load.Loading -> { RowsSkeleton(); LibraryProgress(Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp)) }
             is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
             is Load.Ready -> if (l.value.rows.isEmpty()) Centered {
                 EmptyNote(if (kind == "movies") "No films yet" else "No series yet", "Add a ${if (kind == "movies") "film" else "series"} library in Silo to fill this page.")
@@ -1023,13 +1060,13 @@ private fun LibraryTab(kind: String) {
             // The page's name and the same strip, then the tab's grid. Back returns to Home.
             val header: @Composable () -> Unit = {
                 Row(Modifier.padding(start = G.contentX, end = G.safeX, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    T(word, Type.page, size = 24.sp); Gap(w = 16.dp); strip()
+                    T(word, Type.page, size = 28.sp); Gap(w = 16.dp); strip()
                 }
             }
             if (tab == LibraryTabs.ALL) LibraryGrid(kind, onBack = toHome, header = header)
             else {
                 androidx.activity.compose.BackHandler(enabled = FocusTrail.panels == 0) { toHome() }
-                Column(Modifier.fillMaxSize().padding(top = G.safeTop + 6.dp)) {
+                Column(Modifier.fillMaxSize().padding(top = G.safeTop + 8.dp)) {
                     header()
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         when (tab) {
@@ -1052,28 +1089,17 @@ private fun LibraryTab(kind: String) {
 }
 
 /**
- * The tabs across the top of Films and Series, in one dark pill: the open tab is lit, the
+ * The tabs across the top of Films and Series, as bare words: the open one is bright, the
  * focused one white. A long strip scrolls with focus. [focusOn] names the tab that takes
  * [requester], so focus returns to the tab that was chosen or that opened another page.
  */
 @Composable
 fun TabStrip(tabs: List<LibraryTabs.Tab>, current: String, focusOn: String?, requester: FocusRequester, onPick: (LibraryTabs.Tab) -> Unit) {
-    val shape = RoundedCornerShape(22.dp)
-    Row(Modifier.clip(shape).background(Color(0xB3141418)).border(1.dp, Color(0x1FFFFFFF), shape)
-        .horizontalScroll(rememberScrollState()).padding(4.dp).endsRight(),
-        horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.horizontalScroll(rememberScrollState()).endsRight(), horizontalArrangement = Arrangement.spacedBy(0.dp), verticalAlignment = Alignment.CenterVertically) {
         tabs.forEach { t ->
             val on = t.id == current
-            Focusable({ onPick(t) }, shape = RoundedCornerShape(18.dp), scale = 1f, ring = false,
-                focusRequester = requester.takeIf { t.id == (focusOn ?: current) },
-                label = if (on) "${t.label}, selected" else t.label) { f ->
-                Row(Modifier.background(when { f -> G.focus; on -> Color(0x47FFFFFF); else -> Color.Transparent }).padding(horizontal = 14.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    val c = when { f -> Color.Black; on -> G.ink; else -> G.inkDim }
-                    T(t.label, Type.meta, color = c, weight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
-                    if (t.opens == LibraryTabs.Opens.List) { Gap(w = 4.dp); Icon(Icons.chevronDown, 12.dp, c) }
-                }
-            }
+            WordDoor(t.label, on = on, fr = requester.takeIf { t.id == (focusOn ?: current) }, spoken = if (on) "${t.label}, selected" else t.label,
+                trail = if (t.opens == LibraryTabs.Opens.List) { c -> Gap(w = 4.dp); Icon(Icons.chevronDown, 12.dp, c) } else null) { onPick(t) }
         }
     }
 }
@@ -1087,7 +1113,7 @@ private fun ContinueGrid(kind: String) {
     val tickAtOpen = remember { graph.homeTick }
     LaunchedEffect(graph.homeTick) { if (graph.homeTick != tickAtOpen) loader.retry() }
     when (val l = loader.load) {
-        Load.Loading -> Box(Modifier.padding(start = G.contentX, top = 40.dp)) { Spinner(28.dp) }
+        Load.Loading -> Box(Modifier.padding(start = G.contentX, top = 32.dp)) { Spinner(28.dp) }
         is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
         is Load.Ready -> if (l.value.isEmpty()) LibraryTabs.empty(kind, LibraryTabs.CONTINUE).let { (head, line) -> Centered { EmptyNote(head, line) } }
             else PosterGrid(null, l.value, { loader.retry() }, topPad = 0.dp, caption = { tabCaption(it, LibraryTabs.CONTINUE) })
@@ -1109,7 +1135,7 @@ private fun TabGrid(kind: String, id: String) {
         else LibraryTabs.bestByTmdb(kind).let { b -> q.copy(rules = q.rules.filter { it.field != "rating_imdb" } + b.rules, sort = b.sort, desc = b.desc).let { q2 -> q2 to graph.catalog.query(q2) } }
     }
     when (val l = loader.load) {
-        Load.Loading -> Box(Modifier.padding(start = G.contentX, top = 40.dp)) { Spinner(28.dp) }
+        Load.Loading -> Box(Modifier.padding(start = G.contentX, top = 32.dp)) { Spinner(28.dp) }
         is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
         is Load.Ready -> if (l.value.second.items.isEmpty()) LibraryTabs.empty(kind, id).let { (head, line) -> Centered { EmptyNote(head, line) } } else {
             val (asked, page) = l.value
@@ -1129,7 +1155,7 @@ private fun ForYouGrid(kind: String) {
         d.taste to d.taste.topPicks(kind, 60).filter { !apart || !it.isForeign }
     }
     when (val l = loader.load) {
-        Load.Loading -> Box(Modifier.padding(start = G.contentX, top = 40.dp)) { Spinner(28.dp) }
+        Load.Loading -> Box(Modifier.padding(start = G.contentX, top = 32.dp)) { Spinner(28.dp) }
         is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
         is Load.Ready -> {
             val (taste, items) = l.value
@@ -1212,13 +1238,13 @@ private fun LibraryGrid(kind: String, onBack: () -> Unit, header: (@Composable (
     var pickLibrary by remember { mutableStateOf(false) }
     var sortOpen by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
-    Column(Modifier.fillMaxSize().padding(top = G.safeTop + 6.dp)) {
+    Column(Modifier.fillMaxSize().padding(top = G.safeTop + 8.dp)) {
         val count = (loader.load as? Load.Ready)?.let { titlesLabel(it.value.total ?: it.value.items.size) + (jump?.let { j -> ", from ${j.letter}" } ?: "") }
-        if (header != null) header() else Row(Modifier.padding(start = G.contentX, bottom = 10.dp), verticalAlignment = Alignment.Bottom) {
+        if (header != null) header() else Row(Modifier.padding(start = G.contentX, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
             T("All $word", Type.page)
             count?.let { Gap(w = 12.dp); T(it, Type.meta, Modifier.padding(bottom = 4.dp)) }
         }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = G.contentX, end = G.safeX, bottom = 6.dp).focusGroup(),
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = G.contentX, end = G.safeX, bottom = 8.dp).focusGroup(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             // Filter and Shuffle lead the row. After the sorts they sat off the right edge, where few found them.
             Chip("Filter", icon = Icons.grid) { nav.go(Route.Browse(BrowseFilter(type = type, sort = sort, flip = flip, title = "All $word"))) }
@@ -1268,17 +1294,17 @@ internal fun LetterRail(letters: List<Letter>, current: String?, onPick: (Letter
     val state = rememberLazyListState()
     androidx.compose.foundation.lazy.LazyColumn(
         Modifier.width(40.dp).fillMaxHeight().padding(end = 8.dp).focusRestorer(),
-        state = state, contentPadding = PaddingValues(top = 10.dp, bottom = 40.dp),
+        state = state, contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         items(letters.size) { i ->
             val l = letters[i]
             val on = l.letter == current || (current == null && i == 0)
-            Focusable({ onPick(l) }, Modifier.size(32.dp, 26.dp), shape = RoundedCornerShape(6.dp), scale = 1.15f, ring = false,
+            Focusable({ onPick(l) }, Modifier.size(32.dp, 26.dp), shape = RoundedCornerShape(G.rSmall), scale = 1.15f, ring = false,
                 label = "Jump to ${if (l.letter == "#") "numbers and symbols" else l.letter}, ${titlesLabel(l.count)}") { f ->
                 Box(Modifier.fillMaxSize().background(if (f) G.focus else Color.Transparent), contentAlignment = Alignment.Center) {
-                    T(l.letter, Type.label, color = when { f -> Color.Black; on -> G.ink; else -> G.inkDim }, weight = if (on) FontWeight.Bold else null)
+                    T(l.letter, Type.label, color = when { f -> G.onFocus; on -> G.ink; else -> G.inkDim }, weight = if (on) FontWeight.Bold else null)
                 }
             }
         }
@@ -1416,9 +1442,9 @@ private fun MyListTab() {
     }
     // Heading and chips stay put while the grid below changes, so focus never drops to the rail.
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().padding(top = G.safeTop + 6.dp)) {
-            T("My List", Type.page, Modifier.padding(start = G.contentX, bottom = 10.dp))
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = G.contentX, end = G.safeX, bottom = 6.dp).focusGroup(),
+        Column(Modifier.fillMaxSize().padding(top = G.safeTop + 8.dp)) {
+            T("My List", Type.page, Modifier.padding(start = G.contentX, bottom = 8.dp))
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = G.contentX, end = G.safeX, bottom = 8.dp).focusGroup(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) { chips() }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (sort == "watched") WatchedGrid()
@@ -1427,7 +1453,7 @@ private fun MyListTab() {
                     Load.Loading -> RowsSkeleton()
                     is Load.Failed -> Centered { ErrorPanel(l.error, collections::retry) }
                     is Load.Ready -> l.value?.let { CollectionsGrid(it, onChanged = { tick++ }) }
-                        ?: Centered { EmptyNote("Collections didn't load", "Silo didn't answer. Press Back and try again.") }
+                        ?: Centered { ErrorPanel(java.io.IOException("no answer"), collections::retry) }
                 } else if (showSaved) when (val l = savedTitles.load) {
                     Load.Loading -> RowsSkeleton()
                     is Load.Failed -> Centered { ErrorPanel(l.error, savedTitles::retry) }
@@ -1474,8 +1500,8 @@ fun PosterGrid(
     caption: ((Item) -> String?)? = null,
     /** Called as focus nears the last row, to fetch the next page. */
     onNearEnd: (() -> Unit)? = null,
-    /** Actions this grid adds to a card's menu, after the usual ones. [hide] takes the card off the grid. */
-    extraActions: ((Item, hide: () -> Unit) -> List<app.aurora.tv.ui.components.MenuAction>)? = null,
+    /** Actions this grid adds to a card's menu, after the usual ones. [hide] takes the card off the grid, [unhide] puts it back. */
+    extraActions: ((Item, hide: () -> Unit, unhide: () -> Unit) -> List<app.aurora.tv.ui.components.MenuAction>)? = null,
 ) {
     val graph = LocalGraph.current
     val nav = LocalNav.current
@@ -1500,16 +1526,16 @@ fun PosterGrid(
     }
     Box(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().padding(top = topPad)) {
-            if (title != null) Row(Modifier.padding(start = G.contentX, bottom = 10.dp), verticalAlignment = Alignment.Bottom) {
+            if (title != null) Row(Modifier.padding(start = G.contentX, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
                 T(title, Type.page)
                 if (subtitle != null) { Gap(w = 12.dp); T(subtitle, Type.meta, Modifier.padding(bottom = 4.dp)) }
             }
-            if (chips != null) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = G.contentX, end = G.safeX, bottom = 6.dp).focusGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { chips() }
+            if (chips != null) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = G.contentX, end = G.safeX, bottom = 8.dp).focusGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { chips() }
             LazyVerticalGrid(
                 GridCells.Adaptive(G.posterW + 14.dp),
                 state = gridState,
-                contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = 10.dp, bottom = 60.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = 8.dp, bottom = 60.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 itemsIndexed(shown, key = { _, it -> it.id }) { i, item ->
@@ -1524,21 +1550,21 @@ fun PosterGrid(
                             },
                             onMenu = { menu = item }, score = titleScore == null)
                         if (graph.settings.posterTitles) {
-                            Gap(h = 6.dp)
+                            Gap(h = 8.dp)
                             // With titles on, the score follows the name: "Heat · 8.3". The poster then drops its own mark.
                             Row {
                                 T(item.title, Type.label, Modifier.weight(1f, fill = false), maxLines = 1)
                                 titleScore?.let { T(" · $it", Type.label, color = G.muted, maxLines = 1) }
                             }
                         }
-                        caption?.invoke(item)?.let { Gap(h = if (graph.settings.posterTitles) 2.dp else 6.dp); T(it, Type.caption, maxLines = 1) }
+                        caption?.invoke(item)?.let { Gap(h = if (graph.settings.posterTitles) 2.dp else 8.dp); T(it, Type.caption, maxLines = 1) }
                     }
                 }
             }
         }
         ActionPanel(menu, menu?.let { m ->
-            cardActions(m, null, graph.catalog, nav, scope, hide = { k -> hidden = hidden + k }, refresh = { PagedCache.clear(); refresh() }, canClearProgress = graph.features.clearProgress) +
-                extraActions?.invoke(m) { hidden = hidden + "*|${m.detailTarget}" }.orEmpty()
+            cardActions(m, null, graph.catalog, nav, scope, hide = { k -> hidden = hidden + k }, unhide = { k -> hidden = hidden - k }, refresh = { PagedCache.clear(); refresh() }, canClearProgress = graph.features.clearProgress) +
+                extraActions?.invoke(m, { hidden = hidden + "*|${m.detailTarget}" }, { hidden = hidden - "*|${m.detailTarget}" }).orEmpty()
         }.orEmpty()) { menu = null }
     }
 }
@@ -1548,10 +1574,10 @@ fun PosterGrid(
 fun CardGrid(title: String?, items: List<Item>, modifier: Modifier = Modifier, columns: Int = 4, topPad: Dp = G.safeTop + 6.dp, firstFocus: FocusRequester? = null) {
     val nav = LocalNav.current
     Column(modifier.fillMaxSize().padding(top = topPad)) {
-        if (title != null) T(title, Type.title, Modifier.padding(start = G.contentX, bottom = 10.dp))
+        if (title != null) T(title, Type.title, Modifier.padding(start = G.contentX, bottom = 8.dp))
         LazyVerticalGrid(
             GridCells.Fixed(columns),
-            contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = 6.dp, bottom = 60.dp),
+            contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = 8.dp, bottom = 60.dp),
             horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -1566,23 +1592,23 @@ fun CardGrid(title: String?, items: List<Item>, modifier: Modifier = Modifier, c
 /** A thin line between two jobs in one row of chips: sorts on one side, other lists or actions on the other. */
 @Composable
 fun ChipRule() {
-    Box(Modifier.height(33.dp).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(1.dp, 18.dp).background(Color(0x40FFFFFF))) }
+    Box(Modifier.height(33.dp).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(1.dp, 18.dp).background(G.fill(0.25f))) }
 }
 
 /** A small pill used for sorts and filters. */
 @Composable
 fun Chip(label: String, selected: Boolean = false, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, focusRequester: FocusRequester? = null, onClick: () -> Unit) {
-    Focusable(onClick, shape = RoundedCornerShape(16.dp), scale = 1.04f, ring = false, focusRequester = focusRequester, label = if (selected) "$label, selected" else null) { f ->
+    Focusable(onClick, shape = RoundedCornerShape(G.rCard), scale = 1.04f, ring = false, focusRequester = focusRequester, label = if (selected) "$label, selected" else null) { f ->
         Row(
             // A white ring means focus, on cards. The chosen chip says so with a tick and a brighter fill instead.
-            Modifier.background(when { f -> G.focus; selected -> Color(0x61F5F5F2); else -> Color(0x14F5F5F2) })
-                .padding(horizontal = 14.dp, vertical = 7.dp),
+            Modifier.background(when { f -> G.focus; selected -> fillHere(0.38f); else -> fillHere(0.08f) })
+                .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val c = if (f) Color.Black else if (selected) G.ink else G.inkDim
-            if (selected && icon == null) { Icon(Icons.check, 14.dp, c); Gap(w = 6.dp) }
+            val c = if (f) G.onFocus else if (selected) inkHere() else inkDimHere()
+            if (selected && icon == null) { Icon(Icons.check, 14.dp, c); Gap(w = 8.dp) }
             T(label, Type.meta, color = c, weight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
-            if (icon != null) { Gap(w = 6.dp); Icon(icon, 14.dp, c) }
+            if (icon != null) { Gap(w = 8.dp); Icon(icon, 14.dp, c) }
         }
     }
 }

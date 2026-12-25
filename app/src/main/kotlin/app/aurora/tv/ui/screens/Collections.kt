@@ -96,7 +96,7 @@ fun CollectionsGrid(state: CollectionsState, onChanged: () -> Unit) {
     LazyVerticalGrid(
         GridCells.FixedSize(240.dp), Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = 8.dp, bottom = 48.dp),
-        horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp),
+        horizontalArrangement = Arrangement.spacedBy(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         items(state.collections.size) { i ->
             val c = state.collections[i]
@@ -107,10 +107,10 @@ fun CollectionsGrid(state: CollectionsState, onChanged: () -> Unit) {
                 label = "Add a list from MDBList") { f ->
                 Box(Modifier.fillMaxSize().background(if (f) G.focus else G.surface))
                 Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (busy != null) Spinner(24.dp, if (f) Color.Black else G.ink) else Icon(Icons.plus, 28.dp, if (f) Color.Black else G.ink)
+                    if (busy != null) Spinner(24.dp, if (f) G.onFocus else G.ink) else Icon(Icons.plus, 28.dp, if (f) G.onFocus else G.ink)
                     Gap(h = 8.dp)
-                    T(if (busy != null) "Adding $busy" else "Add from MDBList", Type.label, color = if (f) Color.Black else G.ink, weight = FontWeight.Bold)
-                    T("${importable.size} more on your account", Type.caption, color = if (f) Color(0xCC000000) else G.inkDim)
+                    T(if (busy != null) "Adding $busy" else "Add from MDBList", Type.label, color = if (f) G.onFocus else G.ink, weight = FontWeight.Bold)
+                    T("${importable.size} more on your account", Type.caption, color = if (f) G.onFocusDim else G.inkDim)
                 }
             }
         }

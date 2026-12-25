@@ -98,7 +98,7 @@ class CinemaNightTest {
             ?: c.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.joinToString()
     }.orEmpty()
     private fun snap(name: String) = rule.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
-    private fun has(text: String) = rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+    private fun has(text: String) = rule.onAllNodesWithText(text, substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty()
 
     // ---- The Lounge
 
@@ -319,7 +319,7 @@ class CinemaNightTest {
         show(Route.Player(PlayRequest("m0", startAt = 600.0)))
         keys(listOf(Key.Enter), after = 800) // pause, controls up
         assertFalse(has("We were never meant to find this place."))
-        rule.onNodeWithContentDescription("Back 10 seconds").performClick(); settle(1000)
+        keys(listOf(Key.MediaRewind, Key.Enter), after = 1000)
         assertTrue("subtitles show after a jump back", has("We were never meant to find this place."))
         graph.settings.subsOnSkipBack = true
     }
@@ -328,7 +328,7 @@ class CinemaNightTest {
         graph.settings.subsOnSkipBack = false
         show(Route.Player(PlayRequest("m0", startAt = 600.0)))
         keys(listOf(Key.Enter), after = 800)
-        rule.onNodeWithContentDescription("Back 10 seconds").performClick(); settle(1000)
+        keys(listOf(Key.MediaRewind, Key.Enter), after = 1000)
         assertFalse(has("We were never meant to find this place."))
         graph.settings.subsOnSkipBack = true
     }

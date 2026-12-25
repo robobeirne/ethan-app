@@ -88,12 +88,12 @@ fun WatchTonightScreen() {
             pick == null -> Centered {
                 EmptyNote("That's every pick for now", if (mode == "continue") "Nothing is in progress. Try Something new." else "You've passed on everything Silo had in mind. Come back later or start again.")
             }
-            else -> Column(Modifier.align(Alignment.BottomStart).padding(start = G.contentX, bottom = 56.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            else -> Column(Modifier.align(Alignment.BottomStart).padding(start = G.contentX, bottom = 56.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Chip("For you", mode == "discover") { mode = "discover" }
                     Chip("Pick up again", mode == "continue") { mode = "continue" }
                 }
-                T(pickReason(pick, cold).uppercase(), Type.caption, color = G.accent)
+                T(pickReason(pick, cold), Type.caption, color = G.accent)
                 HeroInfo(pick, showScores = graph.settings.showScores && graph.store.profile?.isChild != true && !graph.kids)
                 Gap(h = 4.dp)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -93,8 +93,8 @@ fun TimeMachineScreen() {
 
     app.aurora.tv.ui.theme.SkyBox(follow = true) {
         Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Amber.copy(alpha = 0.2f), Color.Transparent), center = Offset(960f, 0f), radius = 1100f)))
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = G.safeTop, bottom = 40.dp)) {
-            MarqueeText("Time Machine", 50.sp, Modifier.padding(start = G.contentX))
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = G.safeTop, bottom = 32.dp)) {
+            MarqueeText("Time Machine", 40.sp, Modifier.padding(start = G.contentX))
             T("Pick a year and see your library as it stood then.", Type.body, Modifier.padding(start = G.contentX))
             Gap(h = 8.dp)
             if (year == 0) Box(Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) { Spinner(36.dp) }
@@ -118,13 +118,13 @@ fun TimeMachineScreen() {
                         // At either end the press passes on: left from the first year opens the side bar.
                         if (step == 0 || to == year) false else { year = to; true }
                     },
-                    shape = RoundedCornerShape(12.dp), scale = 1.02f, focusRequester = dial, label = "Year $year. Left and right change the year.",
+                    shape = RoundedCornerShape(G.rCard), scale = 1.02f, focusRequester = dial, label = "Year $year. Left and right change the year.",
                 ) { f ->
-                    Row(Modifier.fillMaxSize().background(if (f) Color(0x29FFFFFF) else Color(0x12FFFFFF)), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxSize().background(if (f) G.fill(0.16f) else G.fill(0.07f)), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                         listOf(-2, -1, 0, 1, 2).forEach { d ->
                             val y = year + d
                             val shown = y in TimeMachine.FIRST..last
-                            MarqueeText(if (shown) y.toString() else "", if (d == 0) 84.sp else if (d == -1 || d == 1) 36.sp else 24.sp,
+                            MarqueeText(if (shown) y.toString() else "", if (d == 0) 84.sp else if (d == -1 || d == 1) 40.sp else 28.sp,
                                 Modifier.width(if (d == 0) 190.dp else 120.dp), color = when { d == 0 -> if (f) Color.White else Amber; d == -1 || d == 1 -> G.inkDim; else -> G.muted.copy(alpha = 0.6f) }, align = TextAlign.Center)
                         }
                     }
@@ -153,8 +153,8 @@ private fun Shelf(title: String, items: List<Item>) {
     val graph = LocalGraph.current
     val nav = LocalNav.current
     RowHeading(title)
-    LazyRow(contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = 6.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
+    LazyRow(contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
         items(items, key = { it.id }) { item -> PosterCard(item, { openItem(nav, item, graph.settings.okAction == "play") }) }
     }
-    Gap(h = 10.dp)
+    Gap(h = 8.dp)
 }

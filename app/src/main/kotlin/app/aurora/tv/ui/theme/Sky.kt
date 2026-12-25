@@ -36,15 +36,6 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * The look of the whole app. Aurora is the app's own: a curtain of northern light over every
- * ground and a green accent. Classic is the plain dark ground and red accent of every release
- * before 0.35, kept for anyone who liked it: a redesign here never takes the old look away.
- */
-object Look {
-    var classic by mutableStateOf(false)
-}
-
-/**
  * The aurora, as two curtains of light. Each is drawn once, small, as a white shape whose
  * transparency carries the light, then stretched over the screen and dyed. One picture drawn
  * per curtain per frame costs a stick next to nothing, where sixty gradients would not.
@@ -131,11 +122,15 @@ object Aurora {
  * the app's own green and violet. With [follow] it takes the colour of the artwork in focus,
  * the way the halo round a poster does. [drift] lets it sway, for pages where nothing else
  * moves: the first-run screens. [tint] colours the far curtain alone and leaves the near one in
- * the app's green: the profile in focus on the picker. The Classic look draws the plain ground.
+ * the app's green: the profile in focus on the picker. Another look paints its own scene here, or none.
  */
 @Composable
-fun Sky(modifier: Modifier = Modifier.fillMaxSize(), follow: Boolean = false, drift: Boolean = false, strength: Float = 1f, stars: Boolean = drift, tint: Color? = null) {
-    if (Look.classic) { Canvas(modifier) { drawRect(G.ground) }; return }
+fun Sky(modifier: Modifier = Modifier.fillMaxSize(), follow: Boolean = false, drift: Boolean = false, strength: Float = 1f, stars: Boolean = drift, tint: Color? = null, look: Palette = Look.now) {
+    when (val scene = look.scene) {
+        app.aurora.silo.look.Scene.Aurora -> {}
+        app.aurora.silo.look.Scene.Plain -> { Canvas(modifier) { drawRect(look.ground) }; return }
+        else -> { SceneGround(scene, modifier); return }
+    }
     // A sky that does not follow never reads the colour, so a change of colour leaves it alone.
     val lit = if (follow && Aura.on && Aura.lit) Aura.color else null
     val lead by animateColorAsState(lit ?: G.aurora, tween(Motion.ms(900)), label = "sky-lead")
@@ -150,7 +145,7 @@ fun Sky(modifier: Modifier = Modifier.fillMaxSize(), follow: Boolean = false, dr
     Canvas(modifier.graphicsLayer()) {
         // The ground, with a deep blue lift at the top that keeps the black from reading as a switched-off
         // screen. One fill of the screen: the ground and the lift were two.
-        drawRect(Brush.verticalGradient(0f to Color(0xFF0B1424), 0.7f to G.ground, 1f to G.ground), size = size)
+        drawRect(Brush.verticalGradient(0f to Color(0xFF0B1424), 0.7f to look.ground, 1f to look.ground), size = size)
         if (stars) for (d in dots) drawCircle(Color.White.copy(alpha = d[3]), d[2] * density, Offset(d[0] * size.width, d[1] * size.height))
         val p = t.value
         curtain(Aurora.far, back, 0.30f * strength, shift = -0.045f * p, stretch = 1.12f)

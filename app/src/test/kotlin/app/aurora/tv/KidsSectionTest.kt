@@ -89,7 +89,7 @@ class KidsSectionTest {
         show(Route.Main(Tab.Kids))
         snap("196-kids-films")
         assertTrue("the page is named and split in two: ${texts()}", has("Kids") && has("Films") && has("Series"))
-        assertTrue("the whole shelf is one press away", has("All Kids Films"))
+        assertTrue("the whole shelf is one press away", has("All kids films"))
         assertTrue("makers have a strip of their own", has("Studios and Channels"))
         assertTrue("the demo's cartoon studio has a tile: ${texts()}", has("Paper Kite Animation"))
         keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionDown))
@@ -102,11 +102,11 @@ class KidsSectionTest {
         show(Route.Main(Tab.Kids))
         press("Series")
         snap("197-kids-series")
-        assertTrue("the chip for the whole shelf follows: ${texts()}", has("All Kids Series"))
+        assertTrue("the chip for the whole shelf follows: ${texts()}", has("All kids series"))
         assertTrue("series rows: ${texts()}", has("New Series on Your Server") || has("Just Aired on TV") || has("Cartoon Favourites") || has("New Episodes on Your Server"))
         assertTrue("a family series is on the page", said("Tiny Harbour") || said("Detective Dumpling") || said("The Burrow Club"))
         press("Films")
-        assertTrue("and back again", has("All Kids Films"))
+        assertTrue("and back again", has("All kids films"))
     }
 
     @Test fun aWellStockedServerShowsTheBigNames() {
@@ -327,9 +327,9 @@ class KidsSectionTest {
 
     @Test fun allKidsFilmsIsOneGrid() {
         show(Route.Main(Tab.Kids))
-        press("All Kids Films")
+        press("All kids films")
         snap("200-kids-all-films")
-        assertTrue("the grid is named: ${texts()}", has("All Kids Films"))
+        assertTrue("the grid is named: ${texts()}", has("All kids films"))
         assertFalse("grown-up films stay out", said("Meridian") || said("Saltwater"))
     }
 
@@ -376,7 +376,7 @@ class KidsSectionTest {
         graph.settings.kidsMode = "on"; graph.kidsChanged()
         show(Route.Main(Tab.Kids))
         snap("201-kids-section-in-kids-mode")
-        assertTrue("the section shows in Kids mode: ${texts()}", has("Studios and Channels") && has("All Kids Films"))
+        assertTrue("the section shows in Kids mode: ${texts()}", has("Studios and Channels") && has("All kids films"))
     }
 
     @Test fun animationAndLiveActionAreTwoCutsOfThePage() {
@@ -417,7 +417,7 @@ class KidsSectionTest {
         assertTrue("the cut holds across the two halves: ${texts()}", has("No live-action kids series yet") && has("Press Live action again"))
         assertTrue("the chips stay in reach on an empty page", has("Animated") && has("Live action"))
         press("Live action"); settle(4000)
-        assertTrue("a second press shows both kinds again: ${texts()}", has("All Kids Series"))
+        assertTrue("a second press shows both kinds again: ${texts()}", has("All kids series"))
     }
 
     @Test fun theRailStillFitsTheScreen() {

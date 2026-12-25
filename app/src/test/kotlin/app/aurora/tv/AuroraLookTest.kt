@@ -66,13 +66,13 @@ class AuroraLookTest {
         graph.store.profile = Profile("p1", "Alex", isPrimary = true)
         Today.now = { LocalDate.of(2026, 12, 12) }
         Today.clock = { LocalTime.of(20, 15) }
-        Look.classic = false
+        Look.id = "aurora"
         PagedCache.clear(); RowsMemo.clear()
     }
 
     @After fun tearDown() {
         Today.now = { LocalDate.now() }; Today.clock = { LocalTime.now() }
-        Look.classic = false; RowsMemo.clear()
+        Look.id = "aurora"; RowsMemo.clear()
     }
 
     private fun show(route: Route, ms: Long = 5000) { rule.setContent { AuroraRoot(graph, route) }; settle(ms) }
@@ -185,26 +185,25 @@ class AuroraLookTest {
 
     @Test fun classicKeepsTheOldAccent() {
         val aurora = G.accent
-        Look.classic = true
+        Look.id = "classic"
         assertNotEquals(aurora, G.accent)
         assertEquals(androidx.compose.ui.graphics.Color(0xFFE8473B), G.accent)
-        assertEquals(androidx.compose.ui.graphics.Color.White, G.onAccent)
+        assertEquals("black reads best on that red", androidx.compose.ui.graphics.Color.Black, G.onAccent)
     }
 
     // ---- Screens ----
 
     @Test fun homeOpensOnWhatYouAreWatching() {
         show(Route.Main())
-        assertTrue("the billboard carries on", has("CARRY ON"))
+        assertTrue("the billboard says how much is left", (has("min left") && has("ends ")))
         assertEquals("Resume", focusedLabel())
-        assertTrue("it says when the title would end", has("left, ends"))
+        assertTrue("it says when the title would end", (has("min left") && has("ends ")))
         snap("214-home-aurora")
     }
 
     @Test fun aPickForYouBringsBackTheServersBillboard() {
         graph.settings.homeOpens = "pick"
         show(Route.Main())
-        assertFalse(has("CARRY ON"))
         assertEquals("Play", focusedLabel())
     }
 
@@ -244,7 +243,7 @@ class AuroraLookTest {
     }
 
     @Test fun classicLookIsStillThere() {
-        graph.settings.look = "classic"; Look.classic = true
+        graph.settings.look = "classic"; Look.id = "classic"
         show(Route.Main())
         assertEquals("Resume", focusedLabel())
         snap("219-home-classic")

@@ -228,8 +228,8 @@ class DesignPassTest {
 
     @Test fun aFilmPageSaysMoreLikeThisOnce() {
         show(Route.Details("m7")); settle(1200)
-        assertEquals(1, rule.onAllNodesWithText("More Like This").fetchSemanticsNodes().size)
-        assertTrue(has("Cast & Crew"))
+        assertEquals(1, rule.onAllNodesWithText("More like this").fetchSemanticsNodes().size)
+        assertTrue(has("Cast and crew"))
     }
 
     @Test fun aSeriesKeepsItsMoreLikeThisTab() {
@@ -243,12 +243,12 @@ class DesignPassTest {
         show(Route.Player(PlayRequest("m3", startAt = 600.0)), 5000)
         keys(listOf(Key.Info))
         // 0.37: Sound is a part of the panel. Opening it shows the switch.
-        rule.onAllNodes(androidx.compose.ui.test.hasText("Sound", substring = true) and androidx.compose.ui.test.hasClickAction())[0].performSemanticsAction(SemanticsActions.OnClick); settle(1200)
-        val off = androidx.compose.ui.test.hasContentDescription("Night mode: softer explosions, clearer speech, off")
-        val on = androidx.compose.ui.test.hasContentDescription("Night mode: softer explosions, clearer speech, on")
-        assertTrue("the row does not say Off", rule.onAllNodes(off).fetchSemanticsNodes().isNotEmpty())
-        rule.onAllNodes(off)[0].performSemanticsAction(SemanticsActions.OnClick); settle(1500)
-        assertTrue("the row does not say On", rule.onAllNodes(on).fetchSemanticsNodes().isNotEmpty())
+        rule.onAllNodes(androidx.compose.ui.test.hasText("Voices", substring = true) and androidx.compose.ui.test.hasClickAction())[0].performSemanticsAction(SemanticsActions.OnClick); settle(1200)
+        val night = androidx.compose.ui.test.hasContentDescription("Night mode") or androidx.compose.ui.test.hasText("Night mode")
+        val on = androidx.compose.ui.test.hasContentDescription("Night mode on") or androidx.compose.ui.test.hasText("Night mode on")
+        assertTrue("the button is off", rule.onAllNodes(night).fetchSemanticsNodes().isNotEmpty() && rule.onAllNodes(on).fetchSemanticsNodes().isEmpty())
+        rule.onAllNodes(night and androidx.compose.ui.test.hasClickAction())[0].performSemanticsAction(SemanticsActions.OnClick); settle(1500)
+        assertTrue("the button says it is on", rule.onAllNodes(on).fetchSemanticsNodes().isNotEmpty())
         snap("192-night-mode-on")
     }
 }

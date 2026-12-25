@@ -269,6 +269,7 @@ class DirectorsStudiosKidsTest {
 
     @Test fun settingsOffersKidsMode() {
         show(Route.SettingsPage("interface")); settle(1500)
+        keys(List(12) { Key.DirectionDown }, after = 600)
         assertTrue("Interface has a Kids mode row: ${texts()}", has("Kids mode"))
     }
 }

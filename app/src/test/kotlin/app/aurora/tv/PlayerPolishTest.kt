@@ -147,7 +147,7 @@ class PlayerPolishTest {
         keys(listOf(Key.Captions))
         click("French")
         keys(listOf(Key.Captions))
-        click("Subtitles early or late?")
+        click("Early or late?")
         assertTrue(has("Subtitle timing"))
         assertTrue(has("Original timing"))
         assertFalse("nothing to save yet", has("Use "))
@@ -192,17 +192,23 @@ class PlayerPolishTest {
         // Set after the profile's settings load, as a change made on another screen would arrive.
         rule.runOnUiThread { graph.features = graph.features.copy(skipBackSeconds = 15, skipForwardSeconds = 30) }
         keys(listOf(Key.DirectionDown), after = 800)
-        assertTrue(said("Back 15 seconds"))
-        assertTrue(said("Forward 30 seconds"))
-        assertFalse(said("Forward 10 seconds"))
+        // The bar no longer holds two buttons for this: the remote's own keys take the steps.
+        fun at() = Regex("(\\d+) minutes?(?: (\\d+) seconds?)?").find(focusedLabel())?.let { it.groupValues[1].toInt() * 60 + (it.groupValues[2].toIntOrNull() ?: 0) } ?: -1
+        keys(listOf(Key.MediaPause, Key.MediaRewind), after = 400)
+        val start = at()
+        assertTrue("the bar has the place: ${focusedLabel()}", start in 560..600)
+        keys(listOf(Key.MediaRewind), after = 400)
+        assertEquals(start - 15, at())
+        keys(listOf(Key.MediaFastForward), after = 400)
+        assertEquals(start + 15, at())
         snap("183-skip-intervals")
     }
 
-    @Test fun tenSecondsKeepsItsOwnIcons() {
+    @Test fun theBarHoldsNoButtonsForWhatTheArrowsDo() {
         show(Route.Player(PlayRequest("m3", startAt = 600.0)), 5000)
-        rule.runOnUiThread { graph.features = graph.features.copy(skipBackSeconds = 10, skipForwardSeconds = 10) }
         keys(listOf(Key.DirectionDown), after = 800)
-        assertTrue(said("Back 10 seconds") && said("Forward 10 seconds"))
+        assertFalse(said("Back 10 seconds") || said("Forward 10 seconds"))
+        assertTrue("sound and subtitles, and how it plays, stay in reach", said("Subtitles") && said("Playback"))
     }
 
     @Test fun previousGoesToTheEpisodeBeforeFromTheStart() {

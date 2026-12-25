@@ -84,8 +84,8 @@ fun InboxTab() {
     val first = remember { FocusRequester() }
     val canMute by androidx.compose.runtime.produceState(false, graph.demo) { value = runCatching { graph.catalog.canMuteSeries() }.getOrDefault(false) }
     var muted by remember { mutableStateOf(setOf<String>()) }
-    Column(Modifier.fillMaxSize().padding(top = G.safeTop + 6.dp)) {
-        Row(Modifier.padding(start = G.contentX, bottom = 10.dp, end = G.safeX), verticalAlignment = Alignment.Bottom) {
+    Column(Modifier.fillMaxSize().padding(top = G.safeTop + 8.dp)) {
+        Row(Modifier.padding(start = G.contentX, bottom = 8.dp, end = G.safeX), verticalAlignment = Alignment.Bottom) {
             T("Notifications", Type.page)
             if (graph.unread > 0) { Gap(w = 12.dp); T("${graph.unread} unread", Type.meta, Modifier.padding(bottom = 4.dp)) }
         }
@@ -105,7 +105,7 @@ fun InboxTab() {
                         }
                     }
                 }
-                LazyColumn(contentPadding = PaddingValues(start = G.contentX, end = G.safeX, bottom = 60.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                LazyColumn(contentPadding = PaddingValues(start = G.contentX, end = G.safeX, bottom = 60.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     itemsIndexed(page.items, key = { _, n -> n.id }) { i, n ->
                         val sid = n.seriesId?.takeIf { canMute && n.type == "episode.available" }
                         NotificationRow(n, if (i == 0) first else null, mute = sid?.let { id -> (id in muted) to {
@@ -138,9 +138,9 @@ private fun NotificationRow(n: NotificationItem, fr: FocusRequester?, mute: Pair
     // The page is 828 dp wide inside its margins. A row with a Stop alerts button gives up room for the whole label.
     NotificationCard(n, fr, if (mute == null) 828.dp else 700.dp, onClick)
     mute?.let { (isMuted, toggle) ->
-        Focusable(toggle, shape = RoundedCornerShape(20.dp), scale = 1.04f, ring = false, label = if (isMuted) "Turn alerts back on for ${n.seriesTitle}" else "Stop new-episode alerts for ${n.seriesTitle}") { f ->
-            Row(Modifier.background(if (f) G.focus else Color(0x14F5F5F2)).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                T(if (isMuted) "Alerts off" else "Stop alerts", Type.label, color = if (f) Color.Black else G.inkDim, maxLines = 1)
+        Focusable(toggle, shape = RoundedCornerShape(G.rPanel), scale = 1.04f, ring = false, label = if (isMuted) "Turn alerts back on for ${n.seriesTitle}" else "Stop new-episode alerts for ${n.seriesTitle}") { f ->
+            Row(Modifier.background(if (f) G.focus else G.fill(0.08f)).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                T(if (isMuted) "Alerts off" else "Stop alerts", Type.label, color = if (f) G.onFocus else G.inkDim, maxLines = 1)
             }
         }
     }
@@ -151,8 +151,8 @@ private fun NotificationRow(n: NotificationItem, fr: FocusRequester?, mute: Pair
 private fun NotificationCard(n: NotificationItem, fr: FocusRequester?, width: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
     val (head, sub) = notificationText(n)
     val spoken = listOfNotNull(if (n.unread) "Unread" else null, head, sub, watchedWhen(n.createdAt)).joinToString(", ")
-    Focusable(onClick, Modifier.width(width).then(if (fr != null) Modifier.focusRequester(fr) else Modifier), shape = RoundedCornerShape(10.dp), scale = 1.02f, label = spoken) { f ->
-        Row(Modifier.fillMaxWidth().background(if (f) Color(0x26FFFFFF) else Color(0x0FFFFFFF)).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Focusable(onClick, Modifier.width(width).then(if (fr != null) Modifier.focusRequester(fr) else Modifier), shape = RoundedCornerShape(G.rCard), scale = 1.02f, label = spoken) { f ->
+        Row(Modifier.fillMaxWidth().background(if (f) G.fill(0.15f) else G.fill(0.06f)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(10.dp).background(if (n.unread) G.accent else Color.Transparent, CircleShape))
             Gap(w = 12.dp)
             Art(n.posterUrl, Modifier.size(48.dp, 72.dp))

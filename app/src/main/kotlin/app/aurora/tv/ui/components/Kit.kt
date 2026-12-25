@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.sp
 import app.aurora.silo.SiloException
 import app.aurora.silo.TEMPORARY_PASSWORD
 import app.aurora.tv.ui.theme.G
+import app.aurora.tv.ui.theme.Motion
 import app.aurora.tv.ui.theme.T
 import app.aurora.tv.ui.theme.Type
 import com.google.zxing.BarcodeFormat
@@ -275,7 +276,7 @@ fun QrCode(text: String, modifier: Modifier = Modifier) {
             QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0, mapOf(EncodeHintType.MARGIN to 1, EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M))
         }.getOrNull()
     }
-    Canvas(modifier.background(Color.White, RoundedCornerShape(8.dp)).padding(8.dp)) {
+    Canvas(modifier.background(Color.White, RoundedCornerShape(G.rCard)).padding(8.dp)) {
         val m = matrix ?: return@Canvas
         val cell = minOf(size.width / m.width, size.height / m.height)
         val ox = (size.width - cell * m.width) / 2
@@ -339,11 +340,11 @@ fun Keyboard(
 
 @Composable
 private fun KeyCap(label: String?, icon: ImageVector?, width: Dp, fr: FocusRequester? = null, onLong: (() -> Unit)? = null, onClick: () -> Unit) {
-    Focusable(onClick, Modifier.width(width).height(36.dp), shape = RoundedCornerShape(4.dp), scale = 1f, ring = false, focusRequester = fr, onLongClick = onLong,
+    Focusable(onClick, Modifier.width(width).height(36.dp), shape = RoundedCornerShape(G.rSmall), scale = 1f, ring = false, focusRequester = fr, onLongClick = onLong,
         label = label ?: if (icon == Icons.space) "Space" else "Delete") { f ->
-        Box(Modifier.fillMaxSize().background(if (f) G.focus else Color(0x1FF3EFE9)), contentAlignment = Alignment.Center) {
-            val c = if (f) Color.Black else G.ink
-            if (label != null) T(label, Type.label, color = c, size = 15.sp, weight = FontWeight.SemiBold)
+        Box(Modifier.fillMaxSize().background(if (f) G.focus else G.fill(0.12f)), contentAlignment = Alignment.Center) {
+            val c = if (f) G.onFocus else G.ink
+            if (label != null) T(label, Type.label, color = c, size = 16.sp, weight = FontWeight.SemiBold)
             if (icon != null) Icon(icon, 18.dp, c)
         }
     }
@@ -372,7 +373,7 @@ object Toast {
         ) {
             Box(Modifier.fillMaxSize().padding(bottom = G.safeBottom + 12.dp), contentAlignment = Alignment.BottomCenter) {
                 Box(
-                    Modifier.background(Color(0xF22A2A2D), RoundedCornerShape(8.dp)).padding(horizontal = 20.dp, vertical = 10.dp)
+                    Modifier.background(G.panel, RoundedCornerShape(G.rCard)).padding(horizontal = 24.dp, vertical = 8.dp)
                         .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
                 ) { T(text ?: "", Type.label) }
             }
@@ -431,3 +432,22 @@ fun TileSpot(key: String, content: @androidx.compose.runtime.Composable () -> Un
     if (memory == null) content()
     else androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.focusRequester(memory.spot(key)).onFocusChanged { if (it.hasFocus) memory.focused(key) }) { content() }
 }
+
+/**
+ * A panel from the right, the same everywhere: the page goes quiet and melts into the panel's own
+ * colour, with no hard edge and the picture still there on the left. It arrives and leaves on a spring.
+ */
+@Composable
+fun SideShade(shown: Boolean, width: Dp) {
+    androidx.compose.animation.AnimatedVisibility(shown, enter = androidx.compose.animation.fadeIn(Motion.soft()), exit = androidx.compose.animation.fadeOut(Motion.soft())) {
+        val ground = G.panel.copy(alpha = 1f)
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+            val from = 1f - width / maxWidth
+            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.horizontalGradient(
+                0f to ground.copy(alpha = 0.45f), (from - 0.28f).coerceAtLeast(0.01f) to ground.copy(alpha = 0.5f), from to ground.copy(alpha = 0.9f), (from + 0.12f).coerceAtMost(0.99f) to ground.copy(alpha = 0.97f), 1f to ground.copy(alpha = 0.98f))))
+        }
+    }
+}
+
+fun sideIn(): androidx.compose.animation.EnterTransition = androidx.compose.animation.slideInHorizontally(Motion.soft()) { it / 8 } + androidx.compose.animation.fadeIn(Motion.soft())
+fun sideOut(): androidx.compose.animation.ExitTransition = androidx.compose.animation.slideOutHorizontally(Motion.soft()) { it / 8 } + androidx.compose.animation.fadeOut(Motion.brisk())

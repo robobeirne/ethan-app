@@ -144,7 +144,8 @@ android {
             isIncludeAndroidResources = true
             // The screen tests wait on a real clock more than they compute, so two classes side by side
             // take close to half the time. Each fork is its own JVM: no test shares state with another class.
-            all { it.maxParallelForks = 2 }
+            // A fork starts anew after eight classes: drawn pictures live outside the Java heap and pile up.
+            all { it.maxParallelForks = (findProperty("testForks") as String?)?.toInt() ?: 2; it.setForkEvery(8) }
         }
     }
 }

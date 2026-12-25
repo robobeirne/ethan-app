@@ -140,16 +140,16 @@ fun TonightStrip(bill: List<Bill>, day: LocalDate, restore: String?, onTile: (St
     val back = remember { FocusRequester() }
     val at = remember(bill) { bill.indexOfFirst { it.key == restore }.coerceAtLeast(0) }
     val state = rememberLazyListState(at)
-    Column(Modifier.padding(bottom = 18.dp)) {
-        Row(Modifier.padding(start = G.contentX, end = G.safeX, bottom = 4.dp), verticalAlignment = Alignment.Bottom) {
-            MarqueeText("Tonight", 30.sp)
-            Gap(w = 12.dp)
-            T(programmeDay(day), Type.meta, Modifier.padding(bottom = 5.dp), color = G.accent, weight = FontWeight.SemiBold)
+    Column(Modifier.padding(bottom = 16.dp)) {
+        Row(Modifier.padding(start = G.contentX, end = G.safeX), verticalAlignment = Alignment.CenterVertically) {
+            T("Tonight", Type.heading)
+            Gap(w = 8.dp)
+            T(programmeDay(day), Type.meta, color = G.onArtDim, shadow = true)
         }
-        LazyRow(state = state, contentPadding = PaddingValues(start = G.contentX, end = 240.dp, top = 6.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 2.dp)) {
+        LazyRow(state = state, contentPadding = PaddingValues(start = G.contentX, end = 240.dp, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
             items(bill, key = { it.key }) { b ->
                 val tint = Color(b.tint)
-                Focusable({ onOpen(b) }, Modifier.size(226.dp, 112.dp), shape = RoundedCornerShape(10.dp), scale = 1.05f, focusRequester = if (b.key == restore) back else null,
+                Focusable({ onOpen(b) }, Modifier.size(232.dp, 104.dp), shape = RoundedCornerShape(G.rCard), scale = 1.05f, focusRequester = if (b.key == restore) back else null,
                     onFocus = { if (it) onTile(b.key) }, label = "${b.kicker}. ${b.name}. ${b.line}", aura = b.art) {
                     Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(tint.copy(alpha = 0.62f).compositeOver(G.surface), tint.copy(alpha = 0.14f).compositeOver(G.surface)))))
                     if (b.art != null) {
@@ -158,10 +158,10 @@ fun TonightStrip(bill: List<Bill>, day: LocalDate, restore: String?, onTile: (St
                     } else {
                         Icon(b.icon, 78.dp, Color.White.copy(alpha = 0.1f), Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-8).dp))
                     }
-                    Column(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 12.dp, bottom = 9.dp)) {
-                        T(b.kicker.uppercase(), Type.caption, color = Color.White.copy(alpha = 0.86f), weight = FontWeight.Bold, maxLines = 1, shadow = true)
-                        MarqueeText(b.name, 24.sp, maxLines = 1, shadow = true)
-                        T(b.line, Type.meta, color = G.ink, maxLines = 2, shadow = true, size = 14.sp)
+                    Column(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 12.dp, bottom = 8.dp)) {
+                        T(b.kicker, Type.caption, color = Color.White.copy(alpha = 0.86f), weight = FontWeight.Bold, maxLines = 1, shadow = true)
+                        MarqueeText(b.name, 28.sp, maxLines = 1, shadow = true)
+                        T(b.line, Type.caption, color = Color.White.copy(alpha = 0.86f), maxLines = 1, shadow = true)
                     }
                 }
             }

@@ -132,14 +132,14 @@ fun NetworksPage(
     val target = last?.takeIf { n -> tiles.any { it.name == n } } ?: tiles.first().name
     val state = rememberLazyListState()
     Column(Modifier.fillMaxSize().padding(top = G.safeTop + 2.dp)) {
-        MarqueeText(title, 50.sp, Modifier.padding(start = G.contentX))
+        MarqueeText(title, 40.sp, Modifier.padding(start = G.contentX))
         T(blurb, Type.body, Modifier.padding(start = G.contentX, end = G.safeX))
         Gap(h = 8.dp)
-        LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = 6.dp, bottom = 60.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = 8.dp, bottom = 60.dp)) {
             shelves.forEach { (shelf, list) ->
                 item(key = "head-${shelf.name}") { ShelfHeading(shelf, list.size) }
                 itemsIndexed(list.chunked(COLUMNS), key = { i, _ -> "${shelf.name}-$i" }) { _, row ->
-                    Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         row.forEach { t -> NetworkCard(t, Modifier.weight(1f).height(84.dp), if (t.name == target) start else null) { last = t.name; onOpen(t) } }
                         repeat(COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
                     }
@@ -156,7 +156,7 @@ private const val COLUMNS = 5
 private fun ShelfHeading(shelf: NetworkShelf, size: Int) {
     Row(Modifier.padding(top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
         T(shelf.title, Type.title)
-        Gap(w = 10.dp)
+        Gap(w = 12.dp)
         T("$size", Type.meta, Modifier.padding(bottom = 2.dp))
     }
 }
@@ -194,21 +194,21 @@ fun BrandCard(
     var slow by remember(logo) { mutableStateOf(false) }
     if (logo != null) LaunchedEffect(logo) { delay(LOGO_WAIT); slow = true }
     val typed = logo == null || failed || (!shown && slow)
-    Focusable(onClick, modifier, shape = RoundedCornerShape(10.dp), scale = 1.05f, focusRequester = fr, onFocus = onFocus, label = spoken) {
+    Focusable(onClick, modifier, shape = RoundedCornerShape(G.rCard), scale = 1.05f, focusRequester = fr, onFocus = onFocus, label = spoken) {
         Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(colour.copy(alpha = 0.95f).compositeOver(Color.White.copy(alpha = 0.08f).compositeOver(Color.Black)), colour.copy(alpha = 0.45f).compositeOver(Color.Black)))))
         if (typed) Icon(icon, 60.dp, Color.White.copy(alpha = 0.09f), Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-8).dp))
         if (logo != null && !failed) {
             val ctx = LocalContext.current
             val request = remember(logo) { ImageRequest.Builder(ctx).data(logo).crossfade(G.normal).build() }
-            val box = Modifier.fillMaxSize().padding(start = 26.dp, end = 26.dp, top = 13.dp, bottom = 31.dp)
+            val box = Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 32.dp)
             // The same mark in black, a touch lower: a white logo then holds on the palest tile.
             if (shown) AsyncImage(request, null, box.offset(y = 1.5.dp), contentScale = ContentScale.Fit, colorFilter = ColorFilter.tint(Color.Black.copy(alpha = 0.35f)))
             AsyncImage(request, null, box.testTag("logo:$name"), contentScale = ContentScale.Fit, onSuccess = { shown = true }, onError = { failed = true })
         }
-        if (typed) Column(Modifier.align(Alignment.BottomStart).padding(start = 11.dp, end = 10.dp, bottom = 8.dp)) {
+        if (typed) Column(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 12.dp, bottom = 8.dp)) {
             MarqueeText(name, nameSize.sp, color = Color.White, maxLines = 2, shadow = true)
             if (caption.isNotBlank()) T(caption, Type.caption, color = Color(0xD9FFFFFF), maxLines = 1)
-        } else Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 11.dp, end = 10.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
+        } else Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
             // A logo names the brand to those who know it. The name in type names it to everyone else.
             T(name, Type.caption, Modifier.weight(1f), color = Color.White, maxLines = 1)
             if (tally != null) { Gap(w = 8.dp); T(tally, Type.caption, color = Color(0xB3FFFFFF), maxLines = 1) }
@@ -229,18 +229,18 @@ fun NetworkRow(tiles: List<NetworkTile>, head: FocusRequester? = null, studios: 
     Column {
         Row(Modifier.padding(start = G.contentX, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
             T(if (studios) STUDIO_ROW else NETWORK_ROW, Type.title)
-            Gap(w = 10.dp)
+            Gap(w = 12.dp)
             T("${tiles.size}", Type.meta, Modifier.padding(bottom = 2.dp))
         }
         LazyRow(contentPadding = PaddingValues(horizontal = G.contentX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
             itemsIndexed(top, key = { _, it -> it.name }) { i, t -> app.aurora.tv.ui.components.TileSpot("networks|${t.name}") { NetworkCard(t, Modifier.size(190.dp, 106.dp), if (i == 0) head else null, nameSize = 24) { onOpen(t) } } }
             item(key = "all-networks") {
-                app.aurora.tv.ui.components.TileSpot("networks|all") { Focusable(onAll, Modifier.size(190.dp, 106.dp), shape = RoundedCornerShape(10.dp), scale = 1.05f, label = "All ${tiles.size} ${if (studios) "studios" else "networks"}") {
+                app.aurora.tv.ui.components.TileSpot("networks|all") { Focusable(onAll, Modifier.size(190.dp, 106.dp), shape = RoundedCornerShape(G.rCard), scale = 1.05f, label = "All ${tiles.size} ${if (studios) "studios" else "networks"}") {
                     Box(Modifier.fillMaxSize().background(G.surface))
-                    Column(Modifier.align(Alignment.BottomStart).padding(start = 11.dp, end = 10.dp, bottom = 8.dp)) {
+                    Column(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 12.dp, bottom = 8.dp)) {
                         Icon(Icons.grid, 18.dp, G.ink)
                         Gap(h = 4.dp)
-                        MarqueeText(if (studios) "All studios" else "All networks", 24.sp, maxLines = 1)
+                        MarqueeText(if (studios) "All studios" else "All networks", 28.sp, maxLines = 1)
                         T("${tiles.size} on shelves", Type.caption, maxLines = 1)
                     }
                 } }

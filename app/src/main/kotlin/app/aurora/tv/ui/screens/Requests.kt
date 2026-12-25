@@ -1,5 +1,8 @@
 package app.aurora.tv.ui.screens
 
+import app.aurora.tv.ui.components.SideShade
+import app.aurora.tv.ui.components.sideIn
+import app.aurora.tv.ui.components.sideOut
 import app.aurora.tv.ui.components.modal
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -87,13 +90,11 @@ fun RequestCard(title: String, posterUrl: String?, status: String?, progress: Fl
  */
 @Composable
 fun RequestPanel(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Unit = {}) {
-    AnimatedVisibility(media != null, enter = fadeIn(tween(G.fast)), exit = fadeOut(tween(G.fast))) {
-        Box(Modifier.fillMaxSize().background(Color(0xB3000000)))
-    }
+    SideShade(media != null, 460.dp)
     AnimatedVisibility(
         media != null, Modifier.fillMaxSize(),
-        enter = slideInHorizontally(tween(G.normal)) { it / 3 } + fadeIn(tween(G.normal)),
-        exit = slideOutHorizontally(tween(G.fast)) { it / 3 } + fadeOut(tween(G.fast)),
+        enter = sideIn(),
+        exit = sideOut(),
     ) {
         val m = media ?: return@AnimatedVisibility
         val graph = LocalGraph.current
@@ -127,20 +128,21 @@ fun RequestPanel(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Uni
         Row(Modifier.fillMaxSize()) {
             Spacer(Modifier.weight(1f))
             Column(
-                Modifier.fillMaxHeight().width(460.dp).background(Color(0xFA161618)).modal(),
+                Modifier.fillMaxHeight().width(460.dp).modal(),
             ) {
                 Box(Modifier.fillMaxWidth().height(220.dp)) {
                     Art(m.backdropUrl ?: m.posterUrl, Modifier.fillMaxSize())
-                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color(0xFA161618))))
+                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to G.panel.copy(alpha = 1f))))
+                    Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to G.panel.copy(alpha = 1f), 0.3f to Color.Transparent)))
                 }
                 Column(Modifier.padding(horizontal = 32.dp)) {
                     T(m.title, Type.headline, maxLines = 2)
-                    Gap(h = 6.dp)
+                    Gap(h = 8.dp)
                     val meta = listOfNotNull(m.year?.toString(), if (m.mediaType == "series") "Series" else "Film", m.voteAverage?.takeIf { it > 0 }?.let { "TMDB %.1f".format(it) })
                     T(meta.joinToString("  ·  "), Type.meta)
                     Gap(h = 12.dp)
                     m.overview?.let { T(it, Type.body, maxLines = 6) }
-                    Gap(h = 20.dp)
+                    Gap(h = 16.dp)
                     val r = request
                     val missing = detail?.missing.orEmpty().takeIf { m.mediaType == "series" && detail?.request?.requestable != false }.orEmpty()
                     fun ask() {
@@ -166,9 +168,9 @@ fun RequestPanel(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Uni
                             PillButton("Open", Icons.play, { onClose(); nav.go(Route.Details(m.libraryContentId!!)) }, focusRequester = first)
                             // A series here in part: ask for the seasons it lacks.
                             if (missing.isNotEmpty() && (r == null || r.outcome != "active")) {
-                                Gap(h = 14.dp)
+                                Gap(h = 12.dp)
                                 SeasonPicks(missing, picked) { picked = it }
-                                Gap(h = 10.dp)
+                                Gap(h = 8.dp)
                                 PillButton(askLabel, Icons.plus, { ask() })
                             }
                         }
@@ -176,10 +178,10 @@ fun RequestPanel(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Uni
                             T(r.statusText, Type.title)
                             r.download?.percent?.let { Gap(h = 8.dp); ProgressLine(it / 100f, Modifier.width(260.dp)) }
                             detail?.seasons?.filter { it.requested }?.takeIf { it.isNotEmpty() && it.size < (detail?.seasons?.size ?: 0) }?.let { s ->
-                                Gap(h = 6.dp)
+                                Gap(h = 8.dp)
                                 T(s.joinToString(", ", prefix = "Asked for ") { it.label }, Type.meta)
                             }
-                            Gap(h = 14.dp)
+                            Gap(h = 12.dp)
                             val f = following
                             if (f != null) {
                                 // Someone else asked for it: this profile can still be told when it lands.
@@ -196,12 +198,12 @@ fun RequestPanel(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Uni
                             }, focusRequester = first)
                         }
                         else -> {
-                            if (missing.isNotEmpty()) { SeasonPicks(missing, picked) { picked = it }; Gap(h = 10.dp) }
+                            if (missing.isNotEmpty()) { SeasonPicks(missing, picked) { picked = it }; Gap(h = 8.dp) }
                             PillButton(askLabel, Icons.plus, { ask() }, focusRequester = first)
                         }
                     }
                     saved?.let { on ->
-                        Gap(h = 10.dp)
+                        Gap(h = 8.dp)
                         PillButton(if (on) "On My List" else "Add to My List", if (on) Icons.check else Icons.plus, {
                             saved = !on
                             scope.launch {
@@ -211,7 +213,7 @@ fun RequestPanel(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Uni
                             }
                         }, active = on)
                     }
-                    error?.let { Gap(h = 10.dp); T(it, Type.meta, color = G.poor) }
+                    error?.let { Gap(h = 8.dp); T(it, Type.meta, color = G.poor) }
                     Gap(h = 16.dp)
                     T("Silo fetches it through the server's request service. You get it in your library when it's ready.", Type.caption, maxLines = 3)
                 }
@@ -226,7 +228,7 @@ fun RequestPanel(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Uni
 @Composable
 private fun SeasonPicks(seasons: List<RequestSeason>, picked: Set<Int>, onChange: (Set<Int>) -> Unit) {
     T("Which seasons", Type.label)
-    Gap(h = 6.dp)
+    Gap(h = 8.dp)
     Row(Modifier.horizontalScroll(rememberScrollState()).focusGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         seasons.forEach { s ->
             val on = s.number in picked
@@ -241,13 +243,13 @@ private fun SeasonPicks(seasons: List<RequestSeason>, picked: Set<Int>, onChange
 @Composable
 fun SavedTitlesGrid(titles: List<WatchlistTitle>, onOpen: (WatchlistTitle) -> Unit) {
     if (titles.isEmpty()) {
-        T("Nothing saved yet. Search for a title that isn't on your server, then press Add to My List.", Type.body, Modifier.padding(start = G.contentX, top = 30.dp))
+        T("Nothing saved yet. Search for a title that isn't on your server, then press Add to My List.", Type.body, Modifier.padding(start = G.contentX, top = 32.dp))
         return
     }
     LazyVerticalGrid(
         GridCells.Adaptive(G.posterW + 14.dp),
-        contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = 10.dp, bottom = 60.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = 8.dp, bottom = 60.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         items(titles, key = { it.mediaType + it.tmdbId }) { t ->
@@ -261,17 +263,17 @@ fun SavedTitlesGrid(titles: List<WatchlistTitle>, onOpen: (WatchlistTitle) -> Un
 fun RequestsGrid(requests: List<MediaRequest>, topPad: Dp, onOpen: (MediaRequest) -> Unit, chips: (@Composable () -> Unit)? = null) {
     Column(Modifier.fillMaxSize().padding(top = topPad)) {
         if (chips != null) {
-            T("My List", Type.page, Modifier.padding(start = G.contentX, bottom = 10.dp))
-            Row(Modifier.padding(start = G.contentX, bottom = 6.dp).focusGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { chips() }
+            T("My List", Type.page, Modifier.padding(start = G.contentX, bottom = 8.dp))
+            Row(Modifier.padding(start = G.contentX, bottom = 8.dp).focusGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { chips() }
         }
         if (requests.isEmpty()) {
-            T("No requests yet. Search for a title that isn't on your server, then press Request.", Type.body, Modifier.padding(start = G.contentX, top = 30.dp))
+            T("No requests yet. Search for a title that isn't on your server, then press Request.", Type.body, Modifier.padding(start = G.contentX, top = 32.dp))
             return
         }
         LazyVerticalGrid(
             GridCells.Adaptive(G.posterW + 14.dp),
-            contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = 10.dp, bottom = 60.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = 8.dp, bottom = 60.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             items(requests, key = { it.id }) { r ->

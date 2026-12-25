@@ -140,10 +140,10 @@ suspend fun loadOwnRows(graph: Graph, saved: String): List<HomeSection> = corout
 fun SeeAllTile(count: Int?, rowTitle: String, width: Dp, height: Dp, modifier: Modifier = Modifier, onFocus: (Boolean) -> Unit = {}, onClick: () -> Unit) {
     Focusable(onClick, modifier.size(width, height), onFocus = onFocus, label = "See all" + (count?.let { " ${titlesLabel(it)}" } ?: "") + " in $rowTitle") { f ->
         Box(
-            Modifier.fillMaxSize().background(if (f) Color(0x33F5F5F2) else Color(0x12F5F5F2)).drawBehind {
+            Modifier.fillMaxSize().background(if (f) G.fill(0.20f) else G.fill(0.07f)).drawBehind {
                 val w = 1.5.dp.toPx()
                 drawRoundRect(
-                    if (f) Color.Transparent else Color(0x80F5F5F2), topLeft = androidx.compose.ui.geometry.Offset(w, w),
+                    if (f) Color.Transparent else G.fill(0.50f), topLeft = androidx.compose.ui.geometry.Offset(w, w),
                     size = androidx.compose.ui.geometry.Size(size.width - 2 * w, size.height - 2 * w), cornerRadius = CornerRadius(G.cardRadius.toPx()),
                     style = Stroke(w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx()))),
                 )
@@ -151,10 +151,10 @@ fun SeeAllTile(count: Int?, rowTitle: String, width: Dp, height: Dp, modifier: M
             contentAlignment = Alignment.Center,
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.size(30.dp).clip(CircleShape).background(if (f) G.ink else Color(0x33F5F5F2)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.arrowRight, 16.dp, if (f) Color.Black else G.ink)
+                Box(Modifier.size(30.dp).clip(CircleShape).background(if (f) G.ink else G.fill(0.20f)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.arrowRight, 16.dp, if (f) G.onFocus else G.ink)
                 }
-                Gap(h = 6.dp)
+                Gap(h = 8.dp)
                 T("See all", Type.label)
                 if (count != null) T(titlesLabel(count), Type.caption, color = G.inkDim, maxLines = 1)
             }
@@ -258,8 +258,8 @@ fun RowMakerScreen(index: Int) {
     val orders = OwnRows.sorts + if (f.sort == "rating_tmdb" || (coverage != null && !coverage.full("rating_imdb") && !coverage.none("rating_tmdb"))) listOf("rating_tmdb" to "Top rated on TMDB") else emptyList()
 
     app.aurora.tv.ui.theme.SkyBox {
-        Row(Modifier.padding(start = G.contentX, top = G.safeTop + 6.dp, end = G.safeX)) {
-            Column(Modifier.width(420.dp).verticalScroll(rememberScrollState()).padding(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.padding(start = G.contentX, top = G.safeTop + 8.dp, end = G.safeX)) {
+            Column(Modifier.width(420.dp).verticalScroll(rememberScrollState()).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 T(if (existing == null) "Make your own row" else "Change your row", Type.page)
                 T("Pick the rules. The row fills itself and stays up to date.", Type.meta)
                 Gap(h = 8.dp)
@@ -285,10 +285,10 @@ fun RowMakerScreen(index: Int) {
                     nav.back()
                 }
             }
-            Gap(w = 40.dp)
+            Gap(w = 48.dp)
             Column(Modifier.padding(top = 58.dp)) {
-                T("ON HOME", Type.caption)
-                Gap(h = 6.dp)
+                T("On Home", Type.caption)
+                Gap(h = 8.dp)
                 T(name, Type.title, maxLines = 2)
                 Gap(h = 4.dp)
                 when (val l = preview.load) {
@@ -302,17 +302,17 @@ fun RowMakerScreen(index: Int) {
                             T(titlesLabel(total) + if (total > OwnRows.SHOWN) ". The row shows $SEE_ALL_AFTER, then a See all tile." else "", Type.meta)
                             Gap(h = 12.dp)
                             l.value.items.take(if (posters) 6 else 4).chunked(if (posters) 3 else 2).forEach { line ->
-                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     line.forEach { item ->
                                         val shape = RoundedCornerShape(G.cardRadius)
                                         if (posters) Art(item.posterUrl ?: item.seriesPosterUrl, Modifier.size(G.posterW, G.posterH).clip(shape))
                                         else Box(Modifier.size(G.cardW, G.cardH).clip(shape)) {
                                             Art(item.backdropUrl ?: item.posterUrl, Modifier.fillMaxSize())
-                                            T(item.title, Type.caption, Modifier.align(Alignment.BottomStart).padding(6.dp), color = G.ink, maxLines = 1, shadow = true)
+                                            T(item.title, Type.caption, Modifier.align(Alignment.BottomStart).padding(8.dp), color = G.ink, maxLines = 1, shadow = true)
                                         }
                                     }
                                 }
-                                Gap(h = 10.dp)
+                                Gap(h = 8.dp)
                             }
                         }
                     }

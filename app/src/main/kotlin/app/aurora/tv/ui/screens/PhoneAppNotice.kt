@@ -47,8 +47,8 @@ fun PhoneAppNotice(installed: Boolean, onGet: () -> Boolean, onStay: () -> Unit)
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 BrandMark(size = 30.dp)
-                Gap(h = 22.dp)
-                T(if (installed) "Your phone app is ready" else "This is the TV version", Type.page, size = 36.sp, align = TextAlign.Center)
+                Gap(h = 24.dp)
+                T(if (installed) "Your phone app is ready" else "This is the TV version", Type.page, size = 40.sp, align = TextAlign.Center)
                 Gap(h = 8.dp)
                 T(
                     when {
@@ -74,9 +74,9 @@ fun PhoneAppNotice(installed: Boolean, onGet: () -> Boolean, onStay: () -> Unit)
 
 @Composable
 private fun NoticeButton(text: String, primary: Boolean, onClick: () -> Unit) {
-    Focusable(onClick, shape = RoundedCornerShape(24.dp), scale = 1f, label = text) {
+    Focusable(onClick, shape = RoundedCornerShape(G.rPanel), scale = 1f, label = text) {
         Box(
-            Modifier.background(if (primary) G.ink else Color(0x33F3EFE9)).heightIn(min = 48.dp).padding(horizontal = 22.dp),
+            Modifier.background(if (primary) G.ink else G.fill(0.20f)).heightIn(min = 48.dp).padding(horizontal = 24.dp),
             contentAlignment = Alignment.Center,
         ) { T(text, Type.label, color = if (primary) Color.Black else G.ink, maxLines = 1) }
     }

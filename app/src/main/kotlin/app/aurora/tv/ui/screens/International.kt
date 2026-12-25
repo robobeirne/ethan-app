@@ -64,8 +64,8 @@ fun InternationalTab() {
     val pages = (faces.load as? Load.Ready)?.value
     var last by rememberSaveable { mutableStateOf(true) }
     val first = remember { FocusRequester() }
-    Column(Modifier.fillMaxSize().padding(start = G.contentX, end = G.safeX, top = G.safeTop + 6.dp)) {
-        MarqueeText("International", 50.sp)
+    Column(Modifier.fillMaxSize().padding(start = G.contentX, end = G.safeX, top = G.safeTop + 8.dp)) {
+        MarqueeText("International", 40.sp)
         T("Films and series in every language but English, newest to your server first.", Type.body)
         Gap(h = 24.dp)
         Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
@@ -83,15 +83,15 @@ fun InternationalTab() {
 private fun WorldTile(name: String, icon: androidx.compose.ui.graphics.vector.ImageVector, items: List<Item>, total: Int?, fr: FocusRequester?, onClick: () -> Unit) {
     val art = items.firstNotNullOfOrNull { it.backdropUrl ?: it.seriesBackdropUrl }
     val count = total?.let { if (it == 1) "1 title" else "$it titles" }
-    Focusable(onClick, Modifier.size(420.dp, 236.dp), shape = RoundedCornerShape(12.dp), scale = 1.04f, focusRequester = fr,
+    Focusable(onClick, Modifier.size(420.dp, 236.dp), shape = RoundedCornerShape(G.rCard), scale = 1.04f, focusRequester = fr,
         label = listOfNotNull("International $name", count).joinToString(", "), aura = art) {
         Box(Modifier.fillMaxSize().background(G.surface))
         if (art != null) Art(art, Modifier.fillMaxSize(), placeholder = Color.Transparent)
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f)))))
-        Column(Modifier.align(Alignment.BottomStart).padding(18.dp)) {
+        Column(Modifier.align(Alignment.BottomStart).padding(16.dp)) {
             Icon(icon, 26.dp, Color.White)
-            Gap(h = 6.dp)
-            MarqueeText(name, 36.sp, color = Color.White, shadow = true)
+            Gap(h = 8.dp)
+            MarqueeText(name, 40.sp, color = Color.White, shadow = true)
             if (count != null) T(count, Type.meta, color = Color(0xD9FFFFFF))
         }
     }

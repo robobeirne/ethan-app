@@ -96,7 +96,7 @@ fun Screensaver() {
                 if (it != null) {
                     Art(it.backdropUrl, Modifier.fillMaxSize().graphicsLayer { val z = if (Motion.reduced) 1f else zoom; scaleX = z; scaleY = z }, placeholder = Color.Black)
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color(0xCC000000))))
-                    Column(Modifier.align(Alignment.BottomStart).padding(start = G.safeX, bottom = G.safeBottom + 10.dp)) {
+                    Column(Modifier.align(Alignment.BottomStart).padding(start = G.safeX, bottom = G.safeBottom + 12.dp)) {
                         TitleArt(it, maxWidth = 360.dp, height = 80.dp)
                         it.year?.let { y -> T("$y", Type.meta) }
                     }

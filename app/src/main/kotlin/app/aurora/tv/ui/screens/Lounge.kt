@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -65,7 +66,7 @@ import kotlin.math.sin
 @Composable
 fun MarqueeText(
     text: String, size: TextUnit, modifier: Modifier = Modifier, color: Color = G.ink, maxLines: Int = 1, shadow: Boolean = false, align: TextAlign? = null,
-) = T(text.uppercase(), Type.marquee.copy(lineHeight = size * 1.02f), modifier, color = color, size = size, maxLines = maxLines, shadow = shadow, align = align)
+) = T(text, Type.marquee.copy(lineHeight = size * 1.02f), modifier, color = color, size = size, maxLines = maxLines, shadow = shadow, align = align)
 
 /** True while the profile wants seasonal touches and it is December. */
 fun festive(graph: Graph): Boolean = graph.settings.seasonal && Advent.inSeason(Today.date.toKotlinLocalDate())
@@ -96,8 +97,8 @@ fun Snow(modifier: Modifier = Modifier.fillMaxSize(), flakes: Int = 46) {
 /** A bar that fills in [tint]: the Lounge's progress line, in a saga's or a badge's own colour. */
 @Composable
 fun TintBar(fraction: Float, tint: Color, modifier: Modifier = Modifier) {
-    Box(modifier.height(4.dp).background(Color(0x33FFFFFF), RoundedCornerShape(2.dp))) {
-        Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).height(4.dp).background(tint, RoundedCornerShape(2.dp)))
+    Box(modifier.height(4.dp).background(G.fill(0.2f), CircleShape)) {
+        Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).height(4.dp).background(tint, CircleShape))
     }
 }
 
@@ -177,18 +178,18 @@ fun LoungeTab() {
     app.aurora.tv.ui.theme.SkyBox {
         if (festive(graph)) Snow()
         Column(Modifier.fillMaxSize().padding(start = G.contentX, end = G.safeX, top = G.safeTop + 2.dp)) {
-            MarqueeText("The Lounge", 50.sp)
+            MarqueeText("The Lounge", 40.sp)
             T("Channels to tune in, film nights to settle, a quiz, and a year to look back on.", Type.body)
-            Gap(h = 14.dp)
+            Gap(h = 12.dp)
             tiles.chunked(4).forEachIndexed { r, row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     row.forEachIndexed { i, t ->
                         val door = remember(t.name) { doors.getOrPut(t.name) { FocusRequester() } }
                         LoungeTile(t.name, t.line, t.icon, t.tint, t.art, Modifier.weight(1f), door, onFocus = { lastDoor.value = t.name }, onClick = t.go)
                     }
                     repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
-                Gap(h = 10.dp)
+                Gap(h = 8.dp)
             }
         }
     }
@@ -197,19 +198,21 @@ fun LoungeTab() {
 
 @Composable
 internal fun LoungeTile(name: String, line: String, icon: ImageVector, tint: Color, art: String?, modifier: Modifier, fr: FocusRequester?, tall: Boolean = false, onFocus: (() -> Unit)? = null, onClick: () -> Unit) {
-    Focusable(onClick, modifier.height(if (tall) 168.dp else 124.dp), onFocus = { if (it) onFocus?.invoke() }, shape = RoundedCornerShape(10.dp), scale = 1.04f, focusRequester = fr, label = "$name. $line", aura = art) {
-        Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(tint.copy(alpha = 0.6f).compositeOver(G.surface), tint.copy(alpha = 0.12f).compositeOver(G.surface)))))
+    val light = app.aurora.tv.ui.theme.Look.now.spec.light
+    val base = if (light) G.artShade else G.surface
+    Focusable(onClick, modifier.height(if (tall) 168.dp else 124.dp), onFocus = { if (it) onFocus?.invoke() }, shape = RoundedCornerShape(G.rCard), scale = 1.04f, focusRequester = fr, label = "$name. $line", aura = art) {
+        Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(tint.copy(alpha = if (light) 0.72f else 0.34f).compositeOver(base), tint.copy(alpha = if (light) 0.44f else 0.10f).compositeOver(base)))))
         if (art != null) {
             Art(art, Modifier.fillMaxSize(), placeholder = Color.Transparent)
             Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to tint.copy(alpha = 0.75f).compositeOver(Color.Black), 0.55f to Color(0x99000000), 1f to Color(0x33000000))))
         } else {
             Icon(icon, 84.dp, Color.White.copy(alpha = 0.1f), Modifier.align(Alignment.TopEnd).offset(x = 12.dp, y = (-10).dp))
         }
-        Column(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 12.dp, bottom = 9.dp)) {
+        Column(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 12.dp, bottom = 8.dp)) {
             Icon(icon, 18.dp, Color.White)
             Gap(h = 4.dp)
-            MarqueeText(name, 24.sp, shadow = true)
-            T(line, Type.meta, color = G.ink, maxLines = 2, shadow = true, size = 14.sp)
+            MarqueeText(name, 28.sp, color = G.onArt, shadow = true)
+            T(line, Type.meta, color = G.onArt, maxLines = 2, shadow = true, size = 14.sp)
         }
     }
 }

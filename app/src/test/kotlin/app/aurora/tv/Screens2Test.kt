@@ -107,13 +107,13 @@ class Screens2Test : ScreensBase() {
     @Test fun watchTonight() {
         show(Route.Main())
         rule.onNodeWithText("Can't decide?").performClick(); settle()
-        rule.onNodeWithText("PICKED FOR YOUR TASTE").assertExists()
+        rule.onNodeWithText("Picked for your taste").assertExists()
         rule.onNodeWithText("1 of", substring = true).assertExists()
         snap("53-watch-tonight")
         rule.onNodeWithText("Next pick").performClick(); settle(1500)
         rule.onNodeWithText("2 of", substring = true).assertExists()
         rule.onNodeWithText("Pick up again").performClick(); settle()
-        rule.onNodeWithText("YOU STARTED THIS").assertExists()
+        rule.onNodeWithText("You started this").assertExists()
     }
 
     /** Home: Silo's For You rows after the first row, and an admin's row of collections that opens a collection with Shuffle. */
@@ -252,7 +252,7 @@ class Screens2Test : ScreensBase() {
         rule.onNodeWithText("Done: 3 picked").assertExists()
         snap("66-taste-seed")
         rule.onNodeWithText("Done: 3 picked").performClick(); settle(2500)
-        rule.onNodeWithText("ALEX'S TASTE").assertExists()
+        rule.onNodeWithText("Alex's taste").assertExists()
         rule.onNodeWithText("See your Home").assertExists()
         snap("175-taste-result")
         rule.onNodeWithText("See your Home").performClick(); settle(2000)
@@ -276,7 +276,7 @@ class Screens2Test : ScreensBase() {
     /** Settings shows the taste Silo has learned, and the way into the picker. */
     @Test fun tastePage() {
         show(Route.Taste); settle(2000)
-        rule.onNodeWithText("ALEX'S TASTE").assertExists()
+        rule.onNodeWithText("Alex's taste").assertExists()
         rule.onNodeWithText("Change picks").assertExists()
         snap("176-taste-page")
         rule.onNodeWithText("Change picks").performClick(); settle(1500)

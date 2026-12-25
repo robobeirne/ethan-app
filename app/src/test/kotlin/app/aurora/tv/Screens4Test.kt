@@ -86,7 +86,7 @@ class Screens4Test : ScreensBase() {
         val i = lists.fetchSemanticsNodes().indexOfFirst { it.boundsInRoot.left > 600f }
         lists[i].performScrollToNode(androidx.compose.ui.test.hasText("Popular Series")); settle(800)
         rule.onNodeWithText("Not on your server yet").assertExists()
-        rule.onNodeWithText("Trending Movies").assertExists()
+        rule.onNodeWithText("Trending movies").assertExists()
         snap("78-discover-rows")
     }
 

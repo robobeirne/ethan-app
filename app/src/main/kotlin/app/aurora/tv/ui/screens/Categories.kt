@@ -129,8 +129,8 @@ fun CategoriesTab(start: String = MOVIES) {
     }
     androidx.compose.runtime.CompositionLocalProvider(app.aurora.tv.ui.components.LocalTileFocus provides tileFocus) {
     Box(Modifier.fillMaxSize()) {
-    Column(Modifier.fillMaxSize().padding(top = G.safeTop + 6.dp)) {
-        T("Categories", Type.page, Modifier.padding(start = G.contentX, bottom = 10.dp))
+    Column(Modifier.fillMaxSize().padding(top = G.safeTop + 8.dp)) {
+        T("Categories", Type.page, Modifier.padding(start = G.contentX, bottom = 8.dp))
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = G.contentX, end = G.safeX, bottom = 8.dp).focusGroup(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Chip("Films", selected = kind == MOVIES) { kind = MOVIES }
@@ -139,7 +139,7 @@ fun CategoriesTab(start: String = MOVIES) {
             if (jumps.size > 2) Chip("Jump to", icon = Icons.chevronDown) { jump = true }
             Chip("Filter everything", icon = Icons.grid) { nav.go(Route.Browse(BrowseFilter.decode(graph.settings.browseFilter) ?: BrowseFilter())) }
         }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth().fadeTop(), state = listState, contentPadding = PaddingValues(top = 6.dp, bottom = 80.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().fadeTop(), state = listState, contentPadding = PaddingValues(top = 8.dp, bottom = 80.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             item(key = "libraries") { LibrariesRow(kind) }
             if (netRow == 1) item(key = "networks") { NetworkRow(nets, heads.head(1), studios = kind == MOVIES, onAll = { nav.go(if (kind == MOVIES) Route.Studios else Route.Networks) }) { nav.go(Route.Brand(it.filter())) } }
             if (awardRow == 1) item(key = "awards-$kind") { AwardsRow(AWARD_ROW, awards, heads.head(1 + netRow)) }
@@ -164,7 +164,7 @@ fun CategoriesTab(start: String = MOVIES) {
                 Column {
                     Row(Modifier.padding(start = G.contentX, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
                         T(group.label(kind), Type.title)
-                        Gap(w = 10.dp)
+                        Gap(w = 12.dp)
                         T("${lists.size}", Type.meta, Modifier.padding(bottom = 2.dp))
                     }
                     LazyRow(contentPadding = PaddingValues(horizontal = G.contentX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
@@ -195,7 +195,7 @@ private fun AwardsRow(title: String, roads: List<app.aurora.silo.discover.Saga>,
     Column {
         Row(Modifier.padding(start = G.contentX, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
             T(title, Type.title)
-            Gap(w = 10.dp)
+            Gap(w = 12.dp)
             T("${roads.size}", Type.meta, Modifier.padding(bottom = 2.dp))
         }
         LazyRow(contentPadding = PaddingValues(horizontal = G.contentX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
@@ -271,7 +271,7 @@ private fun TileRow(title: String, tiles: List<Tile>, count: String = "${tiles.s
     Column {
         Row(Modifier.padding(start = G.contentX, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
             T(title, Type.title)
-            Gap(w = 10.dp)
+            Gap(w = 12.dp)
             T(if (count == "${tiles.size}") "${shown.size}" else count, Type.meta, Modifier.padding(bottom = 2.dp))
         }
         LazyRow(contentPadding = PaddingValues(horizontal = G.contentX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
@@ -413,13 +413,13 @@ fun ListScreen(kind: String, id: String) {
                 else -> list.items
             }.let { if (flip && sort != "foryou") it.reversed() else it }
             val count = if (remote != null) (results.load as? Load.Ready)?.value?.let { it.total ?: it.items.size } else items.size
-            Column(Modifier.fillMaxSize().padding(top = G.safeTop + 6.dp)) {
-                Row(Modifier.padding(start = G.contentX, bottom = 10.dp, end = G.safeX), verticalAlignment = Alignment.Bottom) {
-                    T(list.title, Type.page, maxLines = 1)
+            Column(Modifier.fillMaxSize().padding(top = G.safeTop + 8.dp)) {
+                Row(Modifier.padding(start = G.contentX, bottom = 8.dp, end = G.safeX), verticalAlignment = Alignment.Bottom) {
+                    T(app.aurora.silo.look.RowNames.plain(list.title), Type.page, maxLines = 1)
                     Gap(w = 12.dp)
                     T(listOfNotNull(count?.let(::titlesLabel), list.blurb).joinToString("  ·  "), Type.meta, Modifier.padding(bottom = 4.dp), maxLines = 1)
                 }
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = G.contentX, end = G.safeX, bottom = 6.dp).focusGroup(),
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = G.contentX, end = G.safeX, bottom = 8.dp).focusGroup(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     sorts.forEach { (k, label) ->
                         val f = mapOf("new" to "release_date", "added" to "added_at", "title" to "title", "imdb" to "rating_imdb", "tmdb" to "rating_tmdb", "critics" to "rating_rt_critic")[k]
@@ -432,7 +432,7 @@ fun ListScreen(kind: String, id: String) {
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     if (remote == null) PosterGrid(null, items, { graph.forgetDiscovery(); loader.retry() }, topPad = 0.dp, caption = { listCaption(it, sort, d.taste) })
                     else when (val r = results.load) {
-                        Load.Loading -> Box(Modifier.padding(start = G.contentX, top = 40.dp)) { Spinner(28.dp) }
+                        Load.Loading -> Box(Modifier.padding(start = G.contentX, top = 32.dp)) { Spinner(28.dp) }
                         is Load.Failed -> Centered { ErrorPanel(r.error, results::retry) }
                         is Load.Ready -> r.value?.let { first ->
                             val paged = rememberPaged("list|$kind|$id|$sort|$flip|${graph.settings.foreignApart}", first) { c -> graph.catalog.query(remote.copy(cursor = c)) }

@@ -127,16 +127,16 @@ fun SimpleHome() {
                 if (rows.isEmpty()) Centered { EmptyNote("Nothing to watch yet", "Films and series show up here once they are on the server.") }
                 else LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(top = G.safeTop + 4.dp, bottom = 90.dp)) {
                     item(key = "head") {
-                        Row(Modifier.fillMaxWidth().padding(start = G.safeX, end = G.safeX, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().padding(start = G.safeX, end = G.safeX, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             T(graph.store.profile?.name?.let { "Hello, $it" } ?: "Hello", Type.page, Modifier.weight(1f))
                             T("Press the big round button to watch", Type.meta)
                         }
                     }
                     rows.forEachIndexed { ri, s ->
                         item(key = "row:${s.id}") {
-                            Column(Modifier.padding(bottom = 18.dp)) {
+                            Column(Modifier.padding(bottom = 16.dp)) {
                                 T(if (s.isResumeRow) "Carry on watching" else s.title, Type.headline, Modifier.padding(start = G.safeX, bottom = 8.dp), maxLines = 1)
-                                LazyRow(contentPadding = PaddingValues(start = G.safeX, end = G.safeX, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                                LazyRow(contentPadding = PaddingValues(start = G.safeX, end = G.safeX, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                                     itemsIndexed(s.items, key = { _, it -> it.id }) { i, item ->
                                         val key = "${s.id}|${item.id}"
                                         val fr = remember { FocusRequester() }
@@ -150,7 +150,7 @@ fun SimpleHome() {
                         }
                     }
                     item(key = "leave") {
-                        Row(Modifier.padding(start = G.safeX, top = 6.dp)) {
+                        Row(Modifier.padding(start = G.safeX, top = 8.dp)) {
                             PillButton("Grown-ups", Icons.lock, onClick = { asking = true })
                         }
                     }
@@ -180,7 +180,7 @@ private fun SimpleCard(item: Item, modifier: Modifier, onFocus: (Boolean) -> Uni
     }
     var focused by remember { mutableStateOf(false) }
     Column(Modifier.width(w)) {
-        val shape = RoundedCornerShape(10.dp)
+        val shape = RoundedCornerShape(G.rCard)
         Focusable(onClick, modifier.size(w, w * 9 / 16).border(5.dp, if (focused) G.focus else Color.Transparent, shape), shape = shape, scale = 1.04f, ring = false,
             onFocus = { focused = it; onFocus(it) }, label = "Play $name" + if (under.isNotEmpty()) ", $under" else "") { f ->
             Art((item.seriesBackdropUrl.takeIf { item.isEpisode } ?: item.backdropUrl) ?: item.posterUrl, Modifier.fillMaxSize())
@@ -188,10 +188,10 @@ private fun SimpleCard(item: Item, modifier: Modifier, onFocus: (Boolean) -> Uni
             if (f) Box(Modifier.align(Alignment.Center).size(54.dp).clip(CircleShape).background(Color(0xE6FFFFFF)), contentAlignment = Alignment.Center) {
                 Icon(Icons.play, 26.dp, Color.Black)
             }
-            item.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 10.dp).fillMaxWidth().height(5.dp)) }
+            item.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth().height(5.dp)) }
         }
-        Gap(h = 10.dp)
-        T(name, Type.title, size = 22.sp, maxLines = 1, color = if (focused) G.ink else G.inkDim)
+        Gap(h = 8.dp)
+        T(name, Type.title, size = 20.sp, maxLines = 1, color = if (focused) G.ink else G.inkDim)
         if (under.isNotEmpty()) T(under, Type.meta, maxLines = 1)
     }
 }
@@ -211,14 +211,14 @@ fun SimplePinPad(title: String, onCancel: () -> Unit, onPin: (String) -> String?
         pin += d
         if (pin.length == SimpleLock.DIGITS) { message = onPin(pin); pin = "" }
     }
-    Box(Modifier.fillMaxSize().background(Color(0xF20B0A09)), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().background(G.ground.copy(alpha = 0.96f)), contentAlignment = Alignment.Center) {
         Column(Modifier.modal(), horizontalAlignment = Alignment.CenterHorizontally) {
             T(message ?: title, Type.headline, color = if (message?.startsWith("Wrong") == true || message?.startsWith("Those") == true) G.alert else G.ink)
-            Gap(h = 22.dp)
-            Row(Modifier.height(16.dp).semantics { contentDescription = "${pin.length} of ${SimpleLock.DIGITS} digits entered" }, horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                repeat(SimpleLock.DIGITS) { i -> Box(Modifier.size(16.dp).clip(CircleShape).background(if (i < pin.length) G.ink else Color(0x33F3EFE9))) }
+            Gap(h = 24.dp)
+            Row(Modifier.height(16.dp).semantics { contentDescription = "${pin.length} of ${SimpleLock.DIGITS} digits entered" }, horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                repeat(SimpleLock.DIGITS) { i -> Box(Modifier.size(16.dp).clip(CircleShape).background(if (i < pin.length) G.ink else G.fill(0.20f))) }
             }
-            Gap(h = 26.dp)
+            Gap(h = 24.dp)
             listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", "✕").chunked(3).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEach { k ->
@@ -226,13 +226,13 @@ fun SimplePinPad(title: String, onCancel: () -> Unit, onPin: (String) -> String?
                         Focusable(
                             { when (k) { "⌫" -> { pin = pin.dropLast(1); message = null }; "✕" -> onCancel(); else -> press(k) } },
                             Modifier.size(64.dp, 48.dp).semantics { contentDescription = label },
-                            RoundedCornerShape(6.dp), scale = 1f, ring = false, focusRequester = if (k == "1") first else null,
+                            RoundedCornerShape(G.rSmall), scale = 1f, ring = false, focusRequester = if (k == "1") first else null,
                         ) { f ->
-                            Box(Modifier.fillMaxSize().background(if (f) G.focus else Color(0x1FF3EFE9)), contentAlignment = Alignment.Center) {
+                            Box(Modifier.fillMaxSize().background(if (f) G.focus else G.fill(0.12f)), contentAlignment = Alignment.Center) {
                                 when (k) {
-                                    "⌫" -> Icon(Icons.backspace, 20.dp, if (f) Color.Black else G.ink)
-                                    "✕" -> Icon(Icons.close, 18.dp, if (f) Color.Black else G.ink)
-                                    else -> T(k, Type.title, color = if (f) Color.Black else G.ink, size = 22.sp)
+                                    "⌫" -> Icon(Icons.backspace, 20.dp, if (f) G.onFocus else G.ink)
+                                    "✕" -> Icon(Icons.close, 18.dp, if (f) G.onFocus else G.ink)
+                                    else -> T(k, Type.title, color = if (f) G.onFocus else G.ink, size = 20.sp)
                                 }
                             }
                         }
@@ -240,7 +240,7 @@ fun SimplePinPad(title: String, onCancel: () -> Unit, onPin: (String) -> String?
                 }
                 Gap(h = 8.dp)
             }
-            Gap(h = 10.dp)
+            Gap(h = 8.dp)
             T("Four digits. Back cancels.", Type.caption)
         }
     }
@@ -258,9 +258,9 @@ fun SimpleSetupScreen() {
     var chosen by remember { mutableStateOf("") }
     val first = remember { FocusRequester() }
     app.aurora.tv.ui.theme.SkyBox {
-        Column(Modifier.padding(start = G.contentX, top = G.safeTop + 6.dp).width(620.dp)) {
+        Column(Modifier.padding(start = G.contentX, top = G.safeTop + 8.dp).width(620.dp)) {
             T("Simple mode", Type.page)
-            Gap(h = 6.dp)
+            Gap(h = 8.dp)
             T("For a young child, or for someone who finds the full app too much. It applies to ${graph.store.profile?.name ?: "this profile"} on this Fire TV.", Type.body)
             Gap(h = 16.dp)
             listOf(
@@ -271,13 +271,13 @@ fun SimpleSetupScreen() {
                 "Back never leaves the app.",
                 "\"Grown-ups\" at the foot of the page asks for your PIN and brings the full app back.",
             ).forEach { line ->
-                Row(Modifier.padding(bottom = 6.dp)) {
+                Row(Modifier.padding(bottom = 8.dp)) {
                     Box(Modifier.padding(top = 8.dp).size(5.dp).clip(CircleShape).background(G.muted))
-                    Gap(w = 10.dp)
+                    Gap(w = 12.dp)
                     T(line, Type.body, color = G.ink)
                 }
             }
-            Gap(h = 14.dp)
+            Gap(h = 12.dp)
             if (settings.simpleMode) PillButton("Turn off Simple mode", Icons.lock, onClick = { step = "off" }, focusRequester = first)
             else PillButton("Choose a PIN and turn it on", Icons.lock, onClick = { step = "new" }, focusRequester = first)
             Gap(h = 12.dp)

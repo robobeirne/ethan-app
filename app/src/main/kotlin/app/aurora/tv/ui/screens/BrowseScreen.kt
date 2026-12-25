@@ -237,23 +237,23 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
             }
         }
         // Heading and chips stay put while results reload, so focus on a chip survives every filter change.
-        Column(Modifier.fillMaxSize().padding(top = G.safeTop + 6.dp)) {
-            Row(Modifier.padding(start = G.contentX, bottom = 10.dp), verticalAlignment = Alignment.Bottom) {
+        Column(Modifier.fillMaxSize().padding(top = G.safeTop + 8.dp)) {
+            Row(Modifier.padding(start = G.contentX, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
                 T(heading, Type.page)
                 if (count != null) { Gap(w = 12.dp); T(titlesLabel(count) + (jump?.let { ", from ${it.letter}" } ?: ""), Type.meta, Modifier.padding(bottom = 4.dp)) }
             }
             Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = G.contentX, end = G.safeX, bottom = 6.dp).focusGroup(),
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = G.contentX, end = G.safeX, bottom = 8.dp).focusGroup(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) { chips() }
             // A score filter on a server where few titles have that score: say so, in figures.
             if (coverageNote != null) T(coverageNote, Type.meta, Modifier.padding(start = G.contentX, end = G.safeX, bottom = 4.dp), color = G.fair, maxLines = 2)
             Box(Modifier.weight(1f)) {
                 when (val l = results.load) {
-                    Load.Loading -> Box(Modifier.padding(start = G.contentX, top = 40.dp)) { Spinner(28.dp) }
+                    Load.Loading -> Box(Modifier.padding(start = G.contentX, top = 32.dp)) { Spinner(28.dp) }
                     is Load.Failed -> Centered { ErrorPanel(l.error, results::retry) }
                     is Load.Ready -> if (l.value.items.isEmpty()) {
-                        EmptyNote("Nothing matches", if (coverageNote != null) "Try another score, loosen a filter or press Clear." else "Loosen a filter or press Clear.", Modifier.padding(start = G.contentX - G.safeX, top = 40.dp))
+                        EmptyNote("Nothing matches", if (coverageNote != null) "Try another score, loosen a filter or press Clear." else "Loosen a filter or press Clear.", Modifier.padding(start = G.contentX - G.safeX, top = 32.dp))
                     } else Row(Modifier.fillMaxSize()) {
                         val paged = rememberPaged("browse|${f.encode()}|${jump?.position ?: 0}", l.value) { c -> graph.catalog.query(f.toQuery(graph.settings.foreignApart).copy(cursor = c)) }
                         PosterGrid(null, paged.items, results::retry, Modifier.weight(1f), topPad = 0.dp, firstFocus = gridFirst, caption = shownScore?.let { field -> { item: Item -> scoreCaption(item, field) } }, onNearEnd = paged::more)
@@ -318,14 +318,14 @@ fun PersonScreen(id: String, name: String) {
             app.aurora.silo.discover.Directors.byName(p?.name ?: name, graph.catalog.directors()) ?: app.aurora.silo.discover.Actors.byName(p?.name ?: name, graph.catalog.actors())
         }
         val gridTop = if (curated != null) 198.dp else 150.dp
-        Row(Modifier.padding(start = G.contentX, top = G.safeTop + 6.dp, end = G.safeX), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(start = G.contentX, top = G.safeTop + 8.dp, end = G.safeX), verticalAlignment = Alignment.CenterVertically) {
             Art(p?.photoUrl, Modifier.size(96.dp).clip(CircleShape))
-            Gap(w = 22.dp)
+            Gap(w = 24.dp)
             Column(Modifier.width(620.dp)) {
                 T(p?.name ?: name, Type.page)
                 val life = listOfNotNull(p?.birthDate?.take(4)?.let { "Born $it" + (p.birthplace?.let { b -> " in $b" } ?: "") }, p?.deathDate?.take(4)?.let { "Died $it" }).joinToString(" · ")
                 if (life.isNotEmpty()) { Gap(h = 4.dp); T(life, Type.meta) }
-                p?.bio?.let { Gap(h = 6.dp); T(it, Type.body, maxLines = 3) }
+                p?.bio?.let { Gap(h = 8.dp); T(it, Type.body, maxLines = 3) }
                 // A film-maker the app keeps a list for: their films in order, with the ones the server lacks.
                 curated?.let { d ->
                     Gap(h = 8.dp)
@@ -334,9 +334,9 @@ fun PersonScreen(id: String, name: String) {
             }
         }
         when (val l = credits.load) {
-            Load.Loading -> Box(Modifier.padding(start = G.contentX, top = gridTop + 50.dp)) { Spinner(28.dp) }
-            is Load.Failed -> Box(Modifier.padding(top = gridTop + 10.dp)) { ErrorPanel(l.error, credits::retry) }
-            is Load.Ready -> if (l.value.isEmpty()) Box(Modifier.padding(start = G.contentX, top = gridTop + 20.dp)) {
+            Load.Loading -> Box(Modifier.padding(start = G.contentX, top = gridTop + 48.dp)) { Spinner(28.dp) }
+            is Load.Failed -> Box(Modifier.padding(top = gridTop + 12.dp)) { ErrorPanel(l.error, credits::retry) }
+            is Load.Ready -> if (l.value.isEmpty()) Box(Modifier.padding(start = G.contentX, top = gridTop + 24.dp)) {
                 EmptyNote("None of their work is on your server", "Search finds titles your server could fetch.")
             } else {
                 PosterGrid("On your server", l.value, credits::retry, topPad = gridTop, firstFocus = first, subtitle = titlesLabel(l.value.size))

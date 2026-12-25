@@ -64,18 +64,18 @@ fun <T> TileStrip(
     val state = rememberLazyListState(at)
     Column(Modifier.padding(bottom = 16.dp)) {
         RowHeading(title, count = items.size)
-        LazyRow(state = state, contentPadding = PaddingValues(start = G.contentX, end = 240.dp, top = 6.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
+        LazyRow(state = state, contentPadding = PaddingValues(start = G.contentX, end = 240.dp, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
             items(items, key = key) { t ->
                 val k = key(t)
                 tile(t, if (k == restore) back else null) { if (it) onTile(k) }
             }
             if (onAll != null && allLabel != null) item(key = "all:$title") {
-                Focusable(onAll, Modifier.size(allSize.first, allSize.second), shape = RoundedCornerShape(10.dp), scale = 1.05f, label = allLabel) {
+                Focusable(onAll, Modifier.size(allSize.first, allSize.second), shape = RoundedCornerShape(G.rCard), scale = 1.05f, label = allLabel) {
                     Box(Modifier.fillMaxSize().background(G.surface))
-                    Column(Modifier.align(Alignment.BottomStart).padding(start = 11.dp, end = 10.dp, bottom = 8.dp)) {
+                    Column(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 12.dp, bottom = 8.dp)) {
                         Icon(Icons.grid, 18.dp, G.ink)
                         Gap(h = 4.dp)
-                        MarqueeText(allLabel, 24.sp, maxLines = 1)
+                        MarqueeText(allLabel, 28.sp, maxLines = 1)
                     }
                 }
             }

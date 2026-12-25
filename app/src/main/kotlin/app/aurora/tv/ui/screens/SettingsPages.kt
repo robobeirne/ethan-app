@@ -54,6 +54,7 @@ import app.aurora.tv.LocalGraph
 import app.aurora.tv.ServerFeatures
 import app.aurora.tv.ui.components.FocusTrail
 import app.aurora.tv.ui.components.Gap
+import app.aurora.tv.ui.components.Icons
 import app.aurora.tv.ui.components.OptionPanel
 import app.aurora.tv.ui.components.Spinner
 import app.aurora.tv.ui.components.Toast
@@ -85,9 +86,13 @@ internal sealed interface SRow {
     /** Opens a list of values. */
     class Pick(val choice: Choice) : SRow { override val title get() = choice.title }
     /** Does something, or opens another page. */
-    class Go(override val title: String, val help: String, val value: String = "", val quiet: Boolean = false, val onClick: () -> Unit) : SRow
+    class Go(override val title: String, val help: String, val value: String = "", val quiet: Boolean = false, val opens: Boolean = false, val onClick: () -> Unit) : SRow
     /** A small heading inside a page. */
     class Head(override val title: String) : SRow
+    /** The way to a page of its own. */
+    class Door(val page: SettingsPage, override val title: String = page.title, val onClick: () -> Unit) : SRow
+    /** What finds this row again: its setting's key, or its title. */
+    val key: String get() = if (this is Pick) choice.key else title
 }
 
 /** Silo's five groups of settings, in the web app's order. */
@@ -120,7 +125,64 @@ object SettingsPages {
         SettingsPage("speed", SettingsSection.App, "Speed on this Fire TV", "How fast the app runs here, against Amazon's bars."),
     )
     val byId = all.associateBy { it.id }
+
+    /**
+     * What the Settings tab shows: eight groups. Each opens on its most used settings, and the
+     * full pages stand under them. A line is "page/key" for one setting, a page's id for a door,
+     * and "page/" for all of a page.
+     */
+    val hubs = listOf(
+        SettingsHub("watching", "Watching", Icons.play, "Quality, skipping and what plays next.",
+            listOf("playback/${SettingKeys.AUTO_NEXT}", "playback/next", "playback/${ServerFeatures.SKIP_MODE}", "playback/intro", "playback/${ServerFeatures.SKIP_CREDITS}", "playback/${SettingKeys.QUALITY}", "playback/still", "playback/Test connection speed", "playback")),
+        SettingsHub("sound", "Sound and subtitles", Icons.subtitles, "Languages, and how subtitles look.",
+            listOf("language/${SettingKeys.AUDIO_LANG}", "language/${SettingKeys.SUB_MODE}", "language/${SettingKeys.SUB_LANG}", "language/${SettingKeys.FORCED}", "language/Subtitle style", "playback/foreign-subs", "playback/peek", "language")),
+        SettingsHub("looks", "Look", Icons.sparkle, "Colours, cards and movement.",
+            listOf("interface/Look", "interface/facts", "interface/cardscore", "interface/colour", "accessibility/motion", "interface", "title-pages", "accessibility")),
+        SettingsHub("homes", "Home", Icons.home, "Which rows you see, and what comes first.",
+            listOf("home-screen/Home rows", "home-screen/opens", "home-screen/merge", "home-screen/hide", "home-screen/tonight", "home-screen", "libraries", "personalize")),
+        SettingsHub("people", "Profiles and kids", Icons.kids, "Who is watching, and what a child may see.",
+            listOf("app/Switch profile", "interface/Kids mode", "interface/Simple mode", "profiles")),
+        SettingsHub("services", "Connections", Icons.globe, "Other apps and services that work with your server.",
+            listOf("watch-providers", "connect-apps", "webhook-sync", "history-import")),
+        SettingsHub("yours", "Account", Icons.person, "Sign-in, alerts and your data.",
+            listOf("account", "notifications", "devices", "sessions", "your-data")),
+        SettingsHub("about", "About and updates", Icons.info, "This app and this Fire TV.", listOf("app/", "account/Your reports", "speed")),
+    )
+
+    /** What a full page is called at the foot of its own group, where its bare name would say the group's again. */
+    val whole = mapOf("playback" to "All playback settings", "language" to "All language settings", "home-screen" to "All Home settings", "interface" to "Cards and menus", "profiles" to "Everyone on this account")
+
+    /** The pages "Find a setting" looks through, one line at a time. The others need the server's own lists, and open whole. */
+    val searched = listOf("playback", "language", "interface", "title-pages", "accessibility", "home-screen", "personalize", "libraries", "app")
+
+    /** Other words people use for a setting, by its key. */
+    private val alsoCalled = mapOf(
+        SettingKeys.AUTO_NEXT to "autoplay auto play continue binge", "next" to "autoplay auto play timer", SettingKeys.QUALITY to "resolution 4k hd picture", SettingKeys.MAX_BITRATE to "data speed bandwidth",
+        "look" to "theme colour color dark light background", "motion" to "animation accessibility zoom", "saver" to "screen saver idle", SettingKeys.SUB_MODE to "captions cc closed", "Subtitle style" to "captions font size colour",
+        SettingKeys.SUB_LANG to "captions", "still" to "sleep asleep", "rate" to "hz judder 24", "cardscore" to "rating imdb tomatoes", "scores" to "rating imdb tomatoes", "own-sound" to "truehd dts atmos audio",
+        "Kids mode" to "child children parental age", "Simple mode" to "easy child grandparent", "Switch profile" to "user account", "Check for updates" to "version upgrade install", "spoil" to "blur", "account" to "sign out log out logout password server",
+        "sessions" to "log out devices", "notifications" to "alerts email", "your-data" to "export backup", "watch-providers" to "trakt", "Home rows" to "order sections hide", "version" to "file 4k 1080p",
+    )
+
+    /** How well [row] answers [query]: 3 for its title, 2 for another name for it, 1 for its help text, 0 for no match. Every word typed must start a word. */
+    internal fun match(row: SRow, query: String): Int {
+        val typed = query.lowercase().split(' ').filter { it.isNotBlank() }
+        if (typed.isEmpty()) return 0
+        val help = when (row) { is SRow.Pick -> row.choice.help + " " + row.choice.options.joinToString(" ") { it.second }; is SRow.Go -> row.help; is SRow.Door -> row.page.blurb; is SRow.Head -> return 0 }
+        val also = alsoCalled[if (row is SRow.Door) row.page.id else row.key].orEmpty()
+        fun hit(text: String): Boolean { val words = text.lowercase().split(Regex("[^\\p{L}\\p{N}]+")); return typed.all { t -> words.any { it.startsWith(t) } } }
+        return when { hit(row.title) -> 3; hit(row.title + " " + also) -> 2; hit(row.title + " " + also + " " + help) -> 1; else -> 0 }
+    }
 }
+
+/** One group in the Settings tab. [lines]: see [SettingsPages.hubs]. */
+class SettingsHub(val id: String, val title: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val blurb: String, val lines: List<String>) {
+    /** The pages this group takes single settings from. */
+    val pages: List<String> get() = lines.filter { '/' in it }.map { it.substringBefore('/') }.distinct()
+}
+
+/** The id under which [SettingsPageContent] shows search results. */
+internal const val FIND_SETTING = "find"
 
 /** "silo.example.com/settings/playback": where a web-only step lives, built from the server address at run time. */
 internal fun webAddress(server: String?, path: String): String =
@@ -167,6 +229,7 @@ internal data class PageData(
 
 /** Silo settings each page shows, when the server knows them. */
 private fun keysOf(id: String): List<String> = when (id) {
+    FIND_SETTING -> SettingsPages.searched.flatMap(::keysOf)
     "playback" -> listOf(SettingKeys.QUALITY, SettingKeys.MAX_BITRATE, SettingKeys.AUTO_NEXT, SettingKeys.NEXT_PROMPT, SettingKeys.SKIP_BACK, SettingKeys.SKIP_FORWARD,
         ServerFeatures.SKIP_MODE, ServerFeatures.SKIP_RECAP, ServerFeatures.SKIP_CREDITS)
     "language" -> listOf(SettingKeys.AUDIO_LANG, SettingKeys.SUB_MODE, SettingKeys.SUB_LANG, SettingKeys.FORCED, SettingKeys.METADATA_LANG)
@@ -174,7 +237,7 @@ private fun keysOf(id: String): List<String> = when (id) {
     "home-screen" -> listOf(SettingKeys.NEW_FIRST)
     "libraries" -> listOf(SettingKeys.HIDDEN_LIBRARIES)
     "personalize" -> listOf(SettingKeys.AUTO_REQUEST)
-    else -> emptyList()
+    else -> SettingsPages.hubs.firstOrNull { it.id == id }?.pages.orEmpty().flatMap(::keysOf)
 }
 
 /** Reads [keys] in one call; an older server refuses a batch with a key it doesn't know, so then one at a time. */
@@ -191,7 +254,7 @@ private suspend fun loadPage(id: String, c: Catalog): PageData {
     return when (id) {
         "playback" -> d.copy(connection = safe(null) { c.playbackConnection() })
         "devices" -> d.copy(devices = safe(emptyList()) { c.devices() })
-        "libraries" -> d.copy(libraries = safe(emptyList()) { c.allLibraries() })
+        "libraries", FIND_SETTING -> d.copy(libraries = safe(emptyList()) { c.allLibraries() })
         "connect-apps" -> d.copy(connect = safe(null) { c.connectInfo() }, identities = safe(emptyList()) { c.identities() })
         "watch-providers" -> d.copy(providers = safe(emptyList()) { c.watchProviders().map { p -> p to runCatching { c.providerConnection(p.key) }.getOrNull() } })
         "webhook-sync" -> d.copy(webhooks = safe(null) { c.webhookConnections() })
@@ -215,9 +278,26 @@ private class Actions(val title: String, val options: List<Pair<String, String>>
  */
 @Composable
 fun SettingsPageScreen(id: String) {
+    if (id == FIND_SETTING) return FindSetting()
     app.aurora.tv.ui.theme.SkyBox {
         SettingsPageContent(id, start = G.contentX, width = 680.dp, full = true, first = remember { FocusRequester() })
     }
+}
+
+/** Type a word, press the setting. The keys stand left as on Search, and each result changes right here. */
+@Composable
+private fun FindSetting() {
+    var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    val keys = remember { FocusRequester() }
+    app.aurora.tv.ui.theme.SkyBox {
+        Column(Modifier.padding(start = G.titleX, top = G.safeTop + 8.dp).width(260.dp)) {
+            SearchField(query, "Find a setting")
+            Gap(h = 12.dp)
+            app.aurora.tv.ui.components.Keyboard(onKey = { if (query.length < 30) query += it }, onBackspace = { query = query.dropLast(1) }, firstKey = keys, onClear = { query = "" })
+        }
+        SettingsPageContent(FIND_SETTING, start = G.titleX + 300.dp, width = 540.dp, full = false, first = remember { FocusRequester() }, query = query)
+    }
+    LaunchedEffect(Unit) { keys.focusSoon() }
 }
 
 /**
@@ -229,9 +309,10 @@ fun SettingsPageScreen(id: String) {
 @Composable
 internal fun SettingsPageContent(
     id: String, start: androidx.compose.ui.unit.Dp, width: androidx.compose.ui.unit.Dp, full: Boolean,
-    first: FocusRequester, onBack: (() -> Unit)? = null,
+    first: FocusRequester, onBack: (() -> Unit)? = null, query: String = "",
 ) {
-    val page = SettingsPages.byId[id] ?: return
+    val hub = SettingsPages.hubs.firstOrNull { it.id == id }
+    if (hub == null && id != FIND_SETTING && id !in SettingsPages.byId) return
     val graph = LocalGraph.current
     val nav = LocalNav.current
     val scope = rememberCoroutineScope()
@@ -284,10 +365,6 @@ internal fun SettingsPageContent(
         })
     }
 
-    fun web(title: String, help: String, path: String = page.web) = SRow.Go(title, "$help On the web: ${webAddress(graph.store.server, path)}", "", quiet = true) {
-        Toast.show("Open ${webAddress(graph.store.server, path)} on a phone or computer.")
-    }
-
     val onOff = listOf("on" to "On", "off" to "Off")
     fun b(v: Boolean) = if (v) "on" else "off"
     fun local(key: String, title: String, help: String, options: List<Pair<String, String>>, current: String, set: (String) -> Unit) =
@@ -299,7 +376,11 @@ internal fun SettingsPageContent(
 
     // Reading tick here rebuilds the rows after a local setting changes.
     if (tick < 0) return
-    val rows: List<SRow> = buildList {
+    fun rowsOf(id: String): List<SRow> = buildList {
+        val page = SettingsPages.byId.getValue(id)
+        fun web(title: String, help: String, path: String = page.web) = SRow.Go(title, "$help On the web: ${webAddress(graph.store.server, path)}", "", quiet = true) {
+            Toast.show("Open ${webAddress(graph.store.server, path)} on a phone or computer.")
+        }
         when (id) {
             "playback" -> {
                 remotePick(SettingKeys.QUALITY, "Preferred quality", "Where each title starts. Auto picks the best your Fire TV and connection carry. The player's quality menu changes one title.",
@@ -353,7 +434,7 @@ internal fun SettingsPageContent(
                 val sp = graph.speed
                 add(SRow.Go("Test connection speed",
                     graph.speedError ?: sp?.let { app.aurora.silo.speedVerdict(it.kbps) } ?: "Measures the link to your Silo server. Auto quality uses it to pick between 4K and a smaller stream.",
-                    when { graph.speedTesting -> "Testing"; sp != null -> (if (sp.lowerBound) "Over " else "") + app.aurora.silo.speedText(sp.kbps); else -> "" }) { graph.testSpeed(true) })
+                    when { graph.speedTesting -> "Testing"; sp != null -> (if (sp.lowerBound) "Over " else "") + app.aurora.silo.speedText(sp.kbps); else -> "Start" }) { graph.testSpeed(true) })
                 data.connection?.learnedLimit?.takeIf { it.kbps > 0 }?.let { l ->
                     add(SRow.Go("Limit learned from buffering", "Auto stays under ${kbpsText(l.kbps)} on this link" +
                         (seenWhen(l.expiresAt)?.let { w -> " until ${w.removePrefix("on ")}" } ?: "") + ". Press OK to forget it and aim high again.", "Forget") {
@@ -373,7 +454,7 @@ internal fun SettingsPageContent(
                 remotePick(SettingKeys.METADATA_LANG, "Title and description language", "The language of titles, descriptions and artwork, when Silo has it.", langs("Server default"))?.let(::add)
                 if (remote.isEmpty() && !data.loading) add(SRow.Go("Languages", "This server keeps no language settings for profiles. The player's audio and subtitle menus still work.", "") {})
                 add(SRow.Head("Look"))
-                add(SRow.Go("Subtitle style", "Size, font, colour, background and position.", "") { nav.go(Route.SubtitleStyle) })
+                add(SRow.Go("Subtitle style", "Size, font, colour, background and position.", "", opens = true) { nav.go(Route.SubtitleStyle) })
             }
             "devices" -> {
                 if (data.devices.isEmpty() && !data.loading) add(SRow.Go("No devices yet", "Devices show here once they play something on this profile.", "") {})
@@ -403,11 +484,13 @@ internal fun SettingsPageContent(
             }
             "interface" -> {
                 add(local("titles", "Titles under posters", "Shows each title's name under its poster in All Films, All Series, filters and lists.", onOff, b(s.posterTitles)) { s.posterTitles = it == "on" })
+                add(local("facts", "Facts on Home and title pages", "One line keeps the picture in front: year, length, rating and one score. Everything adds all scores, your match, moods and the cast. Details on a title page always has it all.",
+                    listOf("line" to "One line", "all" to "Everything"), if (s.fullFacts) "all" else "line") { s.fullFacts = it == "all" })
                 add(local("scores", "Show critic and audience scores", "IMDb, Rotten Tomatoes and Metacritic on the billboard and title pages, when Silo has them.", onOff, b(s.showScores)) { s.showScores = it == "on" })
                 add(local("cardscore", "Score on cards", "Draws one score on every poster and card. Best available takes IMDb, then the Tomatometer, then TMDB. A title your server has no score for shows none. Children's profiles never show scores.",
                     listOf("off" to "Off", "imdb" to "IMDb", "rt" to "Rotten Tomatoes", "best" to "Best available"), s.scoreOnCards) { s.scoreOnCards = it })
-                add(local("look", "Look", "Aurora draws northern light across every page and marks progress in green. Classic is the plain dark ground and red accent of earlier versions. Classic stays for good: a new look never replaces the old one.",
-                    listOf("aurora" to "Aurora", "classic" to "Classic"), s.look) { s.look = it; app.aurora.tv.ui.theme.Look.classic = it == "classic" })
+                add(SRow.Go("Look", "Six rooms to watch in: Aurora, Daylight, Picture House, Noir, Neon and Classic. Try one on by standing on it.",
+                    app.aurora.silo.look.Looks.adult(s.look).name, opens = true) { nav.go(Route.Looks(kids = false)) })
                 add(local("lift", "Pages open from the card", "A title's page grows out of the card you pressed, and folds back into it on Back. Off: pages fade. Reduce motion switches this off too. Speed on this Fire TV counts the frames of every page turn.", onOff, b(s.pageLift)) {
                     s.pageLift = it == "on"; app.aurora.tv.ui.nav.Lift.on = s.pageLift
                 })
@@ -418,9 +501,9 @@ internal fun SettingsPageContent(
                 add(local("season", "Seasonal touches", "Snow in the Lounge in December. The advent calendar hangs either way.", onOff, b(s.seasonal)) { s.seasonal = it == "on" })
                 add(local("ok", "OK on a title", "Open its page to check scores and languages first, or start it at once. The Play key always plays.",
                     listOf("details" to "Open the title page", "play" to "Play at once"), s.okAction) { s.okAction = it })
-                add(SRow.Go("Kids mode", "A Home made for a child, and a check on every list: nothing above the age band you choose, and no horror. On by default for a kids profile.",
+                add(SRow.Go("Kids mode", "A Home made for a child. Nothing above the age you choose, and no horror.",
                     if (graph.kids) "On" else "Off") { nav.go(Route.KidsSetup) })
-                add(SRow.Go("Simple mode", "Big cards, a thick focus border, OK plays at once and no menus. For small children, and for anyone who finds the full app hard. A PIN leaves it.", if (s.simpleMode) "On" else "Off") { nav.go(Route.SimpleSetup) })
+                add(SRow.Go("Simple mode", "Big cards, no menus, and OK plays at once. For small children, or anyone who wants less. A PIN leaves it.", if (s.simpleMode) "On" else "Off") { nav.go(Route.SimpleSetup) })
                 add(web("Menu and card buttons", "The web app's menu order and card buttons. The Fire TV keeps its own side menu."))
             }
             "title-pages" -> {
@@ -451,7 +534,7 @@ internal fun SettingsPageContent(
                 add(web("Contrast, dates and app language", "These change Silo's web app. The Fire TV follows its own system settings."))
             }
             "home-screen" -> {
-                add(SRow.Go("Home rows", "Hide rows you never use, add rows from your server's gallery, make rows of your own and put your favourites first.", "") { nav.go(Route.HomeRows) })
+                add(SRow.Go("Home rows", "Hide rows you never use, add rows from your server's gallery, make rows of your own and put your favourites first.", "", opens = true) { nav.go(Route.HomeRows) })
                 add(local("opens", "Home opens on", "What you are watching puts the title in progress on the billboard with Resume in focus, so one press carries on. A pick for you shows your server's featured title there, as before.",
                     listOf("resume" to "What you are watching", "pick" to "A pick for you"), s.homeOpens) { s.homeOpens = it })
                 add(local("tonight", "Tonight on Home", "A strip under Continue Watching with what is on air, a film for this evening and when it would end, today's advent door, your saga and the Lounge's games.", onOff, b(s.tonightStrip)) { s.tonightStrip = it == "on" })
@@ -485,10 +568,10 @@ internal fun SettingsPageContent(
                     listOf("apart" to "In their own category", "mixed" to "Mixed in everywhere"), if (s.foreignApart) "apart" else "mixed") { s.foreignApart = it == "apart" })
             }
             "personalize" -> {
-                add(SRow.Go("Your taste", "What Silo has learned from your favourites, ratings and what you finish.", "") { nav.go(Route.Taste) })
-                add(SRow.Go("Pick favourites", "Tick well-known titles you love. Three or more start rows of your own on Home.", "") { nav.go(Route.TasteSeed) })
+                add(SRow.Go("Your taste", "What Silo has learned from your favourites, ratings and what you finish.", "", opens = true) { nav.go(Route.Taste) })
+                add(SRow.Go("Pick favourites", "Tick well-known titles you love. Three or more start rows of your own on Home.", "", opens = true) { nav.go(Route.TasteSeed) })
                 add(local("match", "Show match and why", "\"94% match\" and the reason for each pick, on the billboard and title pages. Worked out on this Fire TV from what you watch and rate.", onOff, b(s.showMatch)) { s.showMatch = it == "on" })
-                if (f.hiddenList) add(SRow.Go("Not interested", "Titles you hid from recommendations. In My List, sort by Hidden to bring one back.", "") { nav.go(Route.Main(Tab.MyList)) })
+                if (f.hiddenList) add(SRow.Go("Not interested", "Titles you hid from recommendations. In My List, sort by Hidden to bring one back.", "", opens = true) { nav.go(Route.Main(Tab.MyList)) })
                 remotePick(SettingKeys.AUTO_REQUEST, "Request titles I add to My List", "A title your server doesn't have yet goes to Requests when you save it.", listOf(yes to "On", no to "Off"))?.let(::add)
             }
             "connect-apps" -> {
@@ -599,7 +682,7 @@ internal fun SettingsPageContent(
                 data.identities.forEach { add(SRow.Go(it.providerName.ifBlank { "Linked sign-in" }, listOf(it.displayName, it.username, it.email).firstOrNull { s -> s.isNotBlank() }.orEmpty(), "Linked") {}) }
                 add(SRow.Head("${Brand.NAME}"))
                 if (Brand.UPDATES) PendingUpdate.offer?.let { o -> add(SRow.Go("Update ready: ${Brand.NAME} ${o.release.version.removePrefix("v")}", "Press OK to see what's new and install it.", "Install") { nav.go(Route.Main(Tab.Settings)) }) }
-                if (f.issues != null) add(SRow.Go("Your reports", "Problems you reported, and what your server owner said. Say when one is fixed.", "") { nav.go(Route.Reports) })
+                if (f.issues != null) add(SRow.Go("Your reports", "Problems you reported, and what your server owner said. Say when one is fixed.", "", opens = true) { nav.go(Route.Reports) })
             }
             "app" -> {
                 // A store build has no updater: the store brings new versions.
@@ -636,26 +719,48 @@ internal fun SettingsPageContent(
         }
     }
 
+    fun door(id: String, inside: Boolean = false) = SettingsPages.byId.getValue(id).let { p -> SRow.Door(p, SettingsPages.whole[id]?.takeIf { inside } ?: p.title) { nav.go(Route.SettingsPage(p.id)) } }
+    // Where each result comes from, said under its name.
+    val from = HashMap<SRow, String>()
+    val rows: List<SRow> = when {
+        hub != null -> {
+            val pages = hub.pages.associateWith(::rowsOf)
+            hub.lines.flatMap { line ->
+                val at = line.substringBefore('/')
+                when {
+                    '/' !in line -> listOf(door(line, inside = true))
+                    line.endsWith("/") -> pages.getValue(at)
+                    else -> pages.getValue(at).filter { it.key == line.substringAfter('/') }
+                }
+            }
+        }
+        id == FIND_SETTING -> (SettingsPages.searched.flatMap { p -> rowsOf(p).filter { it !is SRow.Head }.onEach { from[it] = SettingsPages.byId.getValue(p).title } } + SettingsPages.all.map { door(it.id).also { d -> from[d] = "Page" } })
+            .map { it to SettingsPages.match(it, query) }.filter { it.second > 0 }.sortedByDescending { it.second }.map { it.first }.distinctBy { it.key }.take(12)
+        else -> rowsOf(id)
+    }
+    val page = SettingsPages.byId[id]
+
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.padding(start = start, top = G.safeTop + 6.dp).width(width)) {
-            if (full) T(page.section.title.uppercase(), Type.caption.copy(letterSpacing = 1.2.sp))
-            Row(verticalAlignment = Alignment.Bottom) {
-                T(page.title, if (full) Type.page else Type.title)
-                if (data.loading) { Gap(w = 14.dp); Spinner(18.dp, G.muted) }
+        Column(Modifier.padding(start = start, top = G.safeTop + 8.dp).width(width)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                T(page?.title ?: hub?.title ?: if (query.isBlank()) "Find a setting" else if (rows.isEmpty()) "No setting for \u201c${query.trim()}\u201d" else "Settings for \u201c${query.trim()}\u201d", if (full) Type.page else Type.title)
+                if (data.loading) { Gap(w = 16.dp); Spinner(18.dp, G.muted) }
             }
             Gap(h = 4.dp)
-            T(page.blurb + if (full) " For ${graph.store.profile?.name ?: "this profile"}." else "", Type.meta)
-            Gap(h = 14.dp)
+            T((page?.blurb ?: hub?.blurb ?: if (query.isBlank()) "Type a word: autoplay, captions, theme." else if (rows.isEmpty()) "Try one shorter word." else "Press one to change it here.")
+                + if (full) " For ${graph.store.profile?.name ?: "this profile"}." else "", Type.meta)
+            Gap(h = 16.dp)
             LazyColumn(Modifier.fillMaxWidth().onFocusChanged { listFocused = it.hasFocus }, verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 80.dp)) {
                 itemsIndexed(rows, key = { i, r -> "$i:${r.title}" }) { i, r ->
                     val firstFocusable = rows.indexOfFirst { it !is SRow.Head }
                     Box(if (i == firstFocusable) Modifier.focusRequester(first) else Modifier) {
                         when (r) {
-                            is SRow.Head -> Column { Gap(h = 10.dp); T(r.title, Type.title) ; Gap(h = 2.dp) }
-                            is SRow.Go -> SettingRow(r.title, r.help, r.value, helpOnFocus = r.quiet, onClick = r.onClick)
+                            is SRow.Head -> Column { Gap(h = 8.dp); T(r.title, Type.title) ; Gap(h = 2.dp) }
+                            is SRow.Go -> SettingRow(r.title, from[r] ?: r.help, r.value, helpOnFocus = from[r] == null, door = r.opens, onClick = r.onClick)
+                            is SRow.Door -> SettingRow(r.title, r.page.blurb, "", door = true, onClick = r.onClick)
                             is SRow.Pick -> {
                                 val ch = r.choice
-                                SettingRow(ch.title, ch.help, ch.options.firstOrNull { it.first == ch.current }?.second ?: ch.current, helpOnFocus = true) { open = ch }
+                                SettingRow(ch.title, from[r] ?: ch.help, ch.options.firstOrNull { it.first == ch.current }?.second ?: ch.current, helpOnFocus = from[r] == null) { open = ch }
                             }
                         }
                     }
@@ -668,7 +773,7 @@ internal fun SettingsPageContent(
         val a = actions
         OptionPanel(a?.title, a?.options.orEmpty(), null, ticks = false, onPick = { v -> a?.run?.invoke(v) }) { actions = null }
         OptionPanel(if (server) "Sign out of this server?" else null,
-            listOf("change" to "Sign out and enter a new address", "keep" to "Stay signed in"), null, onPick = { v ->
+            listOf("keep" to "Stay signed in", "change" to "Sign out and enter a new address"), null, ticks = false, onPick = { v ->
                 if (v == "change") scope.launch {
                     runCatching { graph.silo.logout() }
                     graph.forgetHome(); graph.profileChanged()
@@ -707,20 +812,20 @@ private fun ProviderCodePanel(p: WatchProvider, code: ProviderDeviceAuth, c: Cat
         }
     }
     val focus = remember { FocusRequester() }
-    Box(Modifier.fillMaxSize().background(Color(0xF20F0F10)).focusRequester(focus).focusable(), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().background(G.ground.copy(alpha = 0.96f)).focusRequester(focus).focusable(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             T("Connect ${p.name}", Type.headline)
-            Gap(h = 18.dp)
+            Gap(h = 16.dp)
             T("On your phone or computer, go to", Type.body, align = TextAlign.Center)
             Gap(h = 4.dp)
             T(code.url.removePrefix("https://").removePrefix("http://"), Type.title, align = TextAlign.Center)
-            Gap(h = 18.dp)
+            Gap(h = 16.dp)
             T("and enter", Type.body, align = TextAlign.Center)
-            Gap(h = 6.dp)
+            Gap(h = 8.dp)
             T(code.userCode, Type.display.copy(letterSpacing = 6.sp), align = TextAlign.Center)
             Gap(h = 24.dp)
             val n = note
-            if (n == null) Row(verticalAlignment = Alignment.CenterVertically) { Spinner(18.dp, G.muted); Gap(w = 10.dp); T("Waiting for ${p.name}…", Type.meta) }
+            if (n == null) Row(verticalAlignment = Alignment.CenterVertically) { Spinner(18.dp, G.muted); Gap(w = 12.dp); T("Waiting for ${p.name}…", Type.meta) }
             else T(n, Type.meta, align = TextAlign.Center)
             Gap(h = 8.dp)
             T("Back cancels.", Type.caption)

@@ -125,7 +125,7 @@ class Graph(context: Context) {
     /** Set when the server ends the session; the root returns to sign-in and clears it. */
     var signedOut by mutableStateOf(false)
 
-    val settings = Settings(app.getSharedPreferences(Brand.KEY + "-settings", Context.MODE_PRIVATE)).also { it.load(store.profile?.id); Motion.refresh(app, it.reduceMotion); Aura.on = it.artColour; Look.classic = it.look == "classic"; Lift.on = it.pageLift }
+    val settings = Settings(app.getSharedPreferences(Brand.KEY + "-settings", Context.MODE_PRIVATE)).also { it.load(store.profile?.id); Motion.refresh(app, it.reduceMotion); Aura.on = it.artColour; Lift.on = it.pageLift }
         .also { st -> Discovery.foreignApart = { st.foreignApart } }
 
     /** Sagas, history and the advent calendar, shared by the Lounge's pages. */
@@ -136,7 +136,7 @@ class Graph(context: Context) {
     val faces by lazy { Faces(this) }
 
     /** Call after choosing a profile: settings and caches are per profile. */
-    fun profileChanged() { Listed.now.clear(); restartLive(); featuresKey = null; features = ServerFeatures(); settings.load(store.profile?.id); Motion.refresh(app, settings.reduceMotion); Aura.on = settings.artColour; Look.classic = settings.look == "classic"; Lift.on = settings.pageLift; Aura.rest(); lounge.forget(); networks.forget(); kidsBook.forget(); memHome = null; PagedCache.clear(); RowsMemo.clear(); DetailsMemo.clear(); TileArt.clear(); SearchMemo.results = null }
+    fun profileChanged() { Listed.now.clear(); restartLive(); featuresKey = null; features = ServerFeatures(); settings.load(store.profile?.id); Motion.refresh(app, settings.reduceMotion); Aura.on = settings.artColour; dress(); Lift.on = settings.pageLift; Aura.rest(); lounge.forget(); networks.forget(); kidsBook.forget(); memHome = null; PagedCache.clear(); RowsMemo.clear(); DetailsMemo.clear(); TileArt.clear(); SearchMemo.results = null }
 
     /** Outlives any screen: used for reports that must reach the server after a page closes. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -152,6 +152,10 @@ class Graph(context: Context) {
 
     /** True while this profile browses in Kids mode: on by choice, or by default for a kids profile. */
     val kids: Boolean get() = when (settings.kidsMode) { "on" -> true; "off" -> false; else -> store.profile?.isChild == true }
+    /** Puts on the look the profile chose, or the child's own in Kids mode. */
+    fun dress() { Look.id = settings.look; Look.child(settings.kidsLook.takeIf { kids }) }
+    init { dress() }
+
     /** A grown-up answered the sum: the full settings are open until Home shows again. */
     var grownUp by mutableStateOf(false)
     private val kidsLevel get() = Kids.level(settings.kidsLevel)
@@ -167,6 +171,7 @@ class Graph(context: Context) {
 
     /** Kids mode went on or off, or its age band moved: everything kept for the other view is dropped. */
     fun kidsChanged() {
+        dress()
         PagedCache.clear(); RowsMemo.clear(); DetailsMemo.clear(); TileArt.clear()
         memHome = null; lounge.forget(); networks.forget(); studios.forget(); kidsBook.forget()
         homeTick++

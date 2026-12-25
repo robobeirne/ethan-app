@@ -6,6 +6,8 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onRoot
@@ -80,7 +82,7 @@ class LibraryTabsScreenTest {
     }.orEmpty()
 
     private fun snap(name: String) = rule.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
-    private fun has(text: String) = rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+    private fun has(text: String) = rule.onAllNodesWithText(text, substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty()
     private fun labelled(text: String) = rule.onAllNodes(hasContentDescription(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
 
     @Test fun theSeriesPageOpensOnHomeWithTheStrip() {
@@ -132,9 +134,9 @@ class LibraryTabsScreenTest {
 
     @Test fun aSeriesPageMarksTheWholeSeries() {
         show(Route.Details("s1")); settle(1500)
-        assertTrue("the series page has its own button: ${texts()}", has("Mark watched"))
+        assertTrue("the series page has its own button: ${texts()}", rule.onAllNodesWithContentDescription("Mark series watched").fetchSemanticsNodes().isNotEmpty())
         snap("241-series-mark-watched")
-        rule.onNodeWithText("Mark watched").performClick(); settle(1500)
+        rule.onNodeWithContentDescription("Mark series watched").performClick(); settle(1500)
         assertTrue("it asks first: ${texts()}", has("Mark every episode watched"))
         snap("242-series-mark-ask")
         rule.onNodeWithText("Cancel").performClick(); settle(800)

@@ -65,7 +65,7 @@ class RcPartBTest {
     /** "Who's watching?" opened from the profile's page with nothing in focus, so the first Back did nothing. */
     @Test fun whosWatchingOpensWithAProfileInFocusAndBackLeavesAtOnce() {
         show(Route.Main(Tab.You))
-        rule.onNodeWithText("SWITCH PROFILE").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus); settle(600)
+        // Your own face opens the door to the others.
         key(Key.Enter, 3000)
         assertTrue("${panes()}", "Who's watching" in panes())
         assertTrue("a profile holds focus: ${focusedLabel()}", focusedLabel() != "nothing")

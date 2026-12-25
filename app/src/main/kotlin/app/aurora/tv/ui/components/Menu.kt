@@ -9,6 +9,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,6 +36,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import app.aurora.silo.Catalog
@@ -60,13 +63,11 @@ class MenuAction(val label: String, val icon: ImageVector?, val run: () -> Unit)
  */
 @Composable
 fun ActionPanel(item: Item?, actions: List<MenuAction>, onClose: () -> Unit) {
-    AnimatedVisibility(item != null, enter = fadeIn(tween(G.fast)), exit = fadeOut(tween(G.fast))) {
-        Box(Modifier.fillMaxSize().background(Color(0x99000000)))
-    }
+    SideShade(item != null, 372.dp)
     AnimatedVisibility(
         item != null, Modifier.fillMaxSize(),
-        enter = slideInHorizontally(tween(G.normal)) { it / 3 } + fadeIn(tween(G.normal)),
-        exit = slideOutHorizontally(tween(G.fast)) { it / 3 } + fadeOut(tween(G.fast)),
+        enter = sideIn(),
+        exit = sideOut(),
     ) {
         val it = item ?: return@AnimatedVisibility
         val first = remember { FocusRequester() }
@@ -77,26 +78,27 @@ fun ActionPanel(item: Item?, actions: List<MenuAction>, onClose: () -> Unit) {
         Row(Modifier.fillMaxSize()) {
             Spacer(Modifier.weight(1f))
             Column(
-                Modifier.fillMaxHeight().width(340.dp)
-                    .background(Brush.horizontalGradient(listOf(Color(0xF21C1C1E), Color(0xFA161618))))
-                    .padding(horizontal = 28.dp, vertical = G.safeTop + 8.dp)
-                    .modal(),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                Modifier.fillMaxHeight().width(372.dp)
+                    .modal()
+                    // Long menus scroll: the last line is as reachable as the first.
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 24.dp, vertical = G.safeTop),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                TitleArt(it, maxWidth = 220.dp, height = 56.dp)
+                TitleArt(it, maxWidth = 220.dp, height = 48.dp, modifier = Modifier.padding(start = 16.dp))
                 Gap(h = 4.dp)
-                MetaLine(it, audio = false)
-                Gap(h = 14.dp)
+                FactLine(it, Modifier.padding(start = 16.dp))
+                Gap(h = 8.dp)
                 actions.forEachIndexed { i, a ->
-                    Focusable({ a.run(); onClose() }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp), scale = 1f, ring = false,
+                    Focusable({ a.run(); onClose() }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(G.rCard), scale = 1f, ring = false,
                         focusRequester = if (i == 0) first else null) { f ->
                         Row(
-                            Modifier.fillMaxWidth().height(42.dp).background(if (f) G.focus else Color.Transparent).padding(horizontal = 14.dp),
+                            Modifier.fillMaxWidth().height(38.dp).background(if (f) G.focus else Color.Transparent).padding(horizontal = 16.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) { a.icon?.let { ic -> Icon(ic, 18.dp, if (f) Color.Black else G.inkDim) } }
+                            Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) { a.icon?.let { ic -> Icon(ic, 18.dp, if (f) G.onFocus else G.inkDim) } }
                             Gap(w = 12.dp)
-                            T(a.label, Type.label, color = if (f) Color.Black else G.ink, maxLines = 2)
+                            T(a.label, Type.label, color = if (f) G.onFocus else G.ink, maxLines = 2)
                         }
                     }
                 }
@@ -120,6 +122,8 @@ fun cardActions(
     hide: (String) -> Unit,
     refresh: () -> Unit,
     canClearProgress: Boolean = false,
+    /** Puts back a card [hide] took away, when the viewer undoes it. */
+    unhide: (String) -> Unit = {},
 ): List<MenuAction> = buildList {
     // Every server action says how it went: a silent failure looks like a broken remote.
     fun send(done: String, block: suspend () -> Unit) = scope.launch {
@@ -142,24 +146,31 @@ fun cardActions(
         val nextUp = row.isNextUpRow || (row.id == MERGED_ROW && item.resumeSeconds <= 0.0)
         val surface = if (nextUp) "next_up" else "continue_watching"
         add(MenuAction(if (nextUp) "Remove from Next Up" else "Remove from Continue Watching", Icons.close) {
-            hide("${row.id}|${item.id}")
-            send(if (nextUp) "Removed from Next Up" else "Removed from Continue Watching") { catalog.dismiss(surface, item) }
+            val key = "${row.id}|${item.id}"
+            hide(key)
+            Undo.later(if (nextUp) "Removed from Next Up" else "Removed from Continue Watching", back = { unhide(key) }, done = refresh) { catalog.dismiss(surface, item) }
         })
     }
     if (resumable && !item.isSeries && canClearProgress) add(MenuAction("Clear progress", Icons.restart) {
         // Keeps watched state and history: only the resume point goes, and the card leaves Continue Watching.
-        if (row != null && row.isResumeRow) hide("${row.id}|${item.id}")
-        send("Progress cleared") { catalog.clearProgress(item.id) }
+        val key = row?.takeIf { it.isResumeRow }?.let { "${it.id}|${item.id}" }
+        key?.let(hide)
+        Undo.later("Progress cleared", back = { key?.let(unhide) }, done = refresh) { catalog.clearProgress(item.id) }
     })
     val watched = item.played
     add(MenuAction(if (watched) "Mark as unwatched" else "Mark as watched", Icons.check) {
-        val mark = { send(if (watched) "Marked as unwatched" else "Marked as watched") { catalog.setWatched(item.id, !watched) }; Unit }
+        fun set(on: Boolean, then: () -> Unit) = scope.launch {
+            runCatching { catalog.setWatched(item.id, on) }.onSuccess { then() }.onFailure { Toast.show("Couldn't reach Silo. Try again.") }
+            refresh()
+        }
+        val mark = { set(!watched) { Undo.after(if (watched) "Marked as unwatched" else "Marked as watched") { set(watched) {} } }; Unit }
         // A whole series changes many episodes in one press: ask first.
         if (item.isSeries) Confirm.ask(seriesMarkTitle(item.title, !watched), seriesMarkDetail(!watched), seriesMarkYes(!watched) to mark) else mark()
     })
     if (!item.isEpisode) add(MenuAction("Not interested", Icons.eyeOff) {
-        hide("*|${item.detailTarget}")
-        send("Hidden from your recommendations") { catalog.setNotInterested(item.detailTarget, true); app.aurora.tv.AuroraApp.forgetTaste() }
+        val key = "*|${item.detailTarget}"
+        hide(key)
+        Undo.later("Hidden from your suggestions", back = { unhide(key) }, done = refresh) { catalog.setNotInterested(item.detailTarget, true); app.aurora.tv.AuroraApp.forgetTaste() }
     })
 }
 
@@ -176,19 +187,17 @@ fun OptionPanel(
     notes: Map<String, String> = emptyMap(),
     onClose: () -> Unit,
 ) {
-    AnimatedVisibility(title != null, enter = fadeIn(tween(G.fast)), exit = fadeOut(tween(G.fast))) {
-        Box(Modifier.fillMaxSize().background(Color(0x99000000)))
-    }
+    SideShade(title != null, 320.dp)
     AnimatedVisibility(
         title != null, Modifier.fillMaxSize(),
-        enter = slideInHorizontally(tween(G.normal)) { it / 3 } + fadeIn(tween(G.normal)),
-        exit = slideOutHorizontally(tween(G.fast)) { it / 3 } + fadeOut(tween(G.fast)),
+        enter = sideIn(),
+        exit = sideOut(),
     ) {
         val sel = remember { FocusRequester() }
         BackHandler { onClose() }
         Row(Modifier.fillMaxSize()) {
             Spacer(Modifier.weight(1f))
-            Column(Modifier.fillMaxHeight().width(320.dp).background(Color(0xFA18181A)).padding(top = G.safeTop + 8.dp, start = 24.dp, end = 24.dp)) {
+            Column(Modifier.fillMaxHeight().width(320.dp).padding(top = G.safeTop + 8.dp, start = 24.dp, end = 24.dp)) {
                 T(title.orEmpty(), Type.title)
                 Gap(h = 12.dp)
                 androidx.compose.foundation.lazy.LazyColumn(Modifier.modal(), verticalArrangement = Arrangement.spacedBy(2.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 80.dp)) {
@@ -196,15 +205,15 @@ fun OptionPanel(
                         val (value, label) = options[i]
                         val isSel = value == selected || (selected == null && i == 0)
                         val ticked = if (checked != null) value in checked else isSel && ticks
-                        Focusable({ onPick(value); if (checked == null) onClose() }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp), scale = 1f, ring = false,
+                        Focusable({ onPick(value); if (checked == null) onClose() }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(G.rCard), scale = 1f, ring = false,
                             focusRequester = if (isSel) sel else null, label = if (checked != null) "$label, ${if (ticked) "in" else "not in"}" else null) { f ->
                             val note = notes[value]
                             Row(Modifier.fillMaxWidth().height(if (note == null) 38.dp else 54.dp).background(if (f) G.focus else Color.Transparent).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
-                                    T(label, Type.label, color = if (f) Color.Black else if (isSel || ticked) G.ink else G.inkDim, maxLines = 1)
-                                    if (note != null) T(note, Type.meta, color = if (f) Color(0xCC000000) else G.inkDim, maxLines = 1)
+                                    T(label, Type.label, color = if (f) G.onFocus else if (isSel || ticked) G.ink else G.inkDim, maxLines = 1)
+                                    if (note != null) T(note, Type.meta, color = if (f) G.onFocusDim else G.inkDim, maxLines = 1)
                                 }
-                                if (ticked) Icon(Icons.check, 16.dp, if (f) Color.Black else G.accent)
+                                if (ticked) Icon(Icons.check, 16.dp, if (f) G.onFocus else G.accent)
                             }
                         }
                     }
@@ -222,7 +231,7 @@ fun seriesMarkDetail(watched: Boolean) =
 fun seriesMarkYes(watched: Boolean) = if (watched) "Mark every episode watched" else "Mark every episode unwatched"
 
 /** One question, asked before a press changes a lot at once. */
-class Ask(val title: String, val detail: String, val choices: List<Pair<String, () -> Unit>>, val returnTo: FocusRequester?)
+class Ask(val title: String, val detail: String, val choices: List<Pair<String, () -> Unit>>, val returnTo: FocusRequester?, val stay: String = "Cancel")
 
 /**
  * Asks before a whole series or season is marked. Cancel has focus first, so a second
@@ -232,8 +241,9 @@ object Confirm {
     var current by androidx.compose.runtime.mutableStateOf<Ask?>(null)
         private set
 
-    fun ask(title: String, detail: String, vararg choices: Pair<String, () -> Unit>) {
-        current = Ask(title, detail, choices.toList(), FocusTrail.origin ?: FocusTrail.last)
+    /** [stay] names the button which changes nothing, and which has the focus. */
+    fun ask(title: String, detail: String, vararg choices: Pair<String, () -> Unit>, stay: String = "Cancel") {
+        current = Ask(title, detail, choices.toList(), FocusTrail.origin ?: FocusTrail.last, stay)
     }
 
     fun close() { current = null }
@@ -258,17 +268,21 @@ object Confirm {
                 }
             }
         }
+        // The question rises into place, as everything a press calls up does.
+        val rise = remember(a) { androidx.compose.animation.core.Animatable(0f) }
+        LaunchedEffect(a) { rise.animateTo(1f, app.aurora.tv.ui.theme.Motion.soft()) }
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Column(
-                Modifier.width(520.dp).background(Color(0xFA1C1C1E), RoundedCornerShape(14.dp)).padding(28.dp)
+                Modifier.graphicsLayer { alpha = rise.value.coerceIn(0f, 1f); val z = 0.94f + 0.06f * rise.value; scaleX = z; scaleY = z }
+                    .width(520.dp).background(G.panel, RoundedCornerShape(G.rPanel)).padding(32.dp)
                     .focusProperties { onExit = { cancelFocusChange() } }.focusGroup(),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 T(a.title, Type.title, maxLines = 3)
                 T(a.detail, Type.body, maxLines = 4)
-                Gap(h = 6.dp)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PillButton("Cancel", onClick = { close() }, focusRequester = first)
+                Gap(h = 8.dp)
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    PillButton(a.stay, onClick = { close() }, focusRequester = first)
                     a.choices.forEach { (label, run) -> PillButton(label, onClick = { close(); run() }) }
                 }
             }
