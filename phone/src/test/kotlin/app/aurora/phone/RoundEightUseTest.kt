@@ -85,13 +85,15 @@ abstract class RoundEightUseBase(protected val device: String) {
         into()
         val dots = SemanticsMatcher("the dots of a card") { it.config.getOrNull(SemanticsProperties.ContentDescription)?.any { d -> d.startsWith("Options for") } == true }
         rule.waitUntilAtLeastOneExists(dots, 10_000); rule.waitForIdle()
+        val stood = boxes(words("Resume") and hasClickAction()).first().top
         rule.onAllNodes(dots and hasClickAction()).onFirst().performClick(); rule.waitForIdle()
         waitFor("Remove from Continue watching"); tap("Remove from Continue watching"); waitFor("Undo"); rule.mainClock.advanceTimeBy(800); rule.waitForIdle(); snap("undo")
         val pill = boxes(hasText("Undo")).last()
         val row = boxes(dots).first()
         assertTrue("the line under the card ends over the pill: $row, $pill", row.bottom <= pill.top + 14 * rule.density.density)
         tap("Undo"); gone("Removed from Continue watching"); rule.mainClock.advanceTimeBy(800); rule.waitForIdle()
-        assertTrue("and the page goes back: $row, ${boxes(dots)}", boxes(dots).first().top >= row.top - 2)
+        // Measured at the button above the row: with one card more or fewer the cards change their size, and the line under them its height.
+        assertEquals("and the page goes back", stood, boxes(words("Resume") and hasClickAction()).first().top, 2f)
     }
 
     /** A series' menu marks a season in one step and says as what; the whole series is there as well. */
