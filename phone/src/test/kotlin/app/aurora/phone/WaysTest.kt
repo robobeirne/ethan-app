@@ -87,12 +87,17 @@ abstract class WaysBase(private val device: String) {
         rule.waitUntilAtLeastOneExists(dots, 10_000)
         val name = rule.onAllNodes(dots).onFirst().fetchSemanticsNode().config[SemanticsProperties.ContentDescription].first()
         fun left() = shows(hasContentDescription(name))
-        tap(hasContentDescription(name))
+        // A real touch, so the app knows where the finger was and keeps its notice off that row.
+        val card = rule.onAllNodes(hasContentDescription(name) and hasClickAction()).onFirst()
+        val row = card.fetchSemanticsNode().boundsInRoot
+        card.performClick(); rule.waitForIdle()
         waitFor("Remove from Continue watching")
         tap(hasText("Remove from Continue watching"))
         waitFor("Undo")
         rule.waitUntil(5_000) { rule.waitForIdle(); !left() }
         snap("undo")
+        val notice = rule.onAllNodes(hasText("Undo")).onFirst().fetchSemanticsNode().boundsInRoot
+        assertFalse("the notice $notice covers the row at $row", notice.top < row.bottom + row.height * 2 && notice.bottom > row.top)
         waitFor("Undo"); tap("Undo")
         rule.waitUntil(5_000) { rule.waitForIdle(); left() }
     }

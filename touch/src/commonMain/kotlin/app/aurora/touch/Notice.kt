@@ -79,7 +79,7 @@ object Notice {
 
     private fun put(l: Line) {
         settle()
-        high = touched > 0.7f
+        high = touched > 0.6f
         line = l
     }
 
