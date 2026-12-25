@@ -1,10 +1,12 @@
 package app.aurora.silo.look
 
+import app.aurora.silo.discover.KidsLevel
+
 /** The faces a look sets its words in. Each app maps these to its own font files. */
 enum class Face { Letters, Narrow, Serif, Wide, Round, Book, Grid }
 
 /** What a look paints behind its pages. */
-enum class Scene { Plain, Aurora, Paper, Velvet, Blinds, Horizon, Night, Sea, Space, Jungle, Sweets }
+enum class Scene { Plain, Aurora, Paper, Velvet, Blinds, Horizon, Night, Sea, Space, Jungle, Sweets, Concert, Pitch, Blocks, City }
 
 /**
  * One look of the whole app, as plain numbers, so the TV, the phone and the iPhone wear the same.
@@ -45,7 +47,7 @@ class LookSpec(
     val line: Long? = null,
     /** How wide a film's own card stands on a television, in dp, and how wide a poster does. */
     val wide: Int = 164, val poster: Int = 104,
-    /** Pictures in the wide frame of the cinema: black above and below the big one, and cards cut to match. A television's look. */
+    /** A film card is cut to the wide frame of the cinema on a television, and red marks what you press. */
     val scope: Boolean = false,
     /** The names above rows: their size, and the air between their letters as a share of it. */
     val headingSize: Int = 20, val headingAir: Float = 0f,
@@ -67,7 +69,15 @@ enum class Cut {
     /** Two corners swept round and two kept sharp, like a leaf. */
     Leaf,
     /** An edge of small scallops, like a biscuit. */
-    Scallop;
+    Scallop,
+    /** Two opposite corners cut off straight, like a pass on a ribbon. */
+    Pass,
+    /** Square at the top and drawn in at the foot, like the badge on a shirt. */
+    Crest,
+    /** Corners that go down in steps, as a round one does on a coarse screen. */
+    Pixel,
+    /** Four straight sides, none of them quite level: a frame of a comic. */
+    Frame;
 
     /** The outline of a card [w] by [h], whose look rounds corners by [corner]. All in one unit. */
     fun path(w: Float, h: Float, corner: Float): String {
@@ -92,6 +102,13 @@ enum class Cut {
                     "L${n(w - c + k)},${n(h - k)} Q${n(w - c)},${n(h)} ${n(w - c - e)},${n(h)} L${n(c + e)},${n(h)} Q${n(c)},${n(h)} ${n(c - k)},${n(h - k)} L${n(k)},${n(h - c + k)} Q0,${n(h - c)} 0,${n(h - c - e)} " +
                     "L0,${n(c + e)} Q0,${n(c)} ${n(k)},${n(c - k)} L${n(c - k)},${n(k)} Q${n(c)},0 ${n(c + e)},0 Z"
             }
+            Pass -> { val c = short * 0.16f; "M0,0 L${n(w - c)},0 L${n(w)},${n(c)} L${n(w)},${n(h)} L${n(c)},${n(h)} L0,${n(h - c)} Z" }
+            Crest -> { val c = short * 0.17f; val u = short * 0.07f; val e = short * 0.035f
+                "M${n(e)},0 L${n(w - e)},0 Q${n(w)},0 ${n(w)},${n(e)} L${n(w)},${n(h - u - e)} Q${n(w)},${n(h - u)} ${n(w - e)},${n(h - u + e * 0.4f)} L${n(w - c)},${n(h)} L${n(c)},${n(h)} L${n(e)},${n(h - u + e * 0.4f)} Q0,${n(h - u)} 0,${n(h - u - e)} L0,${n(e)} Q0,0 ${n(e)},0 Z" }
+            Pixel -> { val c = short * 0.045f; val d = c * 2
+                "M${n(d)},0 L${n(w - d)},0 L${n(w - d)},${n(c)} L${n(w - c)},${n(c)} L${n(w - c)},${n(d)} L${n(w)},${n(d)} L${n(w)},${n(h - d)} L${n(w - c)},${n(h - d)} L${n(w - c)},${n(h - c)} L${n(w - d)},${n(h - c)} L${n(w - d)},${n(h)} " +
+                    "L${n(d)},${n(h)} L${n(d)},${n(h - c)} L${n(c)},${n(h - c)} L${n(c)},${n(h - d)} L0,${n(h - d)} L0,${n(d)} L${n(c)},${n(d)} L${n(c)},${n(c)} L${n(d)},${n(c)} Z" }
+            Frame -> { val c = short * 0.045f; "M${n(c * 0.5f)},${n(c)} L${n(w)},0 L${n(w - c)},${n(h - c * 0.4f)} L0,${n(h)} Z" }
             Scallop -> {
                 // Whole scallops along each side, about a seventh of the short side wide, with the corners rounded by one more.
                 val want = short * 0.145f
@@ -134,7 +151,15 @@ enum class Sway {
     /** Swings from its top edge, like something on a vine. */
     Swing,
     /** Wobbles like jelly, then settles. */
-    Jelly;
+    Jelly,
+    /** Two short beats, and a rest. */
+    Beat,
+    /** Bounces, each time lower, like a ball let go. */
+    Bounce,
+    /** Up a step and down a step, with nothing in between. */
+    Hop,
+    /** Leans into the wind. */
+    Dash;
 
     /** The pose [t] of the way through the loop, 0 to 1. */
     fun at(t: Float): Pose {
@@ -145,6 +170,14 @@ enum class Sway {
             Bob -> Pose(dy = -2.6f * s, turn = 0.7f * kotlin.math.sin(2 * a))
             Drift -> Pose(dx = 1.6f * s, dy = -2.4f * (1f - kotlin.math.cos(a)) / 2f, turn = -0.9f * s)
             Swing -> Pose(turn = 1.5f * s, hang = 0f)
+            Beat -> {
+                fun hit(from: Float): Float { val q = (t - from) / 0.13f; return if (q > 0f && q < 1f) kotlin.math.sin(q * kotlin.math.PI.toFloat()) else 0f }
+                val z = 1f + 0.018f * hit(0.02f) + 0.012f * hit(0.17f)
+                Pose(wide = z, tall = z)
+            }
+            Bounce -> { val fade = (1f - t * 1.5f).coerceAtLeast(0f); Pose(dy = -3.8f * fade * fade * kotlin.math.abs(kotlin.math.sin(a * 2.5f))) }
+            Hop -> Pose(dy = if (t in 0.04f..0.16f || t in 0.24f..0.36f) -3f else 0f)
+            Dash -> Pose(dx = 2.4f * s * (1f - t), turn = -0.8f * s * (1f - t))
             Jelly -> { val fade = (1f - t * 1.6f).coerceAtLeast(0f); val q = 0.022f * fade * fade * kotlin.math.sin(a * 4); Pose(wide = 1f + q, tall = 1f - q) }
         }
     }
@@ -161,8 +194,8 @@ enum class Sway {
 
 /**
  * The looks. Aurora is the app's own. Classic is the plain dark ground and red accent of the first
- * releases and stays for good. The other four are each a different room; the five for children are
- * each a different place.
+ * releases and stays for good. The other four are each a different room; those for children are
+ * each a different place: five for small ones, and four more for the years from eight to twelve.
  */
 object Looks {
     val aurora = LookSpec(
@@ -214,7 +247,7 @@ object Looks {
         frameLine = listOf(0xFFFF5CA8, 0xFF3FE0FF),
     )
     val classic = LookSpec(
-        "classic", "Classic", "The wide frame of a cinema, black round it and one red line",
+        "classic", "Classic", "Pure black, the film from edge to edge, and one red",
         ground = 0xFF000000, surface = 0xFF1A1A1A, surfaceHi = 0xFF2B2B2B, panel = 0xFA141414,
         ink = 0xFFFFFFFF, inkDim = 0xFFCCCCCC, muted = 0xFFA0A0A0,
         accent = 0xFFFFFFFF, onAccent = 0xFF000000, line = 0xFFE8473B, corner = 2, control = 2, headings = Face.Narrow, wide = 208, poster = 116, scope = true,
@@ -269,15 +302,56 @@ object Looks {
         corner = 26, reading = Face.Round, names = Face.Round, cut = Cut.Scallop, sway = Sway.Jelly,
     )
 
+    val concert = LookSpec(
+        "concert", "On Stage", "A big show, a second before it starts",
+        ground = 0xFF150725, surface = 0xFF2B1346, surfaceHi = 0xFF3D1C61, panel = 0xFA1E0B33,
+        ink = 0xFFFFFFFF, inkDim = 0xFFEBDCFA, muted = 0xFFC2A9DE,
+        accent = 0xFFFF7AD3, onAccent = 0xFF33052A, accentTo = 0xFF8AECFF, focus = 0xFFFFC6EE, onFocus = 0xFF33052A,
+        corner = 10, names = Face.Wide, scene = Scene.Concert, haloOwn = true, halo = 0xFFFF4FC3, cut = Cut.Pass, sway = Sway.Beat, frameLine = listOf(0xFFFF7AD3, 0xFF8AECFF),
+        marks = listOf(0xFFFF7AD3, 0xFFB79CFF, 0xFF8AECFF, 0xFFFFE38A, 0xFF9BF5CF),
+    )
+    val pitch = LookSpec(
+        "pitch", "Match Day", "Floodlights on, wet grass, minutes to kick-off",
+        ground = 0xFF081625, surface = 0xFF13293F, surfaceHi = 0xFF1D3A56, panel = 0xFA0B1D30,
+        ink = 0xFFFFFFFF, inkDim = 0xFFD9E8F3, muted = 0xFFA3BACC,
+        accent = 0xFFC8FF4D, onAccent = 0xFF16250A, focus = 0xFFC8FF4D, onFocus = 0xFF16250A,
+        corner = 8, names = Face.Narrow, headings = Face.Narrow, scene = Scene.Pitch, haloOwn = true, halo = 0xFFDDF3FF, cut = Cut.Crest, sway = Sway.Bounce, headingSize = 24,
+        marks = listOf(0xFFC8FF4D, 0xFFFFFFFF, 0xFF63D6FF, 0xFFFFC145, 0xFFFF7F6B),
+    )
+    val blocks = LookSpec(
+        "blocks", "Level Up", "Islands of blocks and a gate to the next world",
+        ground = 0xFF15123B, surface = 0xFF26215E, surfaceHi = 0xFF352E7D, panel = 0xFA1B174A,
+        ink = 0xFFFFFFFF, inkDim = 0xFFDEDBFF, muted = 0xFFB3ADE6,
+        accent = 0xFF4FF0CB, onAccent = 0xFF05281F, focus = 0xFFFFB65C, onFocus = 0xFF321703,
+        corner = 4, control = 4, names = Face.Grid, reading = Face.Grid, scene = Scene.Blocks, haloOwn = true, halo = 0xFFFFA63D, cut = Cut.Pixel, sway = Sway.Hop,
+        marks = listOf(0xFF4FF0CB, 0xFFFFB65C, 0xFF9C8DFF, 0xFFFF8FB8, 0xFFFFE066),
+    )
+    val city = LookSpec(
+        "city", "Hero City", "A comic-book town as the lights come on",
+        ground = 0xFF101A36, surface = 0xFF1D2B52, surfaceHi = 0xFF2A3C6E, panel = 0xFA142143,
+        ink = 0xFFFFFFFF, inkDim = 0xFFDCE5FA, muted = 0xFFA9B8DC,
+        accent = 0xFFFF7A68, onAccent = 0xFF33070A, accentTo = 0xFFFFD23F, focus = 0xFFFFD23F, onFocus = 0xFF1C1503,
+        corner = 3, control = 3, names = Face.Narrow, headings = Face.Narrow, slant = true, scene = Scene.City, haloOwn = true, halo = 0xFFFFD23F, cut = Cut.Frame, sway = Sway.Dash, headingSize = 24,
+        marks = listOf(0xFFFFD23F, 0xFFFF7A68, 0xFF6EC6FF, 0xFFFFFFFF, 0xFF8FE3A0),
+    )
+
     /** What a grown-up chooses from, in the order shown. */
     val adults = listOf(aurora, daylight, house, noir, neon, classic)
-    /** What a child chooses from. */
-    val children = listOf(night, sea, space, jungle, sweets)
+    /** The places of a small child. */
+    val little = listOf(night, sea, space, jungle, sweets)
+    /** The places of a child of eight to twelve. Outer Space has no face in it, so it stays for them. */
+    val older = listOf(concert, pitch, blocks, city, space)
+    /** Every place of a child, whatever the age. */
+    val children = little + older.filter { it !in little }
+    /** What a child of [level] chooses from: twelve-year-olds are not offered a sleepy moon, nor small ones a dark city. */
+    fun places(level: KidsLevel): List<LookSpec> = if (level == KidsLevel.Older) older else little
     private val stages = listOf(daylightStage, sweetsStage)
 
     /** The look named [id], or the first of its kind. */
     fun adult(id: String?): LookSpec = adults.firstOrNull { it.id == id } ?: aurora
     fun child(id: String?): LookSpec = children.firstOrNull { it.id == id } ?: night
+    /** The place a child of [level] wears who once chose [id]: that one while the age offers it, else the first the age does. */
+    fun child(id: String?, level: KidsLevel): LookSpec = places(level).let { all -> all.firstOrNull { it.id == id } ?: all.first() }
     /** What [look] wears once a film has the screen. */
     fun onStage(look: LookSpec): LookSpec = look.stage?.let { s -> stages.first { it.id == s } } ?: look
 

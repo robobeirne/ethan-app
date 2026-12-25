@@ -714,7 +714,7 @@ private fun Flying(fly: Lift.Flight, out: Boolean, page: String) {
     val cut = app.aurora.tv.ui.components.cardShape()
     // A look that frames its picture shows its page round it: the page's ground comes up with the picture.
     val framed = app.aurora.tv.ui.theme.Look.now.framed && !fly.still
-    val ground = G.ground
+    val ground = G.ground; val print = app.aurora.tv.ui.theme.Look.now.print
     androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().clearAndSetSemantics { }) {
         if (framed) androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().graphicsLayer { alpha = seen.value }.drawBehind { drawRect(ground, alpha = way.value.coerceIn(0f, 1f)) })
         // The page behind shows this very picture: it stands still, and the words round it give way.
@@ -726,7 +726,7 @@ private fun Flying(fly: Lift.Flight, out: Boolean, page: String) {
                 layout(c.maxWidth, c.maxHeight) {
                     b.placeWithLayer(r.left.toInt(), r.top.toInt()) {
                         alpha = seen.value; clip = true
-                        shape = if (cut is app.aurora.tv.ui.theme.CutShape) Opening(cut, way.value.coerceIn(0f, 1f)) else androidx.compose.foundation.shape.RoundedCornerShape(round * (1f - way.value).coerceIn(0f, 1f))
+                        shape = if (print) androidx.compose.foundation.shape.RoundedCornerShape(androidx.compose.ui.unit.lerp(round, G.rPanel, way.value.coerceIn(0f, 1f))) else if (cut is app.aurora.tv.ui.theme.CutShape) Opening(cut, way.value.coerceIn(0f, 1f)) else androidx.compose.foundation.shape.RoundedCornerShape(round * (1f - way.value).coerceIn(0f, 1f))
                     }
                 }
             },
@@ -737,7 +737,7 @@ private fun Flying(fly: Lift.Flight, out: Boolean, page: String) {
             if (fly.large != fly.small) app.aurora.tv.ui.components.Art(fly.large, androidx.compose.ui.Modifier.fillMaxSize().graphicsLayer { alpha = (way.value * 2f - 0.3f).coerceIn(0f, 1f) },
                 alignment = androidx.compose.ui.Alignment.TopCenter, placeholder = androidx.compose.ui.graphics.Color.Transparent)
             // The dark side of the page's picture arrives with it, so the words come up on their own ground.
-            if (fly.small != null) androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().graphicsLayer { alpha = way.value }.background(
+            if (fly.small != null && !print) androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().graphicsLayer { alpha = way.value }.background(
                 androidx.compose.ui.graphics.Brush.horizontalGradient(0f to G.artShade.copy(alpha = 0.92f), 0.5f to G.artShade.copy(alpha = 0.60f), 0.68f to G.artShade.copy(alpha = 0.22f), 0.84f to androidx.compose.ui.graphics.Color.Transparent)))
             // The icing along the foot of a sweet picture sets on the way.
             if (framed && app.aurora.tv.ui.theme.Look.now.spec.cut == app.aurora.silo.look.Cut.Scallop) app.aurora.tv.ui.components.Drops(androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.BottomCenter).graphicsLayer { alpha = way.value.coerceIn(0f, 1f) })
@@ -746,12 +746,13 @@ private fun Flying(fly: Lift.Flight, out: Boolean, page: String) {
         if (logo != null && start != null) {
             // A poster has its title painted in: the lettering comes up as the wide picture does.
             val painted = !fly.still && fly.from.height > fly.from.width
-            app.aurora.tv.ui.components.Art(logo, androidx.compose.ui.Modifier.fillMaxSize().layout { m, c ->
+            // It leaves a card in its own colours and lands on the paper in ink.
+            for (inked in if (print) listOf(false, true) else listOf(false)) app.aurora.tv.ui.components.Art(logo, androidx.compose.ui.Modifier.fillMaxSize().layout { m, c ->
                 val end = if (out) goal.value else spot[0] ?: Lift.landing ?: start
                 val r = androidx.compose.ui.geometry.lerp(start, end, way.value)
                 val b = m.measure(androidx.compose.ui.unit.Constraints.fixed(r.width.toInt().coerceAtLeast(1), r.height.toInt().coerceAtLeast(1)))
-                layout(c.maxWidth, c.maxHeight) { b.placeWithLayer(r.left.toInt(), r.top.toInt()) { alpha = (if (leaving.value) seen.value else 1f) * if (painted) (way.value * 2f - 0.6f).coerceIn(0f, 1f) else 1f } }
-            }, scale = androidx.compose.ui.layout.ContentScale.Fit, alignment = androidx.compose.ui.Alignment.BottomStart, placeholder = androidx.compose.ui.graphics.Color.Transparent, ink = true)
+                layout(c.maxWidth, c.maxHeight) { b.placeWithLayer(r.left.toInt(), r.top.toInt()) { alpha = (if (leaving.value) seen.value else 1f) * (if (painted) (way.value * 2f - 0.6f).coerceIn(0f, 1f) else 1f) * (if (!print) 1f else if (inked) way.value.coerceIn(0f, 1f) else 1f - way.value.coerceIn(0f, 1f)) } }
+            }, scale = androidx.compose.ui.layout.ContentScale.Fit, alignment = androidx.compose.ui.Alignment.BottomStart, placeholder = androidx.compose.ui.graphics.Color.Transparent, ink = true, tint = if (inked) G.ink else null)
         }
     }
 }

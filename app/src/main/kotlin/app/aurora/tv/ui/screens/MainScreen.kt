@@ -802,20 +802,20 @@ fun RowsPage(
         Box(Modifier.fillMaxSize()) {
             val drop by androidx.compose.animation.core.animateFloatAsState(if (atTop) 1f else 0f, app.aurora.tv.ui.theme.Motion.soft(), label = "bill-drop")
             // With the menu open the words step aside. The picture stays where it is, edge to edge: moved with them it left a seam.
-            Box(Modifier.fillMaxSize().graphicsLayer { translationX = -ASIDE.toPx() * Aside.by }) { Backdrop(hero?.let { it.seriesBackdropUrl.takeIf { _ -> it.isEpisode } ?: it.backdropUrl }, frame = { ROWS_TOP - 28.dp + (BILL_DROP + 68.dp) * drop }, logo = hero?.logoUrl) }
+            Box(Modifier.fillMaxSize().graphicsLayer { translationX = -ASIDE.toPx() * Aside.by }) { Backdrop(hero?.let { it.seriesBackdropUrl.takeIf { _ -> it.isEpisode } ?: it.backdropUrl }, frame = { ROWS_TOP - 28.dp + (BILL_DROP + 68.dp) * drop }, logo = hero?.logoUrl, under = pageTitle != null || notice != null) }
             // Over a framed picture the last line keeps clear of the frame's foot.
-            Box(Modifier.fillMaxWidth().height(ROWS_TOP - if (app.aurora.tv.ui.theme.Look.now.framed) 36.dp else 24.dp).graphicsLayer { translationY = BILL_DROP.toPx() * drop }.padding(start = G.contentX, top = G.safeTop), contentAlignment = Alignment.BottomStart) {
+            app.aurora.tv.ui.components.OnBill { Box(Modifier.fillMaxWidth().height(ROWS_TOP - if (app.aurora.tv.ui.theme.Look.now.framed) 36.dp else 24.dp).graphicsLayer { translationY = BILL_DROP.toPx() * drop }.padding(start = G.contentX, top = G.safeTop), contentAlignment = Alignment.BottomStart) {
                 androidx.compose.animation.AnimatedVisibility(heroTile != null, enter = fadeIn(tween(G.normal)), exit = fadeOut(tween(G.fast))) {
                     val said = remember { arrayOf(heroTile) }.also { if (heroTile != null) it[0] = heroTile }[0]
-                    if (said != null) Column(Modifier.width(500.dp).clearAndSetSemantics { }) { MarqueeText(said.name, 40.sp, color = G.onArt, maxLines = 1, shadow = true); Gap(h = 8.dp); T(said.line, Type.body, color = G.onArtDim, maxLines = 1) }
+                    if (said != null) Column(Modifier.width(app.aurora.tv.ui.components.STORY).clearAndSetSemantics { }) { MarqueeText(said.name, 40.sp, color = app.aurora.tv.ui.components.billInk(), maxLines = 1, shadow = !app.aurora.tv.ui.components.LocalPaper.current); Gap(h = 8.dp); T(said.line, Type.body, color = app.aurora.tv.ui.components.billDim(), maxLines = 1) }
                 }
                 HeroInfo(hero, showScores = settings.showScores && graph.store.profile?.isChild != true && !graph.kids, carryOn = featured?.id?.takeIf { featured.progress != null }) { item ->
                 }
-            }
+            } }
             // The bar belongs to the top of the page: once a row has focus the title's own details take the space.
             if (pageTitle != null || browse != null) androidx.compose.animation.AnimatedVisibility(atTop, enter = androidx.compose.animation.fadeIn(tween(G.fast)), exit = androidx.compose.animation.fadeOut(tween(G.fast))) { Row(Modifier.padding(start = if (pageTitle == null) G.contentX - 12.dp else G.contentX, top = app.aurora.tv.ui.components.topWords()).endsRight(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (pageTitle != null) { T(pageTitle, Type.page, color = G.onArt, shadow = true); Gap(w = 24.dp) }
-                if (browse != null) CompositionLocalProvider(app.aurora.tv.ui.components.LocalOnArt provides true) { browse() }
+                if (pageTitle != null) { T(pageTitle, Type.page, color = if (app.aurora.tv.ui.theme.Look.now.print) G.ink else G.onArt, shadow = !app.aurora.tv.ui.theme.Look.now.print); Gap(w = 24.dp) }
+                if (browse != null) app.aurora.tv.ui.components.OnBill { browse() }
             } }
             if (notice != null) StaleLine(notice, Modifier.align(Alignment.TopEnd).padding(end = G.safeX, top = app.aurora.tv.ui.components.topWords()), refresh)
             // A focused row keeps its heading: the name and "3 of 12" stay in view above the cards.
@@ -826,11 +826,11 @@ fun RowsPage(
             CompositionLocalProvider(LocalBringIntoViewSpec provides pivotRows) {
                 // Cards gone by on the left leave before the rail’s icons, and rows gone by above leave before the film’s words.
                 LazyColumn(state = list, modifier = Modifier.fillMaxSize().padding(top = ROWS_TOP).fadeEdges(top = 5.dp, leaving = list, bottom = /* A card is never thin over the drawings of a child's place: it passes before them whole. */ if (app.aurora.tv.ui.theme.Room.friends(app.aurora.tv.ui.theme.Look.now.scene)) 0.dp else 28.dp, start = 18.dp, startAt = 60.dp), contentPadding = PaddingValues(bottom = 260.dp)) {
-                    item(key = "billboard") { CompositionLocalProvider(app.aurora.tv.ui.components.LocalOnArt provides true) {
+                    item(key = "billboard") { app.aurora.tv.ui.components.OnBill {
                         Row(Modifier.onPreviewKeyEvent { e ->
                             // The film on the billboard has the menu its card would have: it can leave Continue Watching from here too.
                             if (e.key == androidx.compose.ui.input.key.Key.Menu && lead != null) { if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) menu = leadRow to lead; true } else false
-                        }.playsWith(lead?.takeIf { f -> f.playTarget.isNotEmpty() }?.let { f -> { nav.go(Route.Player(PlayRequest(f.playTarget))) } }).bringIntoViewResponder(wholeBill).padding(start = G.contentX, bottom = if (app.aurora.tv.ui.theme.Look.now.spec.scope) 40.dp else 32.dp, top = BILL_DROP + 4.dp).endsRight(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        }.playsWith(lead?.takeIf { f -> f.playTarget.isNotEmpty() }?.let { f -> { nav.go(Route.Player(PlayRequest(f.playTarget))) } }).bringIntoViewResponder(wholeBill).padding(start = G.contentX, bottom = 32.dp, top = BILL_DROP + 4.dp).endsRight(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             val f = lead
                             // Every button wears its name at rest. Only the larger letters take the room, and there the word comes with focus.
                             val named = app.aurora.tv.ui.theme.TextSize.now == app.aurora.tv.ui.theme.TextSize.Normal
@@ -1061,10 +1061,10 @@ private const val STALE_ASK_MS = 30_000L
 /** A kept page says so in one line, with the way to ask again beside it. */
 @Composable
 private fun StaleLine(text: String, modifier: Modifier, retry: () -> Unit) {
-    CompositionLocalProvider(app.aurora.tv.ui.components.LocalOnArt provides true) {
+    app.aurora.tv.ui.components.OnBill {
         Row(modifier.height(34.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.info, 16.dp, G.onArtDim); Gap(w = 8.dp)
-            T(text, Type.meta, color = G.onArtDim, maxLines = 1, shadow = true)
+            Icon(Icons.info, 16.dp, app.aurora.tv.ui.components.billDim()); Gap(w = 8.dp)
+            T(text, Type.meta, color = app.aurora.tv.ui.components.billDim(), maxLines = 1, shadow = !app.aurora.tv.ui.components.LocalPaper.current)
             WordDoor("Try again", onClick = retry)
         }
     }

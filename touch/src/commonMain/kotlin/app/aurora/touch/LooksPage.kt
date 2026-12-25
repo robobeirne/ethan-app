@@ -67,7 +67,7 @@ internal fun LookSpec.said(): String = if (mono) "Black and white, until you beg
 
 /** The children's places, on a page of their own: a child may choose without a grown-up. */
 @Composable
-fun PlacesScreen() = SkyBox { Headed("Where shall we go?") { LookChooser(kids = true) } }
+fun PlacesScreen() = SkyBox { Headed(if (app.aurora.silo.discover.Kids.level(Prefs.kidsLevel) == app.aurora.silo.discover.KidsLevel.Older) "Pick your look" else "Where shall we go?") { LookChooser(kids = true) } }
 
 /** The film every look is shown with, and three more for the row under it: from this server, the same in each. */
 private class Shown(val film: Item?, val row: List<Item>) {
@@ -93,8 +93,8 @@ private fun rememberShown(kids: Boolean): Shown {
 @Composable
 fun LookChooser(kids: Boolean) {
     val haptic = LocalHapticFeedback.current
-    val looks = if (kids) Looks.children else Looks.adults
-    val worn = if (kids) Prefs.kidsLook else Prefs.look
+    val looks = if (kids) Looks.places(app.aurora.silo.discover.Kids.level(Prefs.kidsLevel)) else Looks.adults
+    val worn = if (kids) Prefs.kidsPlace.id else Prefs.look
     val shown = rememberShown(kids)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val across = if (maxWidth >= 560.dp) 3 else 2

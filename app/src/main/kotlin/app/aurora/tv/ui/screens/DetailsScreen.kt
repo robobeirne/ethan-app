@@ -213,7 +213,7 @@ fun DetailsScreen(id: String) {
         // The picture that flew here from its card stays while the words load. The wait shows itself only if it lasts.
         Load.Loading -> Box(Modifier.fillMaxSize()) {
             app.aurora.tv.ui.nav.Lift.pictureOf(id)?.let { Backdrop(it, foot = 0.55f, title = true, logo = "") }
-            KnownWords(id)
+            app.aurora.tv.ui.components.OnBill { KnownWords(id) }
             var late by remember { mutableStateOf(false) }
             LaunchedEffect(Unit) { kotlinx.coroutines.delay(700); late = true }
             if (late) Centered { Spinner() }
@@ -237,7 +237,7 @@ private fun KnownWords(id: String) {
         FactLine(item, Modifier.arrives(0), watched = item.played)
         if (item.isSeries || app.aurora.tv.ui.components.plotHidden(graph.settings.hideFilmPlots, item)) return@Column
         Gap(h = 12.dp)
-        (item.overview ?: item.tagline)?.let { T(it, Type.body, Modifier.arrives(1).widthIn(max = app.aurora.tv.ui.components.STORY), color = G.onArt, maxLines = 2) }
+        (item.overview ?: item.tagline)?.let { T(it, Type.body, Modifier.arrives(1).widthIn(max = app.aurora.tv.ui.components.STORY), color = app.aurora.tv.ui.components.billInk(), maxLines = 2) }
     }
 }
 
@@ -246,7 +246,7 @@ internal object TitlePage {
     val FOOT = 24.dp
     val LINE = 12.dp
     val BUTTONS = 24.dp
-    fun wide(series: Boolean) = if (series) 380.dp else 480.dp
+    fun wide(series: Boolean) = if (series) 380.dp else if (app.aurora.tv.ui.theme.Look.now.print) app.aurora.tv.ui.components.STORY else 480.dp
     fun high(series: Boolean) = if (series) 88.dp else 104.dp
     /** How much of the page's foot the first row of cards takes. */
     fun under(series: Boolean, row: Boolean) = if (!row) 0.dp else if (series) 96.dp else 84.dp
@@ -502,8 +502,11 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
             else { if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) moreOpen = true; true }
         }) {
         // A framed picture goes up with the page. One that fills the screen stays, and steps back.
-        val framed = app.aurora.tv.ui.theme.Look.now.framed; val paper = app.aurora.tv.ui.theme.Look.now.spec.light
-        Box(if (framed) Modifier.graphicsLayer {
+        val framed = app.aurora.tv.ui.theme.Look.now.framed; val paper = app.aurora.tv.ui.theme.Look.now.spec.light; val print = app.aurora.tv.ui.theme.Look.now.print
+        // The page goes on under a print, so it has the wall behind it too.
+        if (print) app.aurora.tv.ui.theme.SceneGround(app.aurora.tv.ui.theme.Look.now.scene, Modifier.fillMaxSize())
+        // Over a film's one row a print stays where it hangs. A series' episodes take its place.
+        Box(if (print) Modifier.graphicsLayer { if (item.isSeries) { translationY = -page.value.toFloat(); alpha = 1f - (page.value / 160.dp.toPx()).coerceIn(0f, 1f) } } else if (framed) Modifier.graphicsLayer {
             // Over a film's one row it comes to rest with its foot above the row's name.
             translationY = -page.value.toFloat().coerceAtMost((app.aurora.tv.ui.components.TitleFoot.at - (if (item.isSeries) SHOW_FOOT else 280.dp)).toPx().coerceAtLeast(0f))
         } else Modifier) { Backdrop(item.backdropUrl, foot = 0.55f, title = true, logo = item.logoUrl) }
@@ -518,15 +521,19 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
             else Brush.verticalGradient(0f to G.ground.copy(alpha = 0.3f), 0.3f to G.ground.copy(alpha = 0.12f), 0.56f to G.ground.copy(alpha = 0.8f), 0.7f to G.ground, 1f to G.ground)))
         if (section == null) app.aurora.tv.ui.theme.Room.Edge { (folded() / whole).coerceIn(0f, 1f) }
         // Down among the rows the page folds: its words go, and the title stands small at the top.
-        if (section == null) Box(Modifier.padding(start = G.titleX, top = G.safeTop + 8.dp).graphicsLayer { alpha = ((folded() - 130.dp.toPx()) / 90.dp.toPx()).coerceIn(0f, 1f) }.clearAndSetSemantics { }) { TitleArt(item, maxWidth = 220.dp, height = 40.dp, /* The name stands on what is left of its picture. */ plain = !framed) }
+        if (section == null) Box(Modifier.padding(start = G.titleX, top = G.safeTop + 8.dp).graphicsLayer { alpha = ((folded() - 130.dp.toPx()) / 90.dp.toPx()).coerceIn(0f, 1f) }.clearAndSetSemantics { }) {
+            // Beside a print the words have the room to stay.
+            if (print && !item.isSeries) app.aurora.tv.ui.components.OnBill { Column(Modifier.padding(top = 48.dp).width(app.aurora.tv.ui.components.STORY)) { TitleArt(item, maxWidth = 380.dp, height = 88.dp); Gap(h = TitlePage.LINE); FactLine(item, watched = watched) } }
+            else TitleArt(item, maxWidth = 220.dp, height = 40.dp, /* The name stands on what is left of its picture. */ plain = !framed || print)
+        }
         if (section == null) BoxWithConstraints(Modifier.fillMaxSize()) {
           val screenH = maxHeight
           // The page scrolls: a long synopsis never pushes the tabs off screen, and a series'
           // episodes sit under the buttons, as on Netflix, Max and Disney+.
           Column(Modifier.fillMaxSize().verticalScroll(page)) {
             // The words stand low on the page, so the picture has the top of it.
-            CompositionLocalProvider(app.aurora.tv.ui.components.LocalOnArt provides paper) { Box(Modifier.fillMaxWidth().onPlaced { app.aurora.tv.ui.components.TitleFoot.of(it) }.graphicsLayer { alpha = 1f - ((folded() - 40.dp.toPx()) / 120.dp.toPx()).coerceIn(0f, 1f) }) {
-            Column(Modifier.heightIn(min = screenH - TitlePage.under(item.isSeries, /* The shelf keeps its place while it is on its way: the page never moves up as it comes. */ item.isSeries || shelf.isNotEmpty() || similar.load is Load.Loading)).padding(start = G.titleX, top = G.safeTop, bottom = TitlePage.FOOT).width(480.dp), verticalArrangement = Arrangement.Bottom) {
+            CompositionLocalProvider(app.aurora.tv.ui.components.LocalOnArt provides (paper && !print), app.aurora.tv.ui.components.LocalPaper provides print) { Box(Modifier.fillMaxWidth().onPlaced { app.aurora.tv.ui.components.TitleFoot.of(it) }.graphicsLayer { alpha = 1f - ((folded() - 40.dp.toPx()) / 120.dp.toPx()).coerceIn(0f, 1f) }) {
+            Column(Modifier.heightIn(min = screenH - TitlePage.under(item.isSeries, /* The shelf keeps its place while it is on its way: the page never moves up as it comes. */ item.isSeries || shelf.isNotEmpty() || similar.load is Load.Loading)).padding(start = G.titleX, top = G.safeTop, bottom = TitlePage.FOOT).width(if (print) app.aurora.tv.ui.components.STORY else 480.dp), verticalArrangement = Arrangement.Bottom) {
                 TitleArt(item, maxWidth = TitlePage.wide(item.isSeries), height = TitlePage.high(item.isSeries), modifier = Modifier.onGloballyPositioned { if (nav.here == pageKey) { app.aurora.tv.ui.nav.Lift.landing = it.boundsInRoot(); if (page.value == 0) TitlePage.last[item.isSeries] = it.boundsInRoot() } }
                     // While the lettering is on its way it is there and not here.
                     .graphicsLayer { alpha = if (nav.here == pageKey && app.aurora.tv.ui.nav.Lift.aloft) 0f else 1f })
@@ -539,22 +546,22 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         MetaLine(item, ends = true, version = autoVersion.takeIf { versions.size > 1 })
                         // Seen it: said once, beside the facts. Marking it unwatched lives under More.
-                        if (watched) { Gap(w = 12.dp); Icon(Icons.check, 16.dp, G.accent); Gap(w = 4.dp); T("Watched", Type.meta, color = G.onArt) }
+                        if (watched) { Gap(w = 12.dp); Icon(Icons.check, 16.dp, G.accent); Gap(w = 4.dp); T("Watched", Type.meta, color = app.aurora.tv.ui.components.billInk()) }
                     }
                     app.aurora.tv.ui.components.MatchLine(item, full = true)
                     if (graph.settings.showScores) { Gap(h = 8.dp); RatingsStrip(item, full = true, max = 5) }
-                    moodLine(item, 5).takeIf { it.isNotEmpty() }?.let { Gap(h = 8.dp); T(it, Type.caption, color = G.onArtDim) }
+                    moodLine(item, 5).takeIf { it.isNotEmpty() }?.let { Gap(h = 8.dp); T(it, Type.caption, color = app.aurora.tv.ui.components.billDim()) }
                 }
                 Gap(h = 12.dp)
                 Column(Modifier.arrives(1).widthIn(max = app.aurora.tv.ui.components.STORY)) {
                 if (item.isSeries && next != null) {
-                    T("${next.episodeLabel ?: ""}  ${next.title}".trim(), Type.label, color = G.onArt)
+                    T("${next.episodeLabel ?: ""}  ${next.title}".trim(), Type.label, color = app.aurora.tv.ui.components.billInk())
                     Gap(h = 4.dp)
                     Synopsis(next.overview ?: item.overview.orEmpty(), 2) { synopsis = true }
                 } else if (plotHidden) HiddenPlot { plotShown = true }
                 else Synopsis(item.overview ?: item.tagline.orEmpty(), 2) { synopsis = true }
                 }
-                if (progress != null) Column(Modifier.arrives(1)) { Gap(h = 12.dp); ProgressLine(progress, Modifier.size(200.dp, 4.dp), color = app.aurora.tv.ui.components.filmLine(target, item)); Gap(h = 8.dp); app.aurora.tv.ui.components.LeftLine(if (item.isSeries) target.copy(type = item.type) else target) }
+                if (progress != null) Column(Modifier.arrives(1)) { Gap(h = 12.dp); ProgressLine(progress, Modifier.size(200.dp, 4.dp), track = if (app.aurora.tv.ui.components.LocalPaper.current) G.fill(0.16f) else Color(0x59FFFFFF), color = if (app.aurora.tv.ui.components.LocalPaper.current) G.accent else app.aurora.tv.ui.components.filmLine(target, item)); Gap(h = 8.dp); app.aurora.tv.ui.components.LeftLine(if (item.isSeries) target.copy(type = item.type) else target) }
                 if (full) {
                     // A series gives these two lines to its episodes, which then show at the foot of the page. Cast and crew holds the names.
                     val stars = if (item.isSeries) emptyList() else item.cast.take(3)
@@ -562,8 +569,8 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
                     if (graph.settings.brandLogos && (stars.isNotEmpty() || makers.isNotEmpty())) { Gap(h = 12.dp); FaceLine(stars, makers) }
                     else {
                         // With Logos and faces off, the same people in type.
-                        if (stars.isNotEmpty()) { Gap(h = 8.dp); T("Starring: " + stars.joinToString(", ") { it.name }, Type.caption, color = G.onArtDim, maxLines = 1) }
-                        if (makers.isNotEmpty()) T((if (makers.first().job.equals("Creator", true)) "Created by: " else "Director: ") + makers.joinToString(", ") { it.name }, Type.caption, color = G.onArtDim, maxLines = 1)
+                        if (stars.isNotEmpty()) { Gap(h = 8.dp); T("Starring: " + stars.joinToString(", ") { it.name }, Type.caption, color = app.aurora.tv.ui.components.billDim(), maxLines = 1) }
+                        if (makers.isNotEmpty()) T((if (makers.first().job.equals("Creator", true)) "Created by: " else "Director: ") + makers.joinToString(", ") { it.name }, Type.caption, color = app.aurora.tv.ui.components.billDim(), maxLines = 1)
                     }
                 }
                 Gap(h = TitlePage.BUTTONS)

@@ -178,14 +178,8 @@ private fun Plain(modifier: Modifier, follow: Boolean, look: Palette) {
     Canvas(modifier.graphicsLayer()) {
         val top = androidx.compose.ui.graphics.lerp(look.ground, wash, 0.16f)
         drawRect(Brush.verticalGradient(0f to top, 0.5f to look.ground, 1f to look.ground))
-        // The cinema with no film on: the wide screen stands there, a shade off black between its two bars, lit from the top.
-        if (look.spec.scope) {
-            val bar = 24.dp.toPx(); val wide = Size(size.width, size.height - 2 * bar)
-            drawRect(Color.White.copy(alpha = 0.045f), Offset(0f, bar), wide)
-            drawRect(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.075f), Color.Transparent), Offset(size.width * 0.72f, bar), size.width * 0.6f), Offset(0f, bar), wide)
-            // It opens with the red rule every wide frame of this look opens with, from the page's margin on.
-            val x = G.contentX.toPx(); drawRect(CLASSIC_RED, Offset(x, bar), Size(size.width - x, app.aurora.tv.ui.components.RULE.toPx()))
-        }
+        // A dark room with the screen off: a little light from high on the right, and nothing else.
+        if (look.spec.scope) drawRect(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.085f), Color.White.copy(alpha = 0.03f), Color.Transparent), Offset(size.width * 0.82f, -size.height * 0.12f), size.width * 0.72f))
     }
 }
 

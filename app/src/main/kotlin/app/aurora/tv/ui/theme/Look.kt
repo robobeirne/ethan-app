@@ -48,7 +48,9 @@ class Palette(val spec: LookSpec, /** Stronger contrast: quiet words come up to 
     val busy: Boolean = scene !in setOf(Scene.Plain, Scene.Aurora, Scene.Paper, Scene.Blinds)
     val scene: Scene get() = spec.scene
     /** The big picture has an edge and the page goes on under it, in place of a picture that fills the screen. */
-    val framed: Boolean get() = spec.bleed || spec.scope
+    val framed: Boolean get() = spec.bleed
+    /** The big picture hangs on the page as a print, clear of every word, and the words round it stand in ink. */
+    val print: Boolean = spec.bleed && spec.light && spec.cut != app.aurora.silo.look.Cut.Scallop
     val marks = spec.marks.map { Color(it) }
     /** The page is plain black: a card needs a line of its own to end on. */
     val blackPage: Boolean = spec.ground == 0xFF000000L

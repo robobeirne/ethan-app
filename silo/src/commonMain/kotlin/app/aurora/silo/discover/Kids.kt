@@ -99,12 +99,35 @@ object Kids {
     fun ratingGroup(level: KidsLevel, serverRatings: Collection<String>): List<QueryRule>? =
         allowed(level, serverRatings).takeIf { it.isNotEmpty() }?.map { QueryRule("content_rating", "is", JsonPrimitive(it)) }
 
+    private val HERO_STUDIOS = listOf("Marvel Studios", "Marvel Entertainment", "DC Studios", "DC Entertainment", "DC Comics", "DC Films")
+    /** Few servers file a film under Sport, so its title speaks for it too. */
+    private val SPORT = listOf("Soccer", "Football", "Goal!", "Beckham", "Karate Kid", "Space Jam", "Rookie", "Olympic")
+
     /** The rows of the Kids Home, each a question the server answers with suitable titles only. */
     data class Row(val id: String, val title: String, val query: CatalogQuery)
 
-    fun homeRows(): List<Row> {
+    /** What an eleven-year-old asks for, by name: heroes, anime, football. A small child's words for things ("Funny films") are not theirs. */
+    fun homeRows(level: KidsLevel = KidsLevel.Kids): List<Row> {
         fun genre(g: String) = QueryRule("genre", "is", JsonPrimitive(g))
         fun q(type: String, sort: String, vararg rules: QueryRule) = CatalogQuery(type = type, rules = rules.toList(), sort = sort, desc = true, limit = 24, skipTotal = true)
+        fun any(type: String, field: String, op: String, names: List<String>, more: List<QueryRule> = emptyList()) =
+            q(type, "rating_imdb").copy(anyOf = listOf(names.map { QueryRule(field, op, JsonPrimitive(it)) } + more))
+        val japan = QueryRule("original_language", "is", JsonPrimitive("ja"))
+        if (level == KidsLevel.Older) return listOf(
+            Row("new-films", "New films", q("movie", "added_at")),
+            Row("heroes", "Superheroes", any("movie", "studio", "is", HERO_STUDIOS)),
+            Row("anime-series", "Anime series", q("series", "rating_imdb", genre("Animation"), japan)),
+            Row("anime", "Anime films", q("movie", "rating_imdb", genre("Animation"), japan)),
+            Row("sport", "Football and sport", any("movie", "title", "contains", SPORT, listOf("Sport", "Sports").map(::genre))),
+            Row("music", "Music and dance", q("movie", "rating_imdb", genre("Music"))),
+            Row("scifi", "Science fiction", q("movie", "rating_imdb", genre("Science Fiction"))),
+            Row("series", "New series", q("series", "added_at")),
+            Row("adventure", "Action and adventure", q("movie", "rating_imdb", genre("Adventure"))),
+            Row("fantasy", "Fantasy", q("movie", "rating_imdb", genre("Fantasy"))),
+            Row("comedy", "Comedies", q("movie", "rating_imdb", genre("Comedy"))),
+            Row("mystery", "Mysteries", q("movie", "rating_imdb", genre("Mystery"))),
+            Row("animated", "Animated films", q("movie", "rating_imdb", genre("Animation"))),
+        )
         return listOf(
             Row("new-films", "New films", q("movie", "added_at")),
             Row("cartoons", "Cartoons", q("movie", "rating_imdb", genre("Animation"))),

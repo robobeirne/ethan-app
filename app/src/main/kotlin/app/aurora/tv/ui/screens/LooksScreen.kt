@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
@@ -73,8 +74,10 @@ import kotlinx.coroutines.delay
 fun LooksScreen(kids: Boolean) {
     val graph = LocalGraph.current
     val nav = LocalNav.current
-    val looks = if (kids) Looks.children else Looks.adults
-    val worn = if (kids) graph.settings.kidsLook else graph.settings.look
+    val looks = if (kids) Looks.places(app.aurora.silo.discover.Kids.level(graph.settings.kidsLevel)) else Looks.adults
+    val worn = if (kids) graph.kidsPlace.id else graph.settings.look
+    // A twelve-year-old picks a look. A small child goes to a place.
+    val older = kids && looks == Looks.older
     var on by remember { mutableStateOf<LookSpec?>(null) }
     val first = remember { FocusRequester() }
     fun wear(id: String) { if (kids) Look.child(id) else { Look.child(null); Look.id = id } }
@@ -97,7 +100,7 @@ fun LooksScreen(kids: Boolean) {
         // Each place's floor shows in its own door. Under the names the page is quiet, so none stands on a drawing.
         if (kids) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(148.dp).background(Brush.verticalGradient(0f to Color.Transparent, 0.35f to G.ground, 1f to G.ground)))
         Column(Modifier.padding(start = G.titleX, top = G.safeTop + 8.dp)) {
-            T(if (kids) "Where shall we go?" else "Look", Type.page)
+            T(if (older) "Pick your look" else if (kids) "Where shall we go?" else "Look", Type.page)
             Gap(h = 4.dp)
             T(on?.note ?: looks.first { it.id == worn || worn !in looks.map { l -> l.id } }.note, Type.body, maxLines = 1)
             Gap(h = 24.dp)
@@ -109,7 +112,7 @@ fun LooksScreen(kids: Boolean) {
                         Focusable({
                             if (kids) { graph.settings.kidsLook = l.id } else graph.settings.look = l.id
                             graph.dress()
-                            Toast.show(if (kids) "Welcome to ${l.name}" else "${l.name} it is")
+                            Toast.show(if (kids && !older) "Welcome to ${l.name}" else "${l.name} it is")
                             nav.back()
                         }, Modifier.size(wide, 304.dp), RoundedCornerShape(G.rCard), scale = 1.04f, focusRequester = if (l.id == worn) first else null, onFocus = { if (it) on = l }, label = l.name + if (l.id == worn) ", in use" else "") {
                             LookDoor(p, Modifier.fillMaxSize(), film)
@@ -161,11 +164,15 @@ fun LookDoor(p: Palette, modifier: Modifier, art: List<String> = emptyList()) {
 private fun androidx.compose.foundation.layout.BoxScope.SmallHome(p: Palette, art: List<String>) {
     val s = p.spec
     val round = RoundedCornerShape((s.corner * 0.5f).dp)
-    // The picture fills the top and goes into the page at its foot. On paper it is a print with a white edge, and in a cinema it hangs in the black under a red rule: both end clean.
-    val whole = s.bleed || s.scope
-    if (s.scope) Box(Modifier.padding(start = 12.dp, top = CINEMA - 2.dp).fillMaxWidth().height(2.dp).background(app.aurora.tv.ui.theme.CLASSIC_RED))
+    // The picture fills the top and goes into the page at its foot. On paper it is a print on the wall.
+    val whole = s.bleed
+    val print = p.print
     art.firstOrNull()?.let { film ->
-        if (whole) Box(Modifier.padding(start = if (s.bleed) 4.dp else 0.dp, top = if (s.scope) CINEMA else 0.dp).fillMaxWidth().height(if (s.scope) PICTURE - CINEMA else PICTURE)
+        // On the wall of Daylight it hangs as a print, and the words stand beside and under it in ink.
+        if (print) Box(Modifier.padding(start = 40.dp, end = 12.dp, top = 12.dp).fillMaxWidth().height(72.dp).shadow(6.dp, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp))) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalLit provides false) { Art(film, Modifier.fillMaxSize(), placeholder = p.surface) }
+        }
+        else if (whole) Box(Modifier.padding(start = if (s.bleed) 4.dp else 0.dp, top = 0.dp).fillMaxWidth().height(PICTURE)
             .then(if (s.bleed) Modifier.background(Color(0xFFFFFDF8), RoundedCornerShape(bottomStart = 12.dp)).padding(start = 4.dp, bottom = 4.dp).clip(RoundedCornerShape(bottomStart = 8.dp)) else Modifier)) {
             androidx.compose.runtime.CompositionLocalProvider(LocalLit provides false) { Art(film, Modifier.fillMaxSize(), placeholder = p.surface, mono = s.mono) }
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to p.artShade.copy(alpha = 0f), 0.35f to p.artShade.copy(alpha = 0.3f), 1f to p.artShade.copy(alpha = 0.78f))))
@@ -178,10 +185,10 @@ private fun androidx.compose.foundation.layout.BoxScope.SmallHome(p: Palette, ar
             androidx.compose.runtime.CompositionLocalProvider(LocalLit provides false) { Art(film, Modifier.fillMaxSize(), placeholder = p.surface, mono = s.mono) }
         }
     }
-    Column(Modifier.padding(start = 12.dp, top = 72.dp)) {
+    Column(Modifier.padding(start = 12.dp, top = if (print) 84.dp else 72.dp)) {
         // Wide letters are set smaller, so the word is whole in every door.
         val wide = s.names == app.aurora.silo.look.Face.Wide
-        T("Tonight", (if (wide) Type.caption else Type.title).copy(fontFamily = p.styles.display.fontFamily, fontWeight = p.styles.display.fontWeight, fontStyle = p.styles.display.fontStyle), modifier = Modifier.paddingFromBaseline(top = 24.dp), color = p.onArt, maxLines = 1)
+        T("Tonight", (if (wide) Type.caption else Type.title).copy(fontFamily = p.styles.display.fontFamily, fontWeight = p.styles.display.fontWeight, fontStyle = p.styles.display.fontStyle), modifier = Modifier.paddingFromBaseline(top = 24.dp), color = if (print) p.ink else p.onArt, maxLines = 1)
         Gap(h = 8.dp)
         Box(Modifier.size(44.dp, 16.dp).background(if (s.scope) p.accent else p.focus, p.control?.let { RoundedCornerShape((it * 0.5f).dp) } ?: CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.play, 8.dp, if (s.scope) p.onAccent else p.onFocus) }
     }
@@ -205,8 +212,6 @@ private fun androidx.compose.foundation.layout.BoxScope.SmallHome(p: Palette, ar
     }
 }
 private val PICTURE = 148.dp
-/** The black over the wide frame, in small. */
-private val CINEMA = 24.dp
 
 /** One film as it hangs in the look [p], whatever look the page itself wears: its cut, its line, its colours or none. */
 @Composable

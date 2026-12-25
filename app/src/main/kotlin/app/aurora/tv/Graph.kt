@@ -56,6 +56,8 @@ import okhttp3.OkHttpClient
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import app.aurora.tv.ui.theme.SceneArt
+import app.aurora.silo.look.Looks
 
 /** Session state kept in SharedPreferences. Survives app restarts and updates. */
 class PrefsSessionStore(private val prefs: SharedPreferences) : SessionStore {
@@ -108,6 +110,7 @@ class PrefsSessionStore(private val prefs: SharedPreferences) : SessionStore {
  */
 class Graph(context: Context) {
     private val app = context.applicationContext
+    init { SceneArt.files = context.applicationContext.assets }
     val store = PrefsSessionStore(app.getSharedPreferences(Brand.KEY, Context.MODE_PRIVATE))
 
     val http: OkHttpClient = OkHttpClient.Builder()
@@ -166,8 +169,10 @@ class Graph(context: Context) {
 
     /** True while this profile browses in Kids mode: on by choice, or by default for a kids profile. */
     val kids: Boolean get() = when (settings.kidsMode) { "on" -> true; "off" -> false; else -> store.profile?.isChild == true }
+    /** The place this child sees: the one chosen, or the first of those their age is offered. */
+    val kidsPlace get() = Looks.child(settings.kidsLook, Kids.level(settings.kidsLevel))
     /** Puts on the look the profile chose, with its size of letters and its contrast, or the child's own in Kids mode. */
-    fun dress() { Look.strong = settings.strongContrast; TextSize.now = TextSize.of(settings.textSize); Look.id = settings.look; Look.child(settings.kidsLook.takeIf { kids }) }
+    fun dress() { Look.strong = settings.strongContrast; TextSize.now = TextSize.of(settings.textSize); Look.id = settings.look; Look.child(kidsPlace.id.takeIf { kids }) }
     init { dress() }
 
     /** A grown-up opened the door: the full settings are open until Home shows again, the app leaves the screen or nobody has pressed a key for [GROWN_UP_MS]. */

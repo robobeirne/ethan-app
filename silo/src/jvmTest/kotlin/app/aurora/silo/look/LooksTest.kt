@@ -1,5 +1,6 @@
 package app.aurora.silo.look
 
+import app.aurora.silo.discover.KidsLevel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -34,14 +35,23 @@ class LooksTest {
             assertEquals(kind.size, kind.map { it.scene }.distinct().size)
             assertTrue(kind.all { it.note.isNotBlank() })
         }
-        // Aurora, four that contrast with it, and Classic. Bedtime and four more places.
+        // Aurora, four that contrast with it, and Classic. Bedtime and four more places, and four of its own for a child of eight to twelve.
         assertEquals(listOf("aurora", "daylight", "house", "noir", "neon", "classic"), Looks.adults.map { it.id })
-        assertEquals(listOf("night", "sea", "space", "jungle", "sweets"), Looks.children.map { it.id })
+        assertEquals(listOf("night", "sea", "space", "jungle", "sweets"), Looks.little.map { it.id })
+        assertEquals(listOf("concert", "pitch", "blocks", "city", "space"), Looks.older.map { it.id })
     }
 
     @Test fun anUnknownLookFallsBackToTheFirst() {
         assertEquals("aurora", Looks.adult(null).id); assertEquals("aurora", Looks.adult("gone").id)
         assertEquals("night", Looks.child("aurora").id)
+    }
+
+    /** The age decides which places are offered. A choice made at another age steps back, and is there again if the age returns. */
+    @Test fun eachAgeIsOfferedItsOwnPlaces() {
+        assertEquals(Looks.little, Looks.places(KidsLevel.Little)); assertEquals(Looks.little, Looks.places(KidsLevel.Kids)); assertEquals(Looks.older, Looks.places(KidsLevel.Older))
+        assertEquals("concert", Looks.child("night", KidsLevel.Older).id); assertEquals("night", Looks.child("city", KidsLevel.Kids).id)
+        assertEquals("city", Looks.child("city", KidsLevel.Older).id); assertEquals("space", Looks.child("space", KidsLevel.Older).id); assertEquals("space", Looks.child("space", KidsLevel.Little).id)
+        assertTrue("no round letters of a nursery", (Looks.older - Looks.space).none { it.reading == Face.Round || it.names == Face.Round })
     }
 
     /** A bright page hurts beside a film, so every light look names a dark one for the player. */
@@ -59,7 +69,7 @@ class LooksTest {
         val command = Regex("[MmLlHhVvCcSsQqTtAaZz]|-?\\d+(\\.\\d+)?|[\\s,]+")
         for (scene in Scene.entries) for ((w, h) in listOf(960f to 540f, 1280f to 800f, 390f to 844f, 844f to 390f, 173f to 97f)) {
             val marks = Scenery.of(scene, w, h)
-            if (scene != Scene.Plain && scene != Scene.Aurora) assertTrue("$scene draws something", marks.size > 3)
+            if (scene != Scene.Plain && scene != Scene.Aurora) assertTrue("$scene draws something", marks.size > 3 || Scenery.picture(scene) != null && marks.isNotEmpty())
             assertTrue("$scene stays light to draw: ${marks.size}", marks.size < 400)
             for (m in marks) {
                 val path = when (m) { is Mark.Shape -> m.path; is Mark.Run -> m.path; else -> null } ?: continue
@@ -69,6 +79,21 @@ class LooksTest {
             for (m in marks) if (m is Mark.Run) assertTrue("$scene stops in order", m.stops.map { it.first }.let { s -> s == s.sorted() && s.first() >= 0f && s.last() <= 1f })
         }
         assertNotNull(Scenery)
+    }
+
+    /** Each picture is there for both ways a page stands, small enough to carry, and a page of any shape keeps the side where it shows something. */
+    @Test fun everyPictureIsThereLyingAndUpright() {
+        val home = java.io.File("../touch/src/commonMain/composeResources/files/looks")
+        val names = Scene.entries.mapNotNull { Scenery.picture(it) }
+        assertEquals("no file without a scene", names.flatMap { listOf("$it.webp", "${it}_tall.webp") }.sorted(), home.list()!!.sorted())
+        for (f in home.listFiles()!!) assertTrue("${f.name} is ${f.length() / 1024} KB", f.length() < 180_000)
+        for ((w, h) in listOf(1920 to 1080, 1080 to 2400, 2560 to 1600, 1600 to 2560, 2400 to 1080, 1000 to 1000)) {
+            val (pw, ph) = if (w >= h) 1920 to 1080 else 1080 to 1920
+            val (x, y, cw, ch) = Scenery.crop(pw, ph, w, h).toList()
+            assertTrue("$w x $h stays inside", x >= 0 && y >= 0 && x + cw <= pw && y + ch <= ph && (cw >= pw * 0.8 || ch >= ph * 0.8))
+            assertEquals("$w x $h is not stretched", w / h.toDouble(), cw / ch.toDouble(), 0.01)
+            assertTrue("$w x $h keeps what stands at the right", x + cw >= pw * 0.95)
+        }
     }
 
     /** A phone paints a scene in two layers, so that its moon or its parrot can step aside for a list. Together they are the whole scene. */

@@ -48,7 +48,7 @@ object Rooms {
     /** What a page is made of. After eight in the evening ([late]) the stars burn lower. */
     fun ground(scene: Scene, late: Boolean = false): List<Mark> = when (scene) {
         Scene.Plain, Scene.Aurora -> emptyList()
-        Scene.Paper, Scene.Blinds -> Scenery.of(scene, W, H, Scenery.Part.Ground)
+        Scene.Paper, Scene.Blinds, Scene.Concert, Scene.Pitch, Scene.Blocks, Scene.City -> Scenery.of(scene, W, H, Scenery.Part.Ground)
         Scene.Velvet -> velvet()
         Scene.Horizon -> horizon()
         Scene.Night -> night(late)

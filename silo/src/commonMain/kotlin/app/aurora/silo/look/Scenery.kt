@@ -62,6 +62,34 @@ object Scenery {
         Scene.Space -> space(w, h, part)
         Scene.Jungle -> jungle(w, h, part)
         Scene.Sweets -> sweets(w, h, part)
+        // A picture hangs here ([picture]). This is its light in broad strokes, for the moment before it is there.
+        Scene.Concert -> under(part, h, 0xFF08060F, 0xFF1A0B2B, 0xFF130520)
+        Scene.Pitch -> under(part, h, 0xFF020C18, 0xFF0B1A26, 0xFF12240F)
+        Scene.Blocks -> under(part, h, 0xFF14143A, 0xFF35396F, 0xFF12132B)
+        Scene.City -> under(part, h, 0xFF17284F, 0xFF5B3F63, 0xFF15162C)
+    }
+
+    private fun under(part: Part, h: Float, top: Long, mid: Long, foot: Long) = if (!part.ground) emptyList() else listOf(Mark.Run(0f, 0f, 0f, h, listOf(0f to top, 0.68f to mid, 1f to foot)))
+
+    /**
+     * The picture a scene is, where it is a picture and no drawing: the name of its file, lying for a wide page and with "_tall" for an
+     * upright one. What it shows stands at the top right, as in the drawings, and the rest of it is calm.
+     */
+    fun picture(scene: Scene): String? = when (scene) {
+        Scene.Paper -> "daylight"; Scene.Concert -> "concert"; Scene.Pitch -> "pitch"; Scene.Blocks -> "blocks"; Scene.City -> "city"
+        else -> null
+    }
+
+    /**
+     * The part of a picture [pw] by [ph] that fills a page [w] by [h]: left, top, width and height in the picture's own measure.
+     * It is never stretched. What must go goes from the calm side, at the left. On a page taller than the picture, a phone's, it comes
+     * closer, so what it shows stands high, over the first card.
+     */
+    fun crop(pw: Int, ph: Int, w: Int, h: Int): IntArray {
+        val near = if (h * pw > w * ph && h > w) 0.84f else 1f
+        val fit = minOf(pw / w.toFloat(), ph / h.toFloat()) * near
+        val cw = (w * fit).toInt().coerceIn(1, pw); val ch = (h * fit).toInt().coerceIn(1, ph)
+        return intArrayOf(((pw - cw) * 0.94f).toInt(), ((ph - ch) * if (near < 1f) 0.8f else 0.22f).toInt(), cw, ch)
     }
 
     /** A drawing on its own, [w] by [h], whole on every side: nothing of it is cut and its light runs out before its edges. It stands with its lowest third on the edge of a picture. */

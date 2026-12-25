@@ -18,7 +18,6 @@ import androidx.compose.ui.unit.dp
 import app.aurora.silo.look.Cut
 import app.aurora.silo.look.Looks
 import app.aurora.silo.look.Rooms
-import app.aurora.tv.ui.components.HEAD
 import app.aurora.tv.ui.components.MARK
 import app.aurora.tv.ui.nav.Lift
 import app.aurora.tv.ui.nav.Route
@@ -113,10 +112,14 @@ class RoundEightLookTest : UseBase() {
         assertEquals("nothing where it begins", 0f, footAlpha(0f, rise), 0f)
     }
 
-    /** The black over Classic's wide frame holds the page's whole heading, the room for a letter's tail with it, and air under that. */
-    @Test fun theHeadingStandsInTheBlack() {
-        wear("classic"); show(Route.Main(Tab.Films)); snap("r8-classic-films")
-        for (w in listOf("Films", "Featured", "Sagas")) { val b = boxes(w).minByOrNull { it.top }; assertNotNull(w, b); assertTrue("$w ends at ${b!!.bottom / d}", b.bottom / d <= HEAD.value - 4f) }
+    /** In Daylight the film hangs as a print beside the words. No name, story or button reaches it, on Home, on Films or on a title's own page. */
+    @Test fun noWordOfFilmsStandsOnThePrint() = clearOfThePrint(Route.Main(Tab.Films), listOf("Featured", "Sagas", "Play", "More info", "My List"))
+    @Test fun noWordOfATitleStandsOnThePrint() = clearOfThePrint(Route.Details("m3"), listOf("My List", "More", "Details"))
+    private fun clearOfThePrint(route: Route, words: List<String>) {
+        wear("daylight"); show(route); settle(1500)
+        val print = app.aurora.tv.ui.components.TitleFoot.frame(960f * d, 540f * d, rule.density)
+        assertTrue("it is a picture, not a stamp: ${print.width / d}", print.width / d >= 360f)
+        for (w in words) { assertTrue(w, boxes(w).isNotEmpty()); for (b in boxes(w)) if (b.top < print.bottom - 1f && b.bottom > print.top + 56f * d) assertTrue("$w at ${b.right / d} meets the print at ${print.left / d}", b.right <= print.left || b.left >= print.right) }
     }
 
     /** Every name of a row stands on one line, whether its film is under way or not. */

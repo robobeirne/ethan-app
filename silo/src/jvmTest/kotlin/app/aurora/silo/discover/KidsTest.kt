@@ -230,4 +230,13 @@ class KidsTest {
         assertTrue(rows.map { it.title }.containsAll(listOf("Cartoons", "Funny films", "Series")))
         assertTrue(rows.all { it.query.limit <= 24 })
     }
+
+    @Test fun anElevenYearOldGetsRowsOfTheirOwn() {
+        val rows = Kids.homeRows(KidsLevel.Older)
+        assertEquals(rows.size, rows.map { it.id }.toSet().size)
+        assertTrue(rows.map { it.title }.containsAll(listOf("Superheroes", "Anime series", "Football and sport", "Music and dance", "New series")))
+        assertTrue("no words of a small child", rows.none { it.title in listOf("Cartoons", "Funny films", "Sing along", "Magic and make-believe") })
+        assertTrue(rows.all { it.query.limit <= 24 })
+        assertEquals(Kids.homeRows(), Kids.homeRows(KidsLevel.Little)); assertEquals(Kids.homeRows(), Kids.homeRows(KidsLevel.Kids))
+    }
 }

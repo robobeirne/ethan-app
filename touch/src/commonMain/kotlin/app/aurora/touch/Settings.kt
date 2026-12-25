@@ -550,7 +550,7 @@ private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null,
                         if (v == "pin") doorPin = true else { Prefs.chooseGrownPin(""); Notice.show(if (env.deviceLock() != null) "The screen lock opens the door now" else "The PIN is gone. Your Silo password opens the door now") }
                     }
                 })
-                add(SRow.Go(PLACE, "A night sky, the sea, outer space, a jungle or a sweet shop. A child can change it from Home.", app.aurora.silo.look.Looks.child(Prefs.kidsLook).name) { nav.open(Page.Places) })
+                add(SRow.Go(PLACE, app.aurora.silo.look.Looks.places(Kids.level(Prefs.kidsLevel)).let { all -> all.dropLast(1).joinToString { it.name } + " or " + all.last().name } + ". A child can change it from Home.", Prefs.kidsPlace.name) { nav.open(Page.Places) })
                 val others = if (KidsMode.on) emptyList() else data.children.filter { it.id != env.store.profile?.id }
                 if (others.isNotEmpty()) add(SRow.Head("Children on this device"))
                 others.forEach { p -> add(level(p.name, Prefs.levelOf(p.id)) { v -> Prefs.chooseLevelFor(p.id, v); reload++ }) }

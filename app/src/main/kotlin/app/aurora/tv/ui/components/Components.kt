@@ -225,6 +225,12 @@ private val PAPER_SHADE = Color(0xFF3A2A14)
 val LocalOnArt = androidx.compose.runtime.staticCompositionLocalOf { false }
 
 /** The ink and the quiet fill of the place a control stands in. */
+/** Words which stand on a picture in every other look stand on the page itself here: see [app.aurora.tv.ui.theme.Palette.print]. */
+val LocalPaper = androidx.compose.runtime.staticCompositionLocalOf { false }
+@Composable fun billInk(): Color = if (LocalPaper.current) G.ink else G.onArt
+@Composable fun billDim(): Color = if (LocalPaper.current) G.inkDim else G.onArtDim
+/** Round the words of a big picture. In a look that hangs it as a print they are the page's own words, in ink. */
+@Composable fun OnBill(content: @Composable () -> Unit) { val paper = Look.now.print; androidx.compose.runtime.CompositionLocalProvider(LocalPaper provides paper, LocalOnArt provides !paper, content = content) }
 @Composable fun inkHere(): Color = if (LocalOnArt.current) G.onArt else G.ink
 @Composable fun inkDimHere(): Color = if (LocalOnArt.current) G.onArtDim else G.inkDim
 @Composable fun fillHere(alpha: Float): Color = if (LocalOnArt.current) G.artFill(alpha) else G.fill(alpha)
@@ -314,7 +320,7 @@ fun Art(
                 contentScale = scale,
                 alignment = alignment,
                 filterQuality = if (obscure) androidx.compose.ui.graphics.FilterQuality.Low else androidx.compose.ui.graphics.FilterQuality.Medium,
-                colorFilter = if (tint != null) androidx.compose.ui.graphics.ColorFilter.tint(tint) else if (bare) MONO else null,
+                colorFilter = if (tint != null) remember(tint) { inkOf(tint) } else if (bare) MONO else null,
                 // A picture cut to fit a card is drawn a hair past its edges: rounded to whole points it left a pale line of ground at the foot.
                 modifier = over.then(if (scale == ContentScale.Crop && !obscure) Modifier.fillMaxSize().drawWithContent { clipRect { scale(1f + 2f / size.minDimension.coerceAtLeast(200f)) { this@drawWithContent.drawContent() } } }
                 else if (!ink || alignment == Alignment.BottomCenter) Modifier.fillMaxSize() else Modifier.fillMaxSize().graphicsLayer {
@@ -473,6 +479,10 @@ private fun moodColor(image: coil3.Image): Color? = runCatching {
     Color(android.graphics.Color.HSVToColor(hsv))
 }.getOrNull()
 
+/** A logo in one ink. The soft shadow many logos carry is for a dark picture: on paper it would blur the letters, so only what is solid is kept. */
+private fun inkOf(c: Color) = androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix(floatArrayOf(
+    0f, 0f, 0f, 0f, c.red * 255f, 0f, 0f, 0f, 0f, c.green * 255f, 0f, 0f, 0f, 0f, c.blue * 255f, 0f, 0f, 0f, 2.5f, -382f)))
+
 /**
  * The one button: a pill with a word, or a circle with an icon alone. White in focus, a quiet fill
  * at rest. A circle in focus says its name underneath, so no icon has to be guessed.
@@ -505,10 +515,10 @@ fun PillButton(
             val rest = if (G.accent == G.focus) androidx.compose.ui.graphics.lerp(G.accent, G.ground, 0.22f) else G.accent
             // In Classic the button that starts the film is red the moment you stand on it. Everything else you stand on is white there.
             val red = lead && Look.now.spec.scope && !Look.film
-            val bg by turning(if (f) (if (red) G.accent else G.focus) else if (only && one) Color.Transparent else if (only) rest else fillHere(if (active || lead) 0.42f else 0.16f))
+            val bg by turning(if (f) (if (red) G.accent else G.focus) else if (only && one) Color.Transparent else if (only) rest else if (LocalPaper.current && !active && !lead) G.surface else fillHere(if (active || lead) 0.42f else 0.16f))
             val fg by turning(if (f) (if (red) G.onAccent else G.onFocus) else if (only && !one) G.onAccent else inkHere())
             // In a child's place it waits as a quiet outline: a dulled fill looks switched off.
-            Column(Modifier.background(bg).then(if (only && one && !f) Modifier.border(2.dp, inkHere().copy(alpha = 0.6f), G.pill) else Modifier)) {
+            Column(Modifier.background(bg).then(if (only && one && !f) Modifier.border(2.dp, inkHere().copy(alpha = 0.6f), G.pill) else if (LocalPaper.current && !f && !lead && !active) Modifier.border(1.dp, G.ink.copy(alpha = 0.10f), G.pill) else Modifier)) {
                 Row(
                     (if (text == null) Modifier.size(h) else Modifier.height(h).padding(horizontal = if (lead) 24.dp else 16.dp)),
                     verticalAlignment = Alignment.CenterVertically,

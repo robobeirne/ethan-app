@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -44,7 +45,22 @@ object SceneArt {
 
     fun ready(scene: Scene, late: Boolean, size: IntSize): ImageBitmap? = kept?.takeIf { it.first == Key(scene, late, size.width, size.height) }?.second
 
+    /** The app's own files, set as the app starts. */
+    @Volatile var files: android.content.res.AssetManager? = null
+
+    /** A scene that is a picture, cut to fill [w] by [h] px. [upright] takes the tall one. Null where the scene is a drawing, or its file cannot be read. */
+    private fun picture(scene: Scene, w: Int, h: Int, upright: Boolean = false): ImageBitmap? {
+        val name = Scenery.picture(scene) ?: return null
+        val whole = runCatching { files?.open("$name${if (upright) "_tall" else ""}.webp")?.use { android.graphics.BitmapFactory.decodeStream(it) } }.getOrNull() ?: return null
+        val (x, y, cw, ch) = Scenery.crop(whole.width, whole.height, w, h).toList()
+        val out = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+        android.graphics.Canvas(out).drawBitmap(whole, android.graphics.Rect(x, y, x + cw, y + ch), android.graphics.Rect(0, 0, w, h), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG or android.graphics.Paint.DITHER_FLAG))
+        whole.recycle()
+        return out.asImageBitmap()
+    }
+
     suspend fun paint(scene: Scene, late: Boolean, size: IntSize): ImageBitmap = ready(scene, late, size) ?: withContext(Dispatchers.Default) {
+        picture(scene, size.width, size.height)?.let { kept = Key(scene, late, size.width, size.height) to it; return@withContext it }
         val art = ImageBitmap(size.width, size.height)
         // The page is painted for 960 dp of width, whatever the screen: a larger set shows the same picture, larger.
         val fit = size.width / Rooms.W
@@ -77,6 +93,7 @@ object SceneArt {
      * page, from top to foot, where a scene keeps what it has to show.
      */
     suspend fun door(scene: Scene, wide: Float, tall: Float, density: Float): ImageBitmap = withContext(Dispatchers.Default) {
+        picture(scene, (wide * density).toInt().coerceAtLeast(1), (tall * density).toInt().coerceAtLeast(1), upright = true)?.let { return@withContext it }
         val d = density * tall / 540f
         val art = ImageBitmap((wide * density).toInt().coerceAtLeast(1), (tall * density).toInt().coerceAtLeast(1))
         // A child's place keeps its friends at the ceiling and on the floor. Each end is drawn larger, and the middle, where nothing stands, is left out.
@@ -131,6 +148,7 @@ internal fun SceneGround(scene: Scene, modifier: Modifier) {
     var art by remember(scene) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(scene, size) { if (size != IntSize.Zero) art = SceneArt.paint(scene, late, size) }
     val ground = G.ground
+    if (Scenery.picture(scene) != null) { Picture(art, ground, modifier.onSizeChanged { size = it; SceneArt.ready(scene, late, it)?.let { a -> art = a } }); return }
     Box(modifier.onSizeChanged { size = it; SceneArt.ready(scene, late, it)?.let { a -> art = a } }.graphicsLayer().drawBehind {
         val a = art
         if (a == null || a.width < this.size.width) drawRect(ground)
@@ -141,4 +159,25 @@ internal fun SceneGround(scene: Scene, modifier: Modifier) {
     if (scene == Scene.Sea) Box(modifier) { Room.Shoal() }
     // What hangs beside the page's name stands on the ground, under everything else.
     if (Room.friends(scene)) Box(modifier) { Room.Foot(scene); Room.Sign(scene, late) }
+}
+
+/**
+ * A place that is a picture. It fills the page at the top of a child's Home, where it is what the page shows. Under rows of cards,
+ * a list or a form it steps back into the page's own colour, so words and posters come first.
+ */
+@Composable
+private fun Picture(art: ImageBitmap?, ground: Color, modifier: Modifier) {
+    val back = androidx.compose.animation.core.animateFloatAsState(if (Room.large) 0f else 1f, androidx.compose.animation.core.tween(Motion.ms(500)), label = "picture")
+    val light = Look.now.spec.light
+    Box(modifier.graphicsLayer().drawBehind {
+        drawRect(ground)
+        if (art == null) return@drawBehind
+        drawImage(art, dstSize = IntSize(size.width.toInt(), size.height.toInt()), filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium)
+        // On paper the wall is the page's own colour already.
+        if (light) return@drawBehind
+        // The menu's side and the foot, where the second row shows its heads.
+        drawRect(Brush.horizontalGradient(0f to ground.copy(alpha = 0.72f), 0.34f to Color.Transparent))
+        drawRect(Brush.verticalGradient(0.30f to Color.Transparent, 0.78f to ground.copy(alpha = 0.62f), 1f to ground.copy(alpha = 0.86f)))
+        drawRect(ground, alpha = 0.64f * back.value)
+    })
 }

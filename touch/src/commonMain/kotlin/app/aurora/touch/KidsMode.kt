@@ -122,7 +122,7 @@ object KidsMode {
         (env.demoCatalog as? DemoCatalog)?.family = now
         if (now != on) { Memo.clear(); SearchMemo.clear(); app.aurora.touch.library.Books.forget() }
         on = now
-        Look.child(if (now) Prefs.kidsLook else null)
+        Look.child(if (now) Prefs.kidsPlace.id else null)
     }
 
     /** The player can be the first screen of a new process, with no page before it that read whose app this is. */
@@ -162,7 +162,7 @@ suspend fun kidsRows(catalog: Catalog): List<KidsRow> = coroutineScope {
     val resume = async {
         runCatching { tidyHome(catalog.home()).filter { it.id == CW_FILMS || it.id == CW_SERIES }.flatMap { it.items }.sortedByDescending { it.progressUpdatedAt.orEmpty() } }.getOrDefault(emptyList())
     }
-    val asked = Kids.homeRows().map { r -> async { r to runCatching { catalog.query(r.query).items } } }
+    val asked = Kids.homeRows(Kids.level(Prefs.kidsLevel)).map { r -> async { r to runCatching { catalog.query(r.query).items } } }
     val seen = HashSet<String>()
     val out = ArrayList<KidsRow>()
     resume.await().takeIf { it.isNotEmpty() }?.let { out += KidsRow("resume", "Continue watching", it.take(12), wide = true) }
@@ -191,6 +191,8 @@ private fun roomOf(scene: app.aurora.silo.look.Scene): Room = when (scene) {
     app.aurora.silo.look.Scene.Space -> Room(1f, 156.dp)
     app.aurora.silo.look.Scene.Jungle -> Room(4f / 3f, 176.dp)
     app.aurora.silo.look.Scene.Sweets -> Room(4f / 5f, 144.dp)
+    app.aurora.silo.look.Scene.City -> Room(4f / 3f, 176.dp)
+    app.aurora.silo.look.Scene.Blocks -> Room(1f, 156.dp)
     else -> Room(2f / 3f, 136.dp)
 }
 
@@ -225,7 +227,10 @@ fun KidsHomeScreen(width: Int) {
         }
     }
     // Two rows of cards run over the foot of this page, so nothing grows there.
-    androidx.compose.runtime.CompositionLocalProvider(app.aurora.touch.design.LocalCovered provides wide) { SkyBox {
+    // Where the place is a picture, the page opens on it. It steps back over the first stretch of the way down.
+    val stretch = with(androidx.compose.ui.platform.LocalDensity.current) { 220.dp.toPx() }
+    val stage = remember(list, stretch) { app.aurora.touch.design.Stage { if (list.firstVisibleItemIndex > 0) 0f else 1f - list.firstVisibleItemScrollOffset / stretch } }
+    androidx.compose.runtime.CompositionLocalProvider(app.aurora.touch.design.LocalCovered provides wide, app.aurora.touch.design.LocalStage provides stage) { SkyBox {
         when (val s = load.state) {
             Load.Waiting -> Column { KidsHeader(wide); Waiting(bones = Bones.Shelves) }
             // What is on the device plays without the server: it comes first, and what went wrong after it.
@@ -303,7 +308,8 @@ private fun KidsHeader(wide: Boolean) {
             GrownUpsButton()
         }
         // Room for the head of whoever sits on the picture, with air over it. The icing lifts whoever stands on that.
-        Gap(h = (if (wide) 72.dp else 52.dp) + (if (app.aurora.touch.design.iced) SWEET_AIR else 0.dp))
+        // A picture shows what it has here, between the greeting and the first card.
+        Gap(h = if (app.aurora.touch.design.pictured) (if (wide) 88.dp else (screenHigh() * 0.20f).dp) else (if (wide) 72.dp else 52.dp) + (if (app.aurora.touch.design.iced) SWEET_AIR else 0.dp))
     }
 }
 

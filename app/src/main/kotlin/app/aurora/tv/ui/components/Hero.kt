@@ -69,14 +69,15 @@ class PivotSpec(private val pivotPx: Float) : BringIntoViewSpec {
  * at the foot where the rows begin. [foot] is how far down the picture stays clear.
  */
 @Composable
-fun Backdrop(url: String?, modifier: Modifier = Modifier, foot: Float = 0.45f, /** A title page, which says itself where its frame ends: see [TitleFoot]. */ title: Boolean = false, frame: (() -> Dp)? = null, /** The lettering which stands on it, so its light can be calmed just there. Empty while nothing is known. */ logo: String? = null) {
+fun Backdrop(url: String?, modifier: Modifier = Modifier, foot: Float = 0.45f, /** A title page, which says itself where its frame ends: see [TitleFoot]. */ title: Boolean = false, frame: (() -> Dp)? = null, /** The lettering which stands on it, so its light can be calmed just there. Empty while nothing is known. */ logo: String? = null, /** Words stand along the top of the page at its right: a print hangs under them. */ under: Boolean = false) {
     val bleed = Look.now.framed && (title || frame != null)
     // The page behind a card shows the same picture: opening the title moves only its lettering.
     app.aurora.tv.ui.nav.Lift.behind = if (bleed) null else url
     // A framed look ends the picture at one clean edge, under the page's words and buttons. Any other fills the screen with it.
     // Only a page which says where its lettering stands can have the light behind it calmed.
     @Suppress("NAME_SHADOWING") val logo = if (title || frame != null) logo else ""
-    if (bleed) Bleed(frame ?: { TitleFoot.at }, whole = frame == null) { BackdropArt(url, Modifier, 1f, page = title, logo) } else BackdropArt(url, modifier, foot, page = title, logo, rows = frame != null)
+    if (bleed && Look.now.print) Print(url, frame, under)
+    else if (bleed) Bleed(frame ?: { TitleFoot.at }, whole = frame == null) { BackdropArt(url, Modifier, 1f, page = title, logo) } else BackdropArt(url, modifier, foot, page = title, logo, rows = frame != null)
     // The room round it, in light and in what hangs before it: never a line.
     app.aurora.tv.ui.theme.Room.Over(frame?.let { f -> { ((f() - ROWS_FOOT).value / BILL_RISE).coerceIn(0f, 1f) } }, bare = url == null)
 }
@@ -155,12 +156,12 @@ fun FactLine(item: Item, modifier: Modifier = Modifier, score: Boolean = true, w
         advisoryText(item)?.takeIf { graph.features.showAdvisoryAge }, qualityBadge(item)?.takeIf { it == "4K" })
     val best = item.allRatings.firstOrNull { it.source == "imdb" } ?: item.allRatings.firstOrNull { it.source == "rt_critic" } ?: item.allRatings.firstOrNull()
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        facts.forEach { T(it, Type.meta, color = G.onArtDim, maxLines = 1) }
+        facts.forEach { T(it, Type.meta, color = billDim(), maxLines = 1) }
         if (score && !item.isEpisode && best != null && !graph.kids && graph.settings.showScores) Row {
-            T(best.display.ifBlank { best.score.toInt().toString() }, Type.label, color = G.onArt)
-            T(" " + when (best.source) { "imdb" -> "IMDb"; "rt_critic" -> "Tomatometer"; "tmdb" -> "TMDB"; else -> best.name.ifBlank { best.source } }, Type.meta, color = G.onArtDim)
+            T(best.display.ifBlank { best.score.toInt().toString() }, Type.label, color = billInk())
+            T(" " + when (best.source) { "imdb" -> "IMDb"; "rt_critic" -> "Tomatometer"; "tmdb" -> "TMDB"; else -> best.name.ifBlank { best.source } }, Type.meta, color = billDim())
         }
-        if (watched) Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.check, 16.dp, G.accent); Gap(w = 4.dp); T("Watched", Type.meta, color = G.onArt) }
+        if (watched) Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.check, 16.dp, G.accent); Gap(w = 4.dp); T("Watched", Type.meta, color = billInk()) }
     }
 }
 
@@ -170,8 +171,8 @@ fun LeftLine(item: Item, modifier: Modifier = Modifier) {
     val left = remainingText(item) ?: return
     val ends = remainingEnds(item)?.removePrefix(left).orEmpty()
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        if (item.isEpisode) { T(listOfNotNull(item.episodeLabel, item.title).joinToString("  "), Type.meta, Modifier.weight(1f, fill = false), color = G.onArtDim, maxLines = 1); Gap(w = 12.dp) }
-        T(left, Type.label, color = G.onArt); T(ends, Type.meta, color = G.onArtDim)
+        if (item.isEpisode) { T(listOfNotNull(item.episodeLabel, item.title).joinToString("  "), Type.meta, Modifier.weight(1f, fill = false), color = billDim(), maxLines = 1); Gap(w = 12.dp) }
+        T(left, Type.label, color = billInk()); T(ends, Type.meta, color = billDim())
     }
 }
 
@@ -249,7 +250,7 @@ fun TitleArt(item: Item, maxWidth: Dp = 320.dp, height: Dp = 96.dp, modifier: Mo
     // Silo's Show title art: off sets every title in type instead of its logo.
     val logo = item.logoUrl?.takeIf { app.aurora.tv.LocalGraph.current.features.titleArt }
     // On bright paper the same lettering stands in ink: a name keeps its own letters on every page.
-    val inked = plain && Look.now.spec.light
+    val inked = (plain || LocalPaper.current) && Look.now.spec.light
     val name = if (item.isEpisode) item.seriesTitle ?: item.title else item.title
     if (logo != null) {
         Art(logo, modifier.width(maxWidth).height(height).semantics { contentDescription = name }, ink = true, scale = ContentScale.Fit, alignment = if (centered) Alignment.BottomCenter else Alignment.BottomStart, placeholder = Color.Transparent, tint = if (inked) G.ink else null)
@@ -260,7 +261,7 @@ fun TitleArt(item: Item, maxWidth: Dp = 320.dp, height: Dp = 96.dp, modifier: Mo
             val twoLines = (height.value / 2.2f).coerceIn(13f, 44f)
             val long = name.length > 18
             val size = if (long) twoLines else oneLine
-            T(name, Type.display.copy(fontSize = size.sp, lineHeight = (size * 1.05f).sp), color = if (plain) G.ink else G.onArt, maxLines = if (long) 2 else 1, shadow = !(plain && Look.now.spec.light), align = if (centered) androidx.compose.ui.text.style.TextAlign.Center else null)
+            T(name, Type.display.copy(fontSize = size.sp, lineHeight = (size * 1.05f).sp), color = if (plain) G.ink else billInk(), maxLines = if (long) 2 else 1, shadow = !inked, align = if (centered) androidx.compose.ui.text.style.TextAlign.Center else null)
         }
     }
 }
@@ -276,8 +277,8 @@ fun HeroInfo(item: Item?, modifier: Modifier = Modifier, showScores: Boolean = t
     AnimatedContent(item, modifier, transitionSpec = { (fadeIn(tween(G.normal)) + androidx.compose.animation.slideInVertically(app.aurora.tv.ui.theme.Motion.soft()) { h -> h / 24 }) togetherWith fadeOut(tween(G.fast)) }, contentKey = { it?.id }, label = "hero") { it ->
         if (it == null) return@AnimatedContent
         // Compact, so the first row sits well up the screen: logo, one line per fact, two lines of story at most.
-        Column(Modifier.width(500.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            TitleArt(it, maxWidth = 440.dp, /* Under a cinema's red rule the lettering keeps twice the air. */ height = if (Look.now.spec.scope) 72.dp else 88.dp, modifier = Modifier.onGloballyPositioned { at -> app.aurora.tv.ui.nav.Lift.billed = at.boundsInRoot() }
+        Column(Modifier.width(if (LocalPaper.current) STORY else 500.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            TitleArt(it, maxWidth = 440.dp, height = 88.dp, modifier = Modifier.onGloballyPositioned { at -> app.aurora.tv.ui.nav.Lift.billed = at.boundsInRoot() }
                 .graphicsLayer { alpha = if (app.aurora.tv.ui.nav.Lift.aloft) 0f else 1f })
             // The lettering is on its way to another place and crosses these words: they are gone before it sets off, and come back once it has landed.
             val clear = androidx.compose.animation.core.animateFloatAsState(if (app.aurora.tv.ui.nav.Lift.aloft) 0f else 1f, tween(if (app.aurora.tv.ui.nav.Lift.aloft) app.aurora.tv.ui.nav.Lift.CLEAR_MS else G.fast), label = "clear")
@@ -291,7 +292,7 @@ fun HeroInfo(item: Item?, modifier: Modifier = Modifier, showScores: Boolean = t
                 val callout = calloutOf(it)
                 // The title in progress says so before any rank or award: that is why it leads the page.
                 if (carryOn != null && it.id == carryOn) T("Carry on", Type.label, color = G.accent)
-                else if (rank != null) T("#$rank on your server today", Type.label, color = G.onArt)
+                else if (rank != null) T("#$rank on your server today", Type.label, color = billInk())
                 else if (callout != null) T(callout.short, Type.label, color = G.accent)
                 MetaLine(it, ends = true)
                 // One line of judgement: how well it fits you, two scores, what kind of story. The reasons wait on the title page.
@@ -299,13 +300,13 @@ fun HeroInfo(item: Item?, modifier: Modifier = Modifier, showScores: Boolean = t
                     MatchLine(it, compact = true)
                     if (showScores) RatingsStrip(it, max = 2)
                     val kind = moodLine(it, max = 2)
-                    if (kind.isNotEmpty()) T(kind, Type.caption, color = G.onArtDim, maxLines = 1, modifier = Modifier.weight(1f))
+                    if (kind.isNotEmpty()) T(kind, Type.caption, color = billDim(), maxLines = 1, modifier = Modifier.weight(1f))
                 }
                 if (it.progress != null) LeftLine(it)
             }
             // A film not yet seen keeps its plot back when the profile asks: the tagline stands in.
             val text = if (plotHidden(app.aurora.tv.LocalGraph.current.settings.hideFilmPlots, it)) it.tagline else it.overview ?: it.tagline
-            if (!text.isNullOrBlank()) T(text, Type.body, Modifier.widthIn(max = STORY), color = G.onArt.copy(alpha = 0.9f), maxLines = 2)
+            if (!text.isNullOrBlank()) T(text, Type.body, Modifier.widthIn(max = STORY), color = billInk().copy(alpha = 0.9f), maxLines = 2)
             extra(it)
             }
         }

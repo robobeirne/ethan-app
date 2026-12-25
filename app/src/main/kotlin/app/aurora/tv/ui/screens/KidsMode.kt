@@ -108,7 +108,7 @@ suspend fun kidsRows(graph: Graph): List<KidsRow> = coroutineScope {
     val resume = async {
         runCatching { mergeResumeRows(catalog.home()).firstOrNull { it.isResumeRow }?.items.orEmpty() }
     }
-    val asked = Kids.homeRows().map { r -> async { r to runCatching { catalog.query(r.query).items } } }
+    val asked = Kids.homeRows(Kids.level(graph.settings.kidsLevel)).map { r -> async { r to runCatching { catalog.query(r.query).items } } }
     val seen = HashSet<String>()
     val out = ArrayList<KidsRow>()
     val watching = resume.await()
@@ -212,7 +212,7 @@ private fun KidsHeader(name: String?) {
         // The face itself stands in the side bar, right beside this line.
         T(name?.let { "Hi, $it!" } ?: "Hi!", KidsLook.head, maxLines = 1)
         Gap(w = 24.dp)
-        PillButton(app.aurora.silo.look.Looks.child(LocalGraph.current.settings.kidsLook).name, Icons.sparkle, onClick = { nav.go(Route.Looks(kids = true)) }, label = "Change the place. Now: " + app.aurora.silo.look.Looks.child(LocalGraph.current.settings.kidsLook).name)
+        PillButton(LocalGraph.current.kidsPlace.name, Icons.sparkle, onClick = { nav.go(Route.Looks(kids = true)) }, label = "Change the place. Now: " + LocalGraph.current.kidsPlace.name)
     }
 }
 
@@ -454,7 +454,7 @@ fun KidsSetupScreen() {
     val first = remember { FocusRequester() }
     val level = Kids.level(s.kidsLevel)
     val child = graph.store.profile?.isChild == true
-    val place = app.aurora.silo.look.Looks.child(s.kidsLook)
+    val place = graph.kidsPlace
     val pane = remember { mutableStateOf<RowHelp?>(null) }
     // Three films of the child's own shelf for the picture of the page.
     val faces = rememberLoader("kids-faces" to s.kidsLevel) { kidsFaces(graph) }.load.value.orEmpty()
@@ -583,7 +583,7 @@ internal fun PinOffer(to: Profile?, onStay: () -> Unit, onOpen: (Profile) -> Uni
 internal suspend fun kidsFaces(graph: Graph): List<Item> {
     val level = Kids.level(graph.settings.kidsLevel)
     val found = linkedMapOf<String, Item>()
-    for (row in Kids.homeRows()) {
+    for (row in Kids.homeRows(level)) {
         if (found.size >= 3) break
         graph.catalog.query(row.query).items.filter { it.posterUrl != null && Kids.suits(it, level) && app.aurora.silo.discover.KidsShelf.fits(it) }.forEach { found.putIfAbsent(it.id, it) }
     }

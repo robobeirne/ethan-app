@@ -108,7 +108,10 @@ object Prefs {
     fun chooseNextCountdown(v: Int) { nextCountdown = v; write("nextCountdown", v.toString()) }
     fun chooseResumeRewind(v: Int) { resumeRewind = v; write("resumeRewind", v.toString()) }
     fun chooseKidsMode(v: String) { kidsMode = v; write("kidsMode", v) }
-    fun chooseKidsLevel(v: String) { kidsLevel = v; write("kidsLevel", v) }
+    /** A new age brings the places of that age. */
+    fun chooseKidsLevel(v: String) { kidsLevel = v; write("kidsLevel", v); if (KidsMode.on) Look.child(kidsPlace.id) }
+    /** The place this child sees: the one chosen, or the first of those their age is offered. */
+    val kidsPlace get() = app.aurora.silo.look.Looks.child(kidsLook, app.aurora.silo.discover.Kids.level(kidsLevel))
     /** The age band of another profile on this device, for a grown-up who sets it from their own. */
     fun levelOf(id: String): String = keep["prefs.$id.kidsLevel"] ?: "kids"
     fun chooseLevelFor(id: String, v: String) { if (id == profile) chooseKidsLevel(v) else keep["prefs.$id.kidsLevel"] = v }

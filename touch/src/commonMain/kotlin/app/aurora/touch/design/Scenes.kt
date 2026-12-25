@@ -49,6 +49,7 @@ import app.aurora.silo.look.Mark
 import app.aurora.silo.look.Scene
 import app.aurora.silo.look.Scenery
 import kotlinx.coroutines.Dispatchers
+import org.jetbrains.compose.resources.decodeToImageBitmap
 import kotlinx.coroutines.withContext
 
 /**
@@ -63,13 +64,26 @@ object SceneArt {
 
     /** Paints [part] of the scene of a page [size] big. [cut] keeps only that much of its top right corner. [more] px of the scene run on under the page's foot, behind the bar. [covered]: cards lie over its foot from side to side. */
     suspend fun paint(scene: Scene, size: IntSize, density: Float, part: Scenery.Part = Scenery.Part.Ground, cut: IntSize = size, more: Int = 0, covered: Boolean = false): ImageBitmap = ready(scene, size, part, more, covered)
-        ?: withContext(Dispatchers.Default) { draw(scene, size, density, part, cut, more, covered) }.also { kept = (listOf(Key(scene, part, size.width, size.height, more, covered) to it) + kept).take(5) }
+        ?: withContext(Dispatchers.Default) { picture(scene, size) ?: draw(scene, size, density, part, cut, more, covered) }.also { kept = (listOf(Key(scene, part, size.width, size.height, more, covered) to it) + kept).take(5) }
+
+    /** A scene that is a picture, cut to fill a page of [size]: the tall one for a page that stands. Null where the scene is a drawing, or its file cannot be read. */
+    private suspend fun picture(scene: Scene, size: IntSize): ImageBitmap? {
+        val name = Scenery.picture(scene) ?: return null
+        val whole = try { app.aurora.touch.res.Res.readBytes("files/looks/$name${if (size.height > size.width) "_tall" else ""}.webp").decodeToImageBitmap() }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { return null }
+        val (x, y, w, h) = Scenery.crop(whole.width, whole.height, size.width, size.height).toList()
+        // Kept no larger than it was made: a page draws it as large as it stands.
+        val fit = minOf(1f, w / size.width.toFloat())
+        val out = ImageBitmap((size.width * fit).toInt().coerceAtLeast(1), (size.height * fit).toInt().coerceAtLeast(1))
+        Canvas(out).drawImageRect(whole, IntOffset(x, y), IntSize(w, h), IntOffset.Zero, IntSize(out.width, out.height), androidx.compose.ui.graphics.Paint().apply { filterQuality = androidx.compose.ui.graphics.FilterQuality.High })
+        return out
+    }
 
     /** A whole page of [w] x [h] dp in small, [wide] dp wide: the picture on a card of the chooser. */
     suspend fun small(scene: Scene, wide: Float, density: Float, w: Float = 640f, h: Float = 420f): ImageBitmap = withContext(Dispatchers.Default) {
         val d = density * wide / w
         val size = IntSize((w * d).toInt().coerceAtLeast(1), (h * d).toInt().coerceAtLeast(1))
-        draw(scene, size, d, Scenery.Part.All, size)
+        picture(scene, size) ?: draw(scene, size, d, Scenery.Part.All, size)
     }
 
     private fun draw(scene: Scene, size: IntSize, density: Float, part: Scenery.Part, cut: IntSize, more: Int = 0, covered: Boolean = false): ImageBitmap {
@@ -189,6 +203,7 @@ fun DrawScope.marks(marks: List<Mark>) = scale(density, density, Offset.Zero) {
  */
 @Composable
 internal fun SceneGround(look: Palette, modifier: Modifier) {
+    if (Scenery.picture(look.scene) != null) return PictureGround(look, modifier)
     var size by remember { mutableStateOf(IntSize.Zero) }
     var art by remember(look.scene) { mutableStateOf<ImageBitmap?>(null) }
     val d = LocalDensity.current
@@ -209,6 +224,35 @@ internal fun SceneGround(look: Palette, modifier: Modifier) {
         }
     })
 }
+
+/**
+ * A look's ground that is a picture. It fills the window, under the clock and under the bar. At the top of a child's Home it is what the
+ * page shows ([LocalStage]). Under rows of cards, a list or a form it steps back into the page's own colour, so words and posters come first.
+ */
+@Composable
+private fun PictureGround(look: Palette, modifier: Modifier) {
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    var art by remember(look.scene) { mutableStateOf<ImageBitmap?>(null) }
+    val d = LocalDensity.current
+    LaunchedEffect(look.scene, size) { if (size.width > 0 && size.height > 0) art = SceneArt.paint(look.scene, size, d.density, Scenery.Part.Wall) }
+    val stage = LocalStage.current
+    Box(modifier.onSizeChanged { size = it; SceneArt.ready(look.scene, it, Scenery.Part.Wall)?.let { a -> art = a } }.graphicsLayer().drawBehind {
+        drawRect(look.ground)
+        val a = art ?: return@drawBehind
+        val clear = stage?.clear?.invoke()?.coerceIn(0f, 1f) ?: 0f
+        drawImage(a, dstSize = IntSize(this.size.width.toInt() + 1, this.size.height.toInt() + 1), filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium)
+        if (look.spec.light) return@drawBehind
+        drawRect(Brush.verticalGradient(0f to look.ground.copy(alpha = 0.42f), 0.12f to Color.Transparent, 0.40f to Color.Transparent, 0.80f to look.ground.copy(alpha = 0.66f), 1f to look.ground.copy(alpha = 0.90f)))
+        drawRect(look.ground, alpha = 0.66f * (1f - clear))
+    })
+}
+
+/** How clear the picture behind a child's Home stands: 1 with the page at its top, 0 among its rows. */
+class Stage(val clear: () -> Float)
+internal val LocalStage = androidx.compose.runtime.staticCompositionLocalOf<Stage?> { null }
+
+/** Whether the look's ground is a picture, which a child's Home leaves open at its top. */
+val pictured: Boolean @Composable get() = Scenery.picture(G.scene) != null
 
 /** True on a wide page whose rows of cards run over the scene's foot: what grows there would show in stumps between them. */
 internal val LocalCovered = androidx.compose.runtime.staticCompositionLocalOf { false }
