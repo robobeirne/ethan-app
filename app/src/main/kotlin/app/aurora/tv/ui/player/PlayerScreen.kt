@@ -103,6 +103,7 @@ import app.aurora.silo.QualityChange
 import app.aurora.silo.StallWatch
 import app.aurora.tv.ui.components.Spinner
 import app.aurora.tv.ui.components.TitleArt
+import app.aurora.tv.ui.components.fadeEdges
 import app.aurora.tv.ui.components.friendly
 import app.aurora.tv.ui.nav.LocalNav
 import app.aurora.tv.ui.theme.G
@@ -1259,13 +1260,14 @@ fun PlayerScreen(initial: PlayRequest) {
     fun changeStyle(to: app.aurora.silo.SubtitleStyle) = styles.change(to)
     fun startBreak() { breakAsk = false; engine?.pause(); controls = false; panel = Panel.None; breakLeft = 10 * 60_000L }
     fun endBreak() { breakLeft = null; engine?.play(); touch(); runCatching { rootFocus.requestFocus() } }
-    // Down from the buttons: this title's people, and what else is part-watched. Kids mode leaves the people out.
+    // Down from the buttons: this title's people, and what else is part-watched. Kids mode and Simple mode leave the people out: a person is a page, and a page leads on.
     // An episode listed without its people borrows the series' own.
+    val castShut = graph.kids || settings.simpleMode
     var seriesCast by remember(w?.seriesId) { mutableStateOf<List<app.aurora.silo.CastMember>>(emptyList()) }
     LaunchedEffect(w?.id) {
-        if (w != null && seriesCast.isEmpty() && !graph.kids) seriesCast = borrowedCast(graph.catalog, w)
+        if (w != null && seriesCast.isEmpty() && !castShut) seriesCast = borrowedCast(graph.catalog, w)
     }
-    val moreCast = if (graph.kids) emptyList() else w?.cast.orEmpty().filter { it.personId != null }.ifEmpty { seriesCast.filter { it.personId != null } }.take(12)
+    val moreCast = if (castShut) emptyList() else w?.cast.orEmpty().filter { it.personId != null }.ifEmpty { seriesCast.filter { it.personId != null } }.take(12)
     val moreItems = remember(w?.id, channelId) {
         if (channelId != null || w == null) emptyList()
         else graph.memoryHome().orEmpty().filter { it.isResumeRow || it.isNextUpRow }.flatMap { it.items }
@@ -1673,7 +1675,8 @@ fun PlayerScreen(initial: PlayRequest) {
                     part = if (sleepOnly) PlaybackPart.Sleep else playbackPart, onPart = { playbackPart = it; if (it != PlaybackPart.Sleep) sleepOnly = false },
                     atChoice = sleepOnly, onUsed = { settings.playbackPart = it.name },
                     onSpeed = { sp ->
-                        if (e.speedLocked && sp != 1f) Toast.show(SPEED_LOCKED_SHORT) else {
+                        // The line beside the choices says why they are locked.
+                        if (!e.speedLocked || sp == 1f) {
                             e.changeSpeed(sp)
                             // Kept for the series: the next episode, tonight or next week, starts at this speed.
                             w.seriesId?.let { sid ->
@@ -2293,7 +2296,8 @@ private fun FindSubtitlesPanel(fileId: String, w: Item, busy: Boolean, onFetch: 
             T(if (busy) "Getting them now. Press Back to carry on watching: they come on when they are here." else if (lang == null) "Choose a language." else "Choose a release. The closest match to your file is first.", Type.meta)
             Gap(h = 8.dp)
             if (lang == null && all) {
-                androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 330.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                val names = androidx.compose.foundation.lazy.rememberLazyListState()
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 330.dp).fadeEdges(bottom = if (names.canScrollForward) 28.dp else 0.dp, list = names) { names.canScrollBackward }, state = names, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     items(rest.size) { i -> val l = rest[i]; OptionRow(langName(l) ?: l, false, if (i == 0) fr else null) { lang = l } }
                 }
                 LaunchedEffect(Unit) { fr.focusSoon() }

@@ -144,7 +144,7 @@ private fun Door(door: AdventDoor, locked: Boolean, open: Boolean, today: Boolea
         item == null -> "Door ${door.day}, a night off"
         else -> "Door ${door.day}, ${item.title}"
     }
-    Focusable(onClick, Modifier.size(88.dp, 132.dp).graphicsLayer { rotationY = if (turn <= 90f) turn else turn - 180f; cameraDistance = 14f * density },
+    Focusable(onClick, Modifier.size(88.dp, 132.dp).graphicsLayer { transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f); rotationY = if (turn <= 90f) turn else turn - 180f; cameraDistance = 14f * density },
         focusRequester = fr, onFocus = onFocus, label = spoken, aura = poster.takeIf { open }) {
         if (turn > 90f) {
             if (poster != null) Art(poster, Modifier.fillMaxSize())

@@ -348,10 +348,10 @@ internal fun GrownUpDoor(onCancel: () -> Unit, onPass: () -> Unit) =
         GrownUpGate(remember { GrownUpSum.of(System.currentTimeMillis() / 60_000) }, onCancel, onPass)
     }
 
-/** True where the pages of the sign-in stand before a child: they lead to another server and to the demo, where nobody is a child. */
-internal fun signInShut(graph: Graph): Boolean = graph.kids && graph.store.profile != null && !graph.grownUp
+/** True where the pages of the sign-in stand before a child, or before whoever Simple mode is for: they lead to another server and to the demo, where neither mode holds. */
+internal fun signInShut(graph: Graph): Boolean = (graph.kids || graph.settings.simpleMode) && graph.store.profile != null && !graph.grownUp
 
-/** What a child sees when the sign-in has run out. No second try helps there, so a grown-up is the only way on. */
+/** What a child, or a TV in Simple mode, shows when the sign-in has run out. No second try helps there, so a grown-up is the only way on. */
 @Composable
 internal fun KidsSignedOut() {
     val ask = remember { FocusRequester() }
@@ -400,11 +400,14 @@ fun GrownUpGate(sum: GrownUpSum, onCancel: () -> Unit, onPass: () -> Unit) {
     val s = graph.settings
     // A sum may have been solved by the child: from then on a first PIN asks for this TV's account. See NewPin.
     fun open(bySum: Boolean) { if (bySum) s.leftBySum = true; s.pinTries = ""; graph.grownUp = true; onPass() }
-    if (s.kidsPin.isNotEmpty()) {
+    // Simple mode has a PIN of its own, chosen as it was turned on. Nothing less opens this door there.
+    val simple = s.simpleMode
+    val key = if (simple) s.simplePin else s.kidsPin
+    if (key.isNotEmpty()) {
         var forgot by remember { mutableStateOf(false) }
-        if (forgot) ServerCheck(onCancel = { forgot = false }) { s.kidsPin = ""; Toast.show("The PIN is cleared. A sum asks from now on."); open(bySum = false) }
-        else SimplePinPad("Enter the grown-ups’ PIN", onCancel, guard = s, reset = { forgot = true }) { pin ->
-            if (SimpleLock.opens(s.kidsPin, pin)) { open(bySum = false); null } else "Wrong PIN. Try again."
+        if (forgot) ServerCheck(onCancel = { forgot = false }) { if (!simple) { s.kidsPin = ""; Toast.show("The PIN is cleared. A sum asks from now on.") }; open(bySum = false) }
+        else SimplePinPad(if (simple) "Enter the PIN of Simple mode" else "Enter the grown-ups’ PIN", onCancel, guard = s, reset = { forgot = true }) { pin ->
+            if (SimpleLock.opens(key, pin)) { open(bySum = false); null } else "Wrong PIN. Try again."
         }
         return
     }

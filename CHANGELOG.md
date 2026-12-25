@@ -30,6 +30,9 @@ Television
 - A row which leaves the top of the screen fades before it meets the words of the hero.
 - "Ask who's watching" at the door: at every start, after a break, or never. A profile's PIN is asked again after each cold start.
 - A child no longer leaves Kids mode by any way we know of: Switch profile, Sign out, a failed page, an ended sign-in, the choice of servers, update prompts and links all wait behind the grown-ups' PIN or sum. The television offers a PIN once, when a child's profile first opens.
+- Shuffle no longer picks for a child. The app checks every title that starts in Kids mode, whatever button started it, and every title shown from a collection.
+- Simple mode keeps its PIN on every way out. An ended sign-in asks for a grown-up, a film shows no cast there, and no page besides Home and the film opens.
+- The light round a card in focus stays outside its edge, on every page. A network's or studio's tile shows its whole name and its count, also with the largest letters.
 
 Phone and tablet
 - Kids mode, with the same places as on the television. A PIN or the device's own screen lock keeps the ways out: Switch profile, Settings and Exit. Wrong guesses wait longer each time, also after a restart. Downloads keep to the child's age too. With neither PIN nor screen lock, your Silo password opens the door. The app says so before Kids mode begins. A child sees why a download is not ready yet, and may call off one of its own.

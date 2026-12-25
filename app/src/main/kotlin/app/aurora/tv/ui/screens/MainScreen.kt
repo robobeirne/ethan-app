@@ -1501,7 +1501,8 @@ private fun LibraryGrid(kind: String, onBack: () -> Unit, header: (@Composable (
     }
     val scope = rememberCoroutineScope()
     // Shuffle a whole library: Silo picks, and nothing repeats until everything has played.
-    val shuffleLibs = if ("library" in graph.features.shuffle) {
+    // A child picks by eye: Silo's pick of a whole library is not theirs.
+    val shuffleLibs = if ("library" in graph.features.shuffle && !graph.kids) {
         rememberLoader("libs" to graph.demo) { graph.catalog.libraries() }.load.let { (it as? Load.Ready)?.value.orEmpty() }.filter { matchesKind(it.type, kind) }
     } else emptyList()
     var pickLibrary by remember { mutableStateOf(false) }

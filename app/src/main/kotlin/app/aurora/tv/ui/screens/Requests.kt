@@ -131,7 +131,7 @@ fun RequestPanel(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Uni
             Column(
                 Modifier.fillMaxHeight().width(460.dp).modal(),
             ) {
-                Box(Modifier.fillMaxWidth().height(220.dp)) {
+                Box(Modifier.fillMaxWidth().height(168.dp)) {
                     Art(m.backdropUrl ?: m.posterUrl, Modifier.fillMaxSize())
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to G.panel.copy(alpha = 1f))))
                     Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to G.panel.copy(alpha = 1f), 0.3f to Color.Transparent)))
@@ -142,7 +142,7 @@ fun RequestPanel(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Uni
                     val meta = listOfNotNull(m.year?.toString(), if (m.mediaType == "series") "Series" else "Film", m.voteAverage?.takeIf { it > 0 }?.let { "TMDB %.1f".format(it) })
                     T(meta.joinToString("  ·  "), Type.meta)
                     Gap(h = 12.dp)
-                    m.overview?.let { T(it, Type.body, maxLines = 6) }
+                    m.overview?.let { T(it, Type.body, maxLines = 5) }
                     Gap(h = 16.dp)
                     val r = request
                     val missing = detail?.missing.orEmpty().takeIf { m.mediaType == "series" && detail?.request?.requestable != false }.orEmpty()

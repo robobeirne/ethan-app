@@ -59,19 +59,21 @@ fun FitLine(text: String, style: TextStyle, sizes: List<TextUnit>, modifier: Mod
 /**
  * A tile's name on one or two lines, in the largest of [sizes] which breaks no word: the looks with wide
  * letters would cut "Adventure" in half. Where even the smallest is too wide, the reading face takes over.
+ * The height counts too: a name takes no more than the tile has left for it.
  * Tiles that stand together name each other in [with], and share one size.
  */
 @Composable
 fun FitWords(text: String, sizes: List<TextUnit>, modifier: Modifier = Modifier, with: List<String> = emptyList()) = BoxWithConstraints(modifier) {
     val measurer = rememberTextMeasurer()
     val room = constraints.maxWidth
+    val high = constraints.maxHeight
     val style = Type.marquee.copy(lineHeight = 1.02.em)
-    val size = remember(text, with, style, room) {
+    val size = remember(text, with, style, room, high) {
         sizes.firstOrNull { s ->
             val at = style.copy(fontSize = s)
             room == Constraints.Infinity || (with + text).distinct().all { t ->
                 t.split(' ', '-').all { measurer.measure(it, at, maxLines = 1, softWrap = false).size.width <= room } &&
-                    !measurer.measure(t, at, maxLines = 2, constraints = Constraints(maxWidth = room)).hasVisualOverflow
+                    !measurer.measure(t, at, maxLines = 2, constraints = Constraints(maxWidth = room)).let { it.hasVisualOverflow || it.size.height > high }
             }
         }
     }

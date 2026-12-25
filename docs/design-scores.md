@@ -26,7 +26,8 @@ Ease of use has ten areas: Home, getting around, title page, episodes, search, p
 | 6 | 8.1 | 8.0 | 7.9 |
 | 7 | 8.3 | 8.1 | 8.0 |
 | 8 | 7.9 | 8.1 | 8.0 |
-| 9 | not judged | 8.0 | 7.9 |
+| 9 | 8.1 | 8.0 | 7.9 |
+| 10 | not judged | 8.3 | 7.8 |
 
 ## Ease of use, out of 10
 
@@ -41,7 +42,8 @@ Ease of use has ten areas: Home, getting around, title page, episodes, search, p
 | 6 | 8.0 | 8.2 | 8.2 |
 | 7 | 8.1 | 7.9 | 8.1 |
 | 8 | 8.1 | 8.0 | 8.2 |
-| 9 | not judged | 8.0 | 8.3 |
+| 9 | 8.1 | 8.0 | 8.3 |
+| 10 | not judged | 8.3 | 8.5 |
 
 ## The looks, out of 10
 
@@ -55,16 +57,18 @@ Ease of use has ten areas: Home, getting around, title page, episodes, search, p
 | 6 | 8.0 | 8.0 |
 | 7 | 8.2 | 8.2 |
 | 8 | 8.3 | 8.3 |
-| 9 | not judged | 8.2 |
+| 9 | 8.0 | 8.2 |
+| 10 | not judged | 8.1 |
 
 ## What the rounds say
 
-- The goals were 10 for ease of use and an average of at least 9.1 for beauty. Neither was met. The best round for ease of use reached 8.3, on the tablet. The best round for beauty reached 8.3, on the television.
+- The goals were 10 for ease of use and an average of at least 9.1 for beauty. Neither was met. The best round for ease of use reached 8.5, on the tablet. The best round for beauty reached 8.3, on the television and on the phone.
+- The last scores: television 8.1 for beauty and 8.1 for use, phone 8.3 and 8.3, tablet 7.8 and 8.5. The looks stand at 8.0 on the television and 8.1 on the phone and tablet. The weakest look is Classic on the television and Daylight on the phone, 7 each.
 - Beauty rose from 6.1 to about 8 on the television and from 4.9 to about 8 on the phone. Most of the gain came in the first three rounds.
-- From round five on the scores stand between 7.8 and 8.3. They move by less than two judges differ on the same pages.
-- Each round still found real faults, smaller each time: from pages without a clear main button to lettering four points off its margin.
-- The work stopped by a rule written down before round eight was judged: another round only after a gain of 0.2, or for a serious fault. Round nine found one serious fault, on the phone: a child reached "Change server" on an error page. It was closed after that round.
-- The faults named in the last round of each app were worked through afterwards. No judge has seen that work, so it has no score.
+- From round five on the scores stand between 7.8 and 8.5. Most steps are smaller than two judges differ on the same pages.
+- The work stopped by a rule written down before round eight was judged: another round only after a gain of 0.2, or for a serious fault.
+- Round nine still found serious faults. On the phone a child reached "Change server" on an error page. On the television there were six. Shuffle could play any film to a child. A collection showed a child films the check had not seen. Simple mode had two ways out without its PIN. A card in focus on Movie Night looked broken. The count on a studio's tile was cut in half.
+- All of these were closed afterwards, each with a test. The other faults of the last rounds were worked through in part. No judge has seen that work, so it has no score.
 
 ## What the judges did not see
 

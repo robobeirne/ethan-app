@@ -225,9 +225,13 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
     val count = (results.load as? Load.Ready)?.value?.let { it.total ?: it.items.size }
 
     Box(Modifier.fillMaxSize()) {
+        val along = rememberScrollState()
+        // Back on the first chip the row stands at its start, with the page's margin in sight again.
+        var atFirst by remember { mutableStateOf(false) }
+        LaunchedEffect(atFirst) { if (atFirst) { kotlinx.coroutines.delay(250); along.animateScrollTo(0) } }
         val chips: @Composable () -> Unit = {
             // The order first, in the words the library's own grid uses: what it is by, then which way it runs. One press turns it round.
-            Chip("Sort: " + sortName(f.sort, sorts), icon = Icons.chevronDown, focusRequester = firstChip) { open = "sort" }
+            Chip("Sort: " + sortName(f.sort, sorts), icon = Icons.chevronDown, focusRequester = firstChip, onFocus = { atFirst = it }) { open = "sort" }
             if (f.sort != "random") directionLabels(f.sort).let { (usual, other) -> Chip(if (f.flip) other else usual, icon = Icons.sort) { update(f.copy(flip = !f.flip)) } }
             ChipRule()
             Chip(when (f.type) { "movie" -> "Films"; "series" -> "Series"; else -> "Films & Series" }, f.type != null, Icons.chevronDown) { open = "type" }
@@ -248,7 +252,6 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
                 T(heading, Type.page)
                 if (count != null) { Gap(w = 12.dp); T(titlesLabel(count) + (jump?.let { ", from ${it.letter}" } ?: ""), Type.meta, Modifier.padding(bottom = 4.dp)) }
             }
-            val along = rememberScrollState()
             Row(
                 Modifier.fillMaxWidth().fadesOn(along).horizontalScroll(along).padding(start = G.contentX, end = G.safeX, bottom = 8.dp).focusGroup(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),

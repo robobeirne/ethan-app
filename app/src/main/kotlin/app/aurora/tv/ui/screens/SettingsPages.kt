@@ -598,7 +598,8 @@ internal fun SettingsPageContent(
                 data.devices.forEach { d ->
                     val bits = listOfNotNull(d.platform.takeIf { it.isNotBlank() }, seenWhen(d.lastSeenAt)?.let { "Last used $it" },
                         if (d.changedCount > 0) "${d.changedCount} setting${if (d.changedCount == 1) "" else "s"} of its own" else "Uses the profile’s settings")
-                    add(SRow.Go(d.shownName, bits.joinToString(" · "), if (d.current) "This Fire TV" else "") {
+                    // The dot stays with the words before it: a line never begins with one.
+                    add(SRow.Go(d.shownName, bits.joinToString("\u00A0· "), if (d.current) "This Fire TV" else "") {
                         actions = Actions(d.shownName, buildList {
                             if (d.changedCount > 0) add("reset" to "Use the profile’s settings here")
                             if (!d.current) add("remove" to "Forget this device")

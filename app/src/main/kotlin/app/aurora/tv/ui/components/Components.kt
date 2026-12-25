@@ -174,7 +174,7 @@ fun Focusable(
             // On paper a card lies like a print: a soft brown shadow under it, longer when it is lifted.
             .then(if (ring && aura != null && Look.now.spec.light) Modifier.drawBehind {
                 val up = lit.value.coerceIn(0f, 1f)
-                translate(0f, (5 + 4 * up).dp.toPx()) { Glow.draw(this, PAPER_SHADE, 0.36f + 0.20f * up, G.cardRadius) }
+                Glow.draw(this, PAPER_SHADE, 0.36f + 0.20f * up, G.cardRadius, down = (5 + 4 * up).dp)
             } else Modifier)
             // Light falls from the ring onto what lies around it, in the artwork's colour, and fades to nothing.
             .then(if (cut && focused) Modifier.lightRound(shape, G.haloOf(G.focus)) else if (glow) Modifier.drawBehind { Glow.draw(this, halo, lit.value * 0.5f, G.cardRadius) } else Modifier)

@@ -194,7 +194,7 @@ fun CollectionScreen(id: String, name: String, server: Boolean = false) {
                 val nav = app.aurora.tv.ui.nav.LocalNav.current
                 val scope = androidx.compose.runtime.rememberCoroutineScope()
                 PosterGrid(name, paged.items, loader::retry, firstFocus = first, subtitle = titlesLabel(l.value.total ?: paged.items.size), onNearEnd = paged::more,
-                    chips = if (kind in graph.features.shuffle) ({ Chip("Shuffle", icon = Icons.shuffle) { startShuffle(graph.catalog, nav, scope, kind, id) } }) else null)
+                    chips = if (kind in graph.features.shuffle && !graph.kids) ({ Chip("Shuffle", icon = Icons.shuffle) { startShuffle(graph.catalog, nav, scope, kind, id) } }) else null)
                 LaunchedEffect(Unit) { first.focusSoon() }
             }
         }

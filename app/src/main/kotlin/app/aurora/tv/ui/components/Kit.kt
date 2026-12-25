@@ -236,6 +236,7 @@ suspend fun FocusRequester.focusSoon(): Boolean {
 /** Words a person can act on, never a stack trace. */
 fun friendly(t: Throwable): String = when {
     t is SiloException && t.isInsecure -> t.message
+    t is SiloException && t.message == app.aurora.silo.discover.KidsCatalog.NOT_HERE -> "This one is not in Kids mode. Press Back and choose another."
     t is SiloException && t.needsNewPassword -> TEMPORARY_PASSWORD
     t is SiloException && t.isOffline -> "${Brand.NAME} can’t reach your Silo server. Check it is on and on the same network."
     t is SiloException && t.isAuth -> "Your sign-in has expired. Sign in again to continue."

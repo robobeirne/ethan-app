@@ -6,11 +6,13 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -40,7 +42,11 @@ internal object Glow {
         return b.asImageBitmap().also { made = it; key = k }
     }
 
-    fun draw(on: DrawScope, color: Color, alpha: Float, radius: Dp) = with(on) {
+    /**
+     * [down] moves the light, not the card. Nothing is drawn within the card's own outline, or the inner ends of the
+     * pieces would show as a frame through a card one sees through. The edge cut out lies under the focus ring.
+     */
+    fun draw(on: DrawScope, color: Color, alpha: Float, radius: Dp, down: Dp = 0.dp) = with(on) {
         if (alpha <= 0.01f) return@with
         val reach = REACH.roundToPx(); val corner = radius.roundToPx().coerceAtLeast(1)
         val s = sheet(reach, corner); val cell = reach + corner; val mid = 2
@@ -48,9 +54,14 @@ internal object Glow {
         val tint = ColorFilter.tint(color, BlendMode.SrcIn)
         val xs = listOf(Triple(0, cell, 0 to cell), Triple(cell, mid, cell to w - 2 * cell), Triple(cell + mid, cell, w - cell to cell))
         val ys = listOf(Triple(0, cell, 0 to cell), Triple(cell, mid, cell to h - 2 * cell), Triple(cell + mid, cell, h - cell to cell))
-        for ((i, x) in xs.withIndex()) for ((j, y) in ys.withIndex()) {
-            if (i == 1 && j == 1 || x.third.second <= 0 || y.third.second <= 0) continue
-            drawImage(s, IntOffset(x.first, y.first), IntSize(x.second, y.second), IntOffset(x.third.first - reach, y.third.first - reach), IntSize(x.third.second, y.third.second), alpha.coerceIn(0f, 1f), colorFilter = tint)
+        // The largest upright box inside the round corners.
+        val hole = corner * 0.293f
+        val fall = down.toPx()
+        withTransform({ clipRect(hole, hole, size.width - hole, size.height - hole, ClipOp.Difference); translate(0f, fall) }) {
+            for ((i, x) in xs.withIndex()) for ((j, y) in ys.withIndex()) {
+                if (i == 1 && j == 1 || x.third.second <= 0 || y.third.second <= 0) continue
+                drawImage(s, IntOffset(x.first, y.first), IntSize(x.second, y.second), IntOffset(x.third.first - reach, y.third.first - reach), IntSize(x.third.second, y.third.second), alpha.coerceIn(0f, 1f), colorFilter = tint)
+            }
         }
     }
 }

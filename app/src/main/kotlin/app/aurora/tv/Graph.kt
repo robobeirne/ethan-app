@@ -180,7 +180,7 @@ class Graph(context: Context) {
     var doorShut by mutableStateOf(0)
         private set
     /** Ends a grown-up's visit in Kids mode. */
-    fun shutDoor() { if (kids) { grownUp = false; doorShut++ } }
+    fun shutDoor() { if (kids || settings.simpleMode) { grownUp = false; doorShut++ } }
     private val kidsLevel get() = Kids.level(settings.kidsLevel)
     private val kidsDemo by lazy { KidsCatalog(demoCatalog) { kidsLevel } }
     private val kidsSilo by lazy { KidsCatalog(silo) { kidsLevel } }

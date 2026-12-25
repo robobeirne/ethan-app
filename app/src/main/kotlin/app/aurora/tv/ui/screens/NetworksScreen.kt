@@ -57,6 +57,7 @@ import app.aurora.tv.ui.components.Icons
 import app.aurora.tv.ui.components.Art
 import app.aurora.tv.ui.components.Load
 import app.aurora.tv.ui.components.Spinner
+import app.aurora.tv.ui.components.fadeEdges
 import app.aurora.tv.ui.components.focusSoon
 import app.aurora.tv.ui.components.rememberLoader
 import app.aurora.tv.ui.nav.BrowseFilter
@@ -133,16 +134,18 @@ fun NetworksPage(
     val start = remember { FocusRequester() }
     val target = last?.takeIf { n -> tiles.any { it.name == n } } ?: tiles.first().name
     val state = rememberLazyListState()
+    // Room for a name on two lines and the count under it, at any size of letters.
+    val tall = 28.dp + 64.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
     Column(Modifier.fillMaxSize().padding(top = G.safeTop + 8.dp)) {
         MarqueeText(title, 40.sp, Modifier.padding(start = G.contentX))
         T(blurb, Type.body, Modifier.padding(start = G.contentX, end = G.safeX))
         Gap(h = 8.dp)
-        LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = 8.dp, bottom = 60.dp)) {
+        LazyColumn(Modifier.fillMaxSize().fadeEdges(bottom = 0.dp, list = state) { state.canScrollBackward }, state = state, contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = 8.dp, bottom = 60.dp)) {
             shelves.forEach { (shelf, list) ->
                 item(key = "head-${shelf.name}") { ShelfHeading(shelf, list.size) }
                 itemsIndexed(list.chunked(COLUMNS), key = { i, _ -> "${shelf.name}-$i" }) { _, row ->
                     Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        row.forEach { t -> NetworkCard(t, Modifier.weight(1f).height(84.dp), if (t.name == target) start else null) { last = t.name; onOpen(t) } }
+                        row.forEach { t -> NetworkCard(t, Modifier.weight(1f).height(tall), if (t.name == target) start else null) { last = t.name; onOpen(t) } }
                         repeat(COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
@@ -219,7 +222,8 @@ fun BrandCard(
             AsyncImage(request, null, box.testTag("logo:$name"), contentScale = ContentScale.Fit, onSuccess = { shown = true }, onError = { failed = true })
         }
         if (typed) Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
-            app.aurora.tv.ui.components.FitWords(name, listOf(nameSize.sp, 20.sp, 16.sp).distinct(), with = among)
+            // The line under it is laid out first: a long name gets smaller and never pushes that line off the tile.
+            app.aurora.tv.ui.components.FitWords(name, listOf(nameSize.sp, 20.sp, 16.sp, 14.sp).distinct(), Modifier.weight(1f, fill = false), with = among)
             if (caption.isNotBlank()) T(caption, Type.caption, color = Color(0xD9FFFFFF), maxLines = 1)
         } else Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
             // A logo names the brand to those who know it. The name in type names it to everyone else.

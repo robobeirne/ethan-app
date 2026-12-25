@@ -130,6 +130,12 @@ internal fun behindDoor(r: Route): Boolean = when (r) {
     else -> false
 }
 
+/** The pages of Simple mode: its Home and the film, with the door and the sign-in before them, and the page that turns the mode on. */
+internal fun simpleOpens(r: Route): Boolean = when (r) {
+    is Route.Main, is Route.Player, is Route.SignIn, Route.Connect, Route.Profiles, Route.SimpleSetup -> true
+    else -> false
+}
+
 /** One of those pages is open, on top or underneath, or on its way in. */
 private fun doorOpen(nav: Navigator) = nav.tab == Tab.Settings || nav.wantTab == Tab.Settings || nav.stack.any(::behindDoor)
 
@@ -179,7 +185,7 @@ fun AuroraRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link
     LaunchedEffect(Unit) {
         while (true) {
             delay(10_000)
-            if (graph.kids && (graph.grownUp || doorOpen(nav)) && nav.current !is Route.Player && System.currentTimeMillis() - lastInput > Graph.GROWN_UP_MS) graph.shutDoor()
+            if ((graph.kids || graph.settings.simpleMode) && (graph.grownUp || doorOpen(nav)) && nav.current !is Route.Player && System.currentTimeMillis() - lastInput > Graph.GROWN_UP_MS) graph.shutDoor()
             val m = graph.settings.screensaverMinutes
             if (!saver && m > 0 && nav.current !is Route.Player && nav.current !is Route.Trailer && System.currentTimeMillis() - lastInput > m * 60_000L) saver = true
         }
@@ -215,7 +221,8 @@ fun AuroraRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link
             // In a film Menu opens sound and subtitles, and that alone: what stood to be undone is settled as it starts.
             LaunchedEffect(film) { if (film) app.aurora.tv.ui.components.Undo.flush() }
             NavHost(nav) { route ->
-                when (route) {
+                // One place decides which pages exist in Simple mode. Any other shows its Home, whatever door led there.
+                if (graph.settings.simpleMode && !simpleOpens(route)) app.aurora.tv.ui.screens.SimpleHome() else when (route) {
                     Route.Connect -> ConnectScreen()
                     is Route.SignIn -> SignInScreen(route.server, route.name, route.expired)
                     Route.Profiles -> ProfilesScreen()

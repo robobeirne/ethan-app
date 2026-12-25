@@ -14,6 +14,7 @@ import app.aurora.silo.ItemPage
 import app.aurora.silo.QueryRule
 import app.aurora.silo.RecommendationRow
 import app.aurora.silo.RequestMedia
+import app.aurora.silo.Shuffle
 import app.aurora.silo.SiloException
 import app.aurora.silo.WatchTonight
 import app.aurora.silo.WatchTonightCards
@@ -173,7 +174,9 @@ class KidsCatalog(private val inner: Catalog, private val level: () -> KidsLevel
     override suspend fun browse(query: BrowseQuery): ItemPage = inner.browse(query).safe()
     override suspend fun search(text: String): List<Item> = inner.search(text).safe()
 
-    override suspend fun item(id: String): Item = inner.item(id).also { if (!ok(it)) throw SiloException(403, "This title is not in Kids mode.") }
+    override suspend fun item(id: String): Item = inner.item(id).also { if (!ok(it)) throw SiloException(403, NOT_HERE) }
+    /** What the player reads before it asks for a stream: a title that fails the check is refused here, whatever door led to it. */
+    override suspend fun watch(id: String): Item = inner.watch(id).also { if (!ok(it)) throw SiloException(403, NOT_HERE) }
     override suspend fun moreLikeThis(id: String): List<Item> = inner.moreLikeThis(id).safe()
 
     /**
@@ -218,6 +221,33 @@ class KidsCatalog(private val inner: Catalog, private val level: () -> KidsLevel
     override suspend fun watchTonightCards(mode: String, exclude: List<String>, limit: Int): WatchTonightCards =
         inner.watchTonightCards(mode, exclude, limit).let { it.copy(items = it.items.safe()) }
 
+    /** The names of the collections stay. The titles shown from them go through the check. */
+    override suspend fun itemCollections(id: String): app.aurora.silo.ItemCollections = inner.itemCollections(id).let { it.copy(previewItems = it.previewItems.safe()) }
+
+    // Silo picks a shuffle by itself and knows nothing of Kids mode. Each pick is checked here, and one that fails is passed over.
+    override suspend fun startShuffle(kind: String, id: String): Shuffle = inner.startShuffle(kind, id).safe()
+    override suspend fun shuffle(id: String): Shuffle = inner.shuffle(id).safe()
+    override suspend fun advanceShuffle(id: String, from: String): Shuffle = inner.advanceShuffle(id, from).safe()
+    override suspend fun skipShuffle(id: String, next: String): Shuffle = inner.skipShuffle(id, next).safe()
+
+    /** Moves on until both the title that plays and the one after it pass. With no suitable one after it, the shuffle ends with the first. */
+    private suspend fun Shuffle.safe(): Shuffle {
+        var s = this
+        var turns = 0
+        while (!ok(s.current)) {
+            if (++turns > PICKS) throw SiloException(409, "Nothing here can play.")
+            s = inner.advanceShuffle(s.id, s.current.id)
+        }
+        val current = s.current
+        turns = 0
+        while (s.next.id != current.id && !ok(s.next)) {
+            val before = s.next.id
+            if (++turns <= PICKS) s = inner.skipShuffle(s.id, before)
+            if (turns > PICKS || s.next.id == before) return s.copy(current = current, next = current)
+        }
+        return s
+    }
+
     override suspend fun boxSet(id: String): BoxSet? = inner.boxSet(id)?.let { it.copy(items = it.items.safe()) }?.takeIf { it.items.isNotEmpty() }
     override suspend fun boxSetById(id: String, libraryId: String?): BoxSet? = inner.boxSetById(id, libraryId)?.let { it.copy(items = it.items.safe()) }?.takeIf { it.items.isNotEmpty() }
     override suspend fun searchBoxSets(q: String, limit: Int): List<BoxSet> = inner.searchBoxSets(q, limit).map { it.copy(items = it.items.safe()) }.filter { it.items.isNotEmpty() }
@@ -227,10 +257,14 @@ class KidsCatalog(private val inner: Catalog, private val level: () -> KidsLevel
     override suspend fun searchRequests(text: String): List<RequestMedia> = emptyList()
     override suspend fun requestDiscover(): List<DiscoverRow> = emptyList()
 
-    private companion object {
+    companion object {
+        /** What a title refused by the check answers with, beside 403. */
+        const val NOT_HERE = "This title is not in Kids mode."
         /** A failed ask for the server's certificates is not repeated for this long. */
-        const val RATINGS_RETRY_MS = 30_000L
+        private const val RATINGS_RETRY_MS = 30_000L
         /** Cursors whose question is remembered: more than the lists one screen pages at once. */
-        const val MINTED = 64
+        private const val MINTED = 64
+        /** Picks of a shuffle passed over in a row before it counts as empty. */
+        private const val PICKS = 40
     }
 }
