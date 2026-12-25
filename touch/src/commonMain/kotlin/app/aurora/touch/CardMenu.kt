@@ -151,7 +151,7 @@ object CardMenu {
 }
 
 /** Said after Not interested, with the place it can be brought back from. */
-internal const val HIDDEN_KEPT = "Not interested. History keeps it under Hidden"
+internal const val HIDDEN_KEPT = "Not interested. History keeps it under that name"
 
 /** The actions of a card, in the TV's order. */
 @Composable

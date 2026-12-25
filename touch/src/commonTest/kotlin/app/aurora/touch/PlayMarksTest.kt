@@ -72,4 +72,15 @@ class PlayMarksTest {
         assertEquals(600.0, PlayMarks.startSeconds(PlayRequest("e1", startAt = 600.0), st))
         assertEquals(4.0, PlayMarks.startSeconds(PlayRequest("e1"), started(emptyList(), start = 4.0)))
     }
+
+    @Test fun aRecapOrCreditsSetToNeverOffersNoButton() {
+        val m = PlayMarks(started(listOf(MarkerSegment("recap", 60.0, 90.0), MarkerSegment("credits", 100.0, 120.0), MarkerSegment("credits", 1300.0, 1400.0))))
+        try {
+            Prefs.chooseSkipNever("recap", true)
+            assertNull(m.skipAt(70.0)); assertEquals("credits", m.skipAt(110.0)?.kind)
+            Prefs.chooseSkipNever("credits", true)
+            assertNull(m.skipAt(110.0))
+        } finally { Prefs.chooseSkipNever("recap", false); Prefs.chooseSkipNever("credits", false) }
+        assertEquals("recap", m.skipAt(70.0)?.kind)
+    }
 }

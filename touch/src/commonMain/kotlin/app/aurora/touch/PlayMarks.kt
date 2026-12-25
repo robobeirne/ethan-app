@@ -33,7 +33,8 @@ class PlayMarks(st: StartedPlayback) {
 
     /** The range a Skip button offers at [pos], or null. */
     fun skipAt(pos: Double): MarkerSegment? = segments.firstOrNull { m ->
-        pos >= m.start && pos < m.end - 2 && m !== endCredits && !(m.kind == "intro" && Roaming.introSkip == "never")
+        val never = when (m.kind) { "intro" -> Roaming.introSkip; "recap" -> Roaming.recapSkip; "credits" -> Roaming.creditsSkip; else -> "ask" } == "never"
+        pos >= m.start && pos < m.end - 2 && m !== endCredits && !never
     }
 
     /** True once for a range the profile skips by itself. Seeking back into it lets it play. */
