@@ -808,7 +808,7 @@ class PlayerActivity : ComponentActivity() {
         chrome = false; panel = null; locked = false
         surface?.keepScreenOn = false
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        val end = Finale(w.seriesTitle?.takeIf { w.isEpisode } ?: w.title, w.userRating.takeIf { !w.isEpisode }, rates = online && !request.leavesNoTrace && !app.aurora.touch.KidsMode.on, picture = art)
+        val end = Finale(w.seriesTitle?.takeIf { w.isEpisode } ?: w.title, w.userRating.takeIf { !w.isEpisode }, rates = online && !request.leavesNoTrace && !app.aurora.touch.KidsMode.on, picture = art, logo = w.logoUrl)
         finale = end
         if (!online) return
         val next = if (w.isEpisode) null else withTimeoutOrNull(5_000) { runCatching { graph.catalog.boxSet(w.id) }.getOrNull() }?.after(w.id)
@@ -1019,7 +1019,7 @@ class PlayerActivity : ComponentActivity() {
         if (leaving || isFinishing) return
         val v = window.decorView
         val film = surface?.videoSurfaceView as? android.view.SurfaceView
-        val smooth = !still && !small && problem == null && stage?.let { it.fits(v.width, v.height) || it.turned(v.width, v.height) != null } == true && lifecycle.currentState == androidx.lifecycle.Lifecycle.State.RESUMED
+        val smooth = !still && !small && problem == null && stage?.let { it.fits(v.width, v.height) && it.page != null || it.turned(v.width, v.height) != null } == true && lifecycle.currentState == androidx.lifecycle.Lifecycle.State.RESUMED
         if (!smooth) { finish(); cut(0, if (still) android.R.anim.fade_out else R.anim.film_away); return }
         player.pause()
         chrome = false; panel = null; nextUp = null

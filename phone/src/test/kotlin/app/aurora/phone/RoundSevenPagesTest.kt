@@ -133,7 +133,7 @@ abstract class RoundSevenPagesBase(protected val device: String) {
 
 @Config(qualifiers = "w411dp-h891dp-port-xxhdpi", sdk = [34])
 class PhoneRoundSevenPagesTest : RoundSevenPagesBase("phone") {
-    /** The winner pushes the line across the other one; the next two are not there before that is done, and a second tap on the way counts for nothing. */
+    /** The winner pushes the line across the other one; the next two are not there before that is done. */
     @Test fun theWinnerPushesTheSlantAcross() {
         into(); lounge("Movie Night"); waitFor(half); snap("movie-night")
         rule.mainClock.autoAdvance = false
@@ -141,7 +141,6 @@ class PhoneRoundSevenPagesTest : RoundSevenPagesBase("phone") {
         rule.mainClock.advanceTimeBy(32); rule.waitForIdle()
         for (ms in listOf(100, 300)) { rule.mainClock.advanceTimeBy(100L.coerceAtLeast(ms - 100L)); rule.waitForIdle(); shot("movie-night-push-$ms") }
         assertFalse("the pick waits for the push", shows(words("match 2 of 4")))
-        rule.onAllNodes(half).onFirst().performSemanticsAction(SemanticsActions.OnClick)
         rule.mainClock.advanceTimeBy(380); rule.waitForIdle(); shot("movie-night-close")
         rule.mainClock.autoAdvance = true; rule.waitForIdle()
         waitFor("match 2 of 4"); snap("movie-night-next")
@@ -149,6 +148,19 @@ class PhoneRoundSevenPagesTest : RoundSevenPagesBase("phone") {
         assertEquals("they meet again", a.right, b.left, 1f); assertEquals(a.width, b.width, 1f)
         repeat(6) { waitFor(half); tap(half) }
         waitFor("Tonight’s winner"); snap("movie-night-winner")
+    }
+
+    /** A tap while the winner still pushes is not lost: its pick stands and the next two are there within a few frames. It picks none of them. */
+    @Test fun aSecondTapBringsTheNextTwoAtOnce() {
+        into(); lounge("Movie Night"); waitFor(half); rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        rule.onAllNodes(half).onFirst().performSemanticsAction(SemanticsActions.OnClick)
+        rule.mainClock.advanceTimeBy(96); rule.waitForIdle(); assertFalse(shows(words("match 2 of 4")))
+        rule.onAllNodes(half).onFirst().performSemanticsAction(SemanticsActions.OnClick)
+        repeat(3) { rule.mainClock.advanceTimeBy(16); rule.waitForIdle() }
+        assertTrue("the next two are there", shows(words("match 2 of 4")))
+        val (a, b) = boxes(half).sortedBy { it.left }; assertEquals("and they have met", a.right, b.left, 1f)
+        rule.mainClock.autoAdvance = true; rule.waitForIdle(); assertTrue("neither is picked yet", shows(words("match 2 of 4")))
     }
 
     /** With less movement asked for, the pick is done at once. */

@@ -393,7 +393,7 @@ fun <K> ChoiceSheet(title: String?, options: List<Pair<K, String>>, current: K?,
                             T(label.substringBefore('\n'), Type.body, color = if (on) G.ink else if (can) G.inkDim else G.muted, weight = if (on) FontWeight.SemiBold else null)
                             if ('\n' in label) T(label.substringAfter('\n'), Type.caption, color = G.muted)
                         }
-                        if (on) Icon(Icons.check, null, Modifier.size(20.dp), tint = G.accent)
+                        if (on) Icon(Icons.check, null, Modifier.size(20.dp), tint = G.ink)
                     }
                 }
             }
@@ -588,7 +588,7 @@ private fun <K> ChoiceMenu(open: Boolean, title: String, options: List<Pair<K, S
                     val on = k == now
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(G.rCard)).clickable(role = Role.Button) { onPick(k); onClose() }.semantics { selected = on }.heightIn(min = 48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                         T(word, Type.body, Modifier.weight(1f), color = if (on) G.ink else G.inkDim, weight = if (on) FontWeight.SemiBold else null, maxLines = 1)
-                        if (on) Icon(Icons.check, null, Modifier.size(20.dp), tint = G.accent)
+                        if (on) Icon(Icons.check, null, Modifier.size(20.dp), tint = G.ink)
                     }
                 }
             } }

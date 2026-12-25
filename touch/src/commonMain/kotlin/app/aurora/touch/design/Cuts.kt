@@ -1,5 +1,6 @@
 package app.aurora.touch.design
 
+import androidx.compose.ui.graphics.lerp
 import kotlin.math.roundToInt
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -53,20 +54,32 @@ data class CutShape(val cut: Cut, val corner: Float) : Shape {
 }
 
 /**
- * The icing on a sweet: a row of full round drops along its top edge, one on each corner, none of them flat. [rim] is how far
- * the icing reaches past the picture under it, and a drop's size follows from that. The sides and the foot stay bare: icing all
- * the way round was a box about every picture on the page.
+ * The icing on a sweet, as wide as the sweet and no wider: a smooth band along its top edge that runs over it in drops, some short
+ * and some long, none of them flat. [deep] is how far the longest one reaches. The sides and the foot stay bare: icing all the way
+ * round was a box about every picture on the page. The corners are the picture's own, which it lies on.
  */
-data class IcingShape(val rim: Dp) : Shape {
+data class IcingShape(val deep: Dp) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
-        val r = minOf(with(density) { rim.toPx() } * 2.1f, size.minDimension / 4)
-        val w = size.width - 2 * r
-        val nx = maxOf(1, (w / (r * 1.6f)).roundToInt())
+        val d = with(density) { deep.toPx() }.coerceAtMost(size.height / 3)
+        val n = maxOf(2, (size.width / (d * 0.95f)).roundToInt())
+        val w = size.width / n
         val p = Path()
-        p.addRect(Rect(r, r, size.width - r, r * 2))
-        for (i in 0..nx) p.addOval(Rect(Offset(r + w * i / nx, r), r))
+        p.moveTo(0f, 0f); p.lineTo(size.width, 0f)
+        for (i in n - 1 downTo 0) {
+            val low = d * RUN[i % RUN.size]; val high = d * 0.38f
+            val r = w * (i + 1); val l = w * i; val m = (l + r) / 2; val b = w * 0.30f
+            // Between two drops the edge turns in a small round arch, under each it is a full curve.
+            p.lineTo(r, high)
+            p.cubicTo(r - w * 0.14f, high, m + b, high + (low - high) * 0.20f, m + b, high + (low - high) * 0.55f)
+            p.cubicTo(m + b, low + (low - high) * 0.10f, m - b, low + (low - high) * 0.10f, m - b, high + (low - high) * 0.55f)
+            p.cubicTo(m - b, high + (low - high) * 0.20f, l + w * 0.14f, high, l, high)
+        }
+        p.close()
         return Outline.Generic(p)
     }
+
+    /** How long the drops are, one after the other. */
+    private companion object { val RUN = floatArrayOf(0.72f, 1f, 0.62f, 0.86f, 0.70f, 0.94f, 0.60f) }
 }
 
 /** The cut of the look in use, for a picture. A sweet's own edge is its icing ([Iced]); the picture in it has plain round corners. */
@@ -77,19 +90,16 @@ fun rememberCut(): Shape { val l = G.spec; return remember(l.cut, l.corner) { if
 val iced: Boolean @Composable get() = G.spec.cut == Cut.Scallop
 
 /**
- * Cream icing on the top edge of a picture in the Sweet Shop: few drops, each a full curve, with a soft pink shade under it.
- * Give it the picture's place, before the picture; it reaches [rim] past its top and its corners. Nothing is drawn in any other look.
+ * Cream icing run over the top edge of a picture in the Sweet Shop, with a soft shade under it and a light along its foot. It goes
+ * into the picture's own box, over the picture, so it is as wide as that and leaves with it. Nothing is drawn in any other look.
  */
 @Composable
-fun BoxScope.Iced(rim: Dp) {
+fun BoxScope.Iced(deep: Dp) {
     if (!iced) return
-    val shape = remember(rim) { IcingShape(rim) }
-    val shade = G.accent
-    Box(Modifier.matchParentSize().layout { m, c ->
-        val more = rim.roundToPx() * 2
-        val p = m.measure(androidx.compose.ui.unit.Constraints.fixed(c.maxWidth + more, c.maxHeight + more))
-        layout(c.maxWidth, c.maxHeight) { p.place(-more / 2, -more / 2) }
-    }.dropShadow(shape, Shadow(radius = 10.dp, color = shade.copy(alpha = 0.26f), offset = DpOffset(0.dp, 3.dp))).background(Color(0xFFFFFBF4), shape))
+    val shape = remember(deep) { IcingShape(deep) }
+    val cream = Color(0xFFFFFBF4); val pink = lerp(cream, G.accent, 0.16f)
+    Box(Modifier.matchParentSize().dropShadow(shape, Shadow(radius = 6.dp, color = Color(0xFF4A1230).copy(alpha = 0.34f), offset = DpOffset(0.dp, 2.dp)))
+        .background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to cream, 0.55f to cream, 1f to pink, startY = 0f, endY = with(androidx.compose.ui.platform.LocalDensity.current) { deep.toPx() }), shape))
 }
 
 /** A soft light round [shape], in [color]: one blur, strongest at the edge and gone after 32 dp, with no line anywhere. */

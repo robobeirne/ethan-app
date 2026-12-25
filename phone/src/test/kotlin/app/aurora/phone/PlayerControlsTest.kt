@@ -598,7 +598,6 @@ abstract class UprightPlayerBase(private val device: String) {
         var p by mutableStateOf<ChromePanel?>(ChromePanel.Tracks)
         rule.setContent { TouchTheme(stage = true) { Page(state, panel = p, onPanel = { p = it }) } }
         rule.waitForIdle()
-        snap("upright-tracks")
         val picture = rule.onRoot().getUnclippedBoundsInRoot().let { uprightPicture(it.width, it.height, 24.dp)!! }
         assertTrue(rule.onNodeWithContentDescription("Close").getUnclippedBoundsInRoot().top >= picture.first + picture.second)
         rule.onNodeWithContentDescription("Subtitles: French").performScrollTo().performClick()
@@ -609,6 +608,24 @@ abstract class UprightPlayerBase(private val device: String) {
         rule.onNodeWithContentDescription("Close").assertDoesNotExist()
     }
 
+    /** The sheet under the film is the same glass as the panels over it: the film's light falls on it, from the film down. Without that light it is solid, and nothing of the page shows through. */
+    @Test fun theSheetUnderTheFilmIsGlass() {
+        val light = androidx.compose.runtime.mutableStateOf<FilmLight?>(null)
+        rule.setContent { TouchTheme(stage = true) { androidx.compose.runtime.CompositionLocalProvider(LocalFilmLight provides light) { Page(state, panel = ChromePanel.Tracks) } } }
+        fun shot(name: String): android.graphics.Bitmap { snap(name); return android.graphics.BitmapFactory.decodeFile("build/outputs/roborazzi/$device-player-$name.png") }
+        val solid = shot("upright-solid")
+        val (top, tall) = rule.onRoot().getUnclippedBoundsInRoot().let { uprightPicture(it.width, it.height, 24.dp)!! }
+        val d = org.robolectric.RuntimeEnvironment.getApplication().resources.displayMetrics
+        val b = app.aurora.touch.design.DemoScenes.draw("backdrop", 7).asAndroidBitmap().copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+        val small = android.graphics.Bitmap.createScaledBitmap(android.graphics.Bitmap.createScaledBitmap(b, 96, 54, true), 16, 9, true)
+        rule.runOnUiThread { light.value = FilmLight(small.asImageBitmap(), androidx.compose.ui.geometry.Rect(0f, top.value * d.density, d.widthPixels.toFloat(), (top + tall).value * d.density)) }
+        val glass = shot("upright-tracks")
+        // Level with the cross, in the middle of the sheet, no word stands.
+        val close = rule.onNodeWithContentDescription("Close").getUnclippedBoundsInRoot(); val x = glass.width / 2; val y = ((close.top + close.bottom).value / 2 * d.density).toInt()
+        fun far(p: Int, q: Int) = listOf(16, 8, 0).sumOf { kotlin.math.abs((p shr it and 255) - (q shr it and 255)) }
+        assertTrue("the film's light is in the glass", far(solid.getPixel(x, y), glass.getPixel(x, y)) > 12)
+    }
+
     @Test fun theLastEpisodeHasNoNext() {
         rule.setContent { TouchTheme(stage = true) { Page(state.copy(hasNext = false)) } }
         rule.onNodeWithContentDescription("Next episode").assertDoesNotExist(); rule.onNodeWithContentDescription("Episodes").assertExists()
@@ -617,7 +634,7 @@ abstract class UprightPlayerBase(private val device: String) {
     @Test fun theEndOfAFilmGoesSomewhere() {
         val next = app.aurora.silo.Item("m2", "movie", "Harbour Lights II", year = 2021, backdropUrl = "demo:backdrop/8/Harbour Lights II"); val like = (1..3).map { app.aurora.silo.Item("l$it", "movie", "Low Tide $it", year = 2010 + it, backdropUrl = "demo:backdrop/$it/Low Tide") }
         var played: String? = null; var rated: app.aurora.touch.Thumb? = null; var closed = 0; var opened: String? = null; val saved = androidx.compose.runtime.mutableStateListOf<String>()
-        rule.setContent { TouchTheme(stage = true) { EndPage(Finale("Harbour Lights", null, next = next, more = like, picture = "demo:backdrop/5/Harbour Lights"), { it },
+        rule.setContent { TouchTheme(stage = true) { EndPage(Finale("Harbour Lights", null, next = next, more = like, picture = "demo:backdrop/5/Harbour Lights", logo = "demo:logo/5/Harbour Lights"), { it },
             EndPicks({ played = it.id }, { opened = it.id }, { it.id in saved }, { i, on -> if (on) saved += i.id else saved -= i.id }), { rated = it }) { closed++ } } }
         snap("end")
         rule.onNodeWithContentDescription(app.aurora.touch.Thumb.Love.label).assertIsDisplayed().performClick(); assertEquals(app.aurora.touch.Thumb.Love, rated)

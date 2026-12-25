@@ -1,5 +1,7 @@
 package app.aurora.touch
 
+import app.aurora.touch.design.nameGrowth
+import app.aurora.touch.design.besidePoster
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import app.aurora.silo.Item
@@ -89,16 +91,35 @@ class BeautyRulesTest {
         assertTrue(pictured(moreDoors(MOVIES), emptyList()).all { it.art == null })
     }
 
-    /** The buttons under Play begin on the page's edge and stand in equal steps; what does not fit goes to a second row. */
-    @Test fun theWordsUnderPlayStandInEqualSteps() {
-        val needs = listOf(48f, 40f, 92f, 34f)
-        val places = assertNotNull(wordPlaces(needs, 379f)); assertEquals(0f, places.first())
-        val steps = places.zipWithNext { a, b -> b - a }; steps.forEach { assertEquals(steps.first(), it, 0.01f) }
-        assertTrue(places.last() + needs.last() <= 379f && steps.first() <= 116f)
-        needs.indices.drop(1).forEach { i -> assertTrue(places[i - 1] + needs[i - 1] + 8f <= places[i] + 0.01f, "word $i runs into the one before") }
-        // One long word: the air between them is even, and the last ends on the far edge.
-        val long = listOf(48f, 40f, 150f, 34f); val air = assertNotNull(wordPlaces(long, 340f)); assertEquals(340f, air.last() + long.last(), 0.01f)
-        assertNull(wordPlaces(needs.map { it * 2 }, 379f))
+    /** The buttons under Play begin on the page's edge and end on the other, with the same air between any two; what does not fit goes to a second row. */
+    @Test fun theWordsUnderPlayStandInEvenAir() {
+        for (needs in listOf(listOf(48f, 40f, 92f, 34f), listOf(48f, 40f, 150f, 34f), listOf(48f, 40f, 92f, 70f, 34f))) {
+            val places = assertNotNull(wordPlaces(needs, 379f)); assertEquals(0f, places.first()); assertEquals(379f, places.last() + needs.last(), 0.01f)
+            val air = places.indices.drop(1).map { i -> places[i] - places[i - 1] - needs[i - 1] }
+            air.forEach { assertEquals(air.first(), it, 0.01f); assertTrue(it >= 12f) }
+        }
+        // On a wide page two short words do not drift apart.
+        val few = assertNotNull(wordPlaces(listOf(48f, 40f), 440f)); assertEquals(72f, few[1] - 48f, 0.01f)
+        assertNull(wordPlaces(listOf(48f, 40f, 92f, 34f).map { it * 2 }, 379f))
+    }
+
+    /** All of a slanted figure is seen: its ink ends a tenth of its own width under the poster, begins inside the page and stands on the poster's foot, however far it leans. */
+    @Test fun aTopTenFigureIsWhole() {
+        for (ink in listOf(Rect(0.02f, 0.2f, 0.42f, 1f), Rect(-0.05f, 0.2f, 0.75f, 1f), Rect(0.1f, 0.24f, 1.4f, 0.98f))) {
+            val (narrow, at) = besidePoster(ink, 200f, 80f, 204f)
+            val left = at.x + ink.left * 200f * narrow; val right = at.x + ink.right * 200f * narrow
+            assertTrue(left >= -0.01f, "$ink begins at $left"); assertEquals(80f, right - 0.1f * (right - left), 0.01f); assertEquals(204f, at.y + ink.bottom * 200f, 0.01f)
+            assertTrue(narrow in 0.3f..1f)
+        }
+    }
+
+    /** A page's name stays far larger than a row's at every text size a phone offers, and never shrinks as the text grows. */
+    @Test fun aPagesNameStaysTheLouder() {
+        var last = 0f
+        for (font in listOf(0.85f, 1f, 1.15f, 1.3f, 1.5f, 1.8f, 2f)) {
+            val name = 40f * nameGrowth(font); val row = 20f * font
+            assertTrue(name >= last, "at $font"); assertTrue(name / row >= 1.55f, "at $font: ${name / row}"); last = name
+        }
     }
 
     /** The light under a film's picture is that film's: never another colour of the wheel. */

@@ -87,6 +87,7 @@ import app.aurora.touch.design.SkyBox
 import app.aurora.touch.design.T
 import app.aurora.touch.design.Type
 import app.aurora.touch.design.tap
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import androidx.compose.ui.semantics.heading
@@ -182,11 +183,12 @@ private fun MovieNightPage(width: Int) {
     /** The winner pushes the line across the other one, stands alone for a beat, and the next two close in. With less movement asked for it is done at once. */
     fun pick(left: Boolean) {
         val was = Lounge.night ?: return
-        if (duel.busy) return
+        // A tap in that beat is one of a person who has seen enough: the pick stands, and the next two are there at once.
+        if (duel.busy) { val beat = duel.beat ?: return; scope.launch { beat.cancelAndJoin(); duel.push.snapTo(0f); duel.apart.snapTo(0f) }; return }
         if (still) { Lounge.night = was.pick(left); return }
         val whole = if (left) 1f else -1f
         duel.busy = true
-        scope.launch {
+        duel.beat = scope.launch {
             try {
                 duel.push.animateTo(whole, Motion.page(still))
                 // The beat it stands alone: nothing moves in it.
@@ -246,7 +248,7 @@ private fun MovieNightPage(width: Int) {
 }
 
 /** The two pictures of a match. [push]: how far the winner has moved the line between them, to 1 for the left one and to -1 for the right one. [apart]: how far the next two still stand from each other, 1 out of the picture and 0 met. */
-private class Duel { val push = Animatable(0f); val apart = Animatable(0f); var busy = false }
+private class Duel { val push = Animatable(0f); val apart = Animatable(0f); var busy = false; var beat: kotlinx.coroutines.Job? = null }
 
 /** The film the night ended on: its picture, its name, and Play. */
 @Composable
@@ -264,8 +266,8 @@ private fun Winner(b: Bracket, champion: Item, width: Int, onReplay: () -> Unit,
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.36f to shade.copy(alpha = 0f), 0.72f to shade.copy(alpha = 0.72f), 1f to shade.copy(alpha = 0.94f))))
         app.aurora.touch.design.OnArt { Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(if (isWide(width) && !low) 24.dp else 16.dp)) {
             T("Tonight's winner", Type.label)
-            T(champion.title, if (low) Type.page else Type.display, Modifier.semantics { heading() }, maxLines = 2, shadow = true)
-            Gap(h = 4.dp)
+            app.aurora.touch.design.FilmName(champion, champion.title, env.catalog::imageUrl, if (low) Type.page else Type.display, Modifier.padding(top = 4.dp), height = if (low) 48.dp else if (isWide(width)) 96.dp else 72.dp)
+            Gap(h = 8.dp)
             app.aurora.touch.design.FactsLine(champion)
         } }
     } }
@@ -320,8 +322,8 @@ private fun Contender(item: Item, high: Int, left: Boolean, duel: Duel, modifier
     val lean = if (wide) 40.dp else 20.dp
     val side = if (left) 1f else -1f
     val winning by remember(duel, left) { derivedStateOf { duel.push.value * side > 0f } }
-    Column(modifier.zIndex(if (winning) 1f else 0f).graphicsLayer { translationX = -side * size.width * duel.apart.value }.tap("${item.title}. Pick as the winner", null, onPick)) {
-        Box(Modifier.fillMaxWidth().height(high.dp).layout { m, c ->
+    Column(modifier.zIndex(if (winning) 1f else 0f).tap("${item.title}. Pick as the winner", null, onPick)) {
+        Box(Modifier.fillMaxWidth().height(high.dp).graphicsLayer { translationX = -side * size.width * duel.apart.value }.layout { m, c ->
             // The line stands where both sizes end; at the end of its way it has left the page with its whole lean.
             val won = duel.push.value * side
             val w = (c.maxWidth * (1f + won) + lean.toPx() * won).roundToInt().coerceAtLeast(1)
@@ -333,8 +335,9 @@ private fun Contender(item: Item, high: Int, left: Boolean, duel: Duel, modifier
         }) {
             app.aurora.touch.design.HeroArt(env.catalog.imageUrl(item.backdropUrl ?: item.posterUrl), item.title, Modifier.fillMaxSize().half(left, lean), if (left) androidx.compose.ui.geometry.Rect(0.24f, 0.2f, 0.48f, 0.62f) else androidx.compose.ui.geometry.Rect(0.52f, 0.2f, 0.76f, 0.62f), app.aurora.touch.design.Melt(), grey = G.mono)
         }
-        Column(Modifier.fillMaxWidth().graphicsLayer { alpha = 1f - (-duel.push.value * side * 1.6f).coerceIn(0f, 1f) }.padding(start = if (left) 0.dp else 12.dp, end = if (left) 12.dp else 0.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            T(item.title, if (wide) Type.page else Type.tile, maxLines = 2)
+        // The words never move: they come up when their half of the picture has nearly closed.
+        Column(Modifier.fillMaxWidth().graphicsLayer { alpha = (1f - (-duel.push.value * side * 1.6f).coerceIn(0f, 1f)) * (1f - duel.apart.value * 4f).coerceIn(0f, 1f) }.padding(start = if (left) 0.dp else 12.dp, end = if (left) 12.dp else 0.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            app.aurora.touch.design.FilmName(item, item.title, env.catalog::imageUrl, if (wide) Type.page else Type.tile, height = if (wide) 64.dp else 48.dp, maxWidth = if (wide) 300.dp else 168.dp)
             T(listOfNotNull(item.year?.toString(), minutes(item)).joinToString(" · "), Type.meta, color = G.inkDim, maxLines = 1)
             T(listOfNotNull(item.genres.take(2).joinToString(", ").takeIf { it.isNotBlank() }, item.ratingImdb?.let { "$it IMDb" }?.takeIf { wide }).joinToString(" · "), Type.meta, color = G.inkDim, maxLines = 1)
             T(item.tagline?.takeIf { it.isNotBlank() } ?: item.overview.orEmpty(), Type.body, maxLines = if (wide) 1 else 3)
@@ -1166,6 +1169,8 @@ private fun NextBadge(b: Badge, modifier: Modifier) = Row(
 private fun BadgeMark(b: Badge, tint: Color, size: androidx.compose.ui.unit.Dp) {
     val rest = G.fill(0.15f)
     val off = G.surfaceHi
+    // Colour is for a badge that is earned; the way to it is counted in ink.
+    val way = G.ink.copy(alpha = 0.82f)
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val w = 4.dp.toPx()
@@ -1178,7 +1183,7 @@ private fun BadgeMark(b: Badge, tint: Color, size: androidx.compose.ui.unit.Dp) 
                 drawCircle(off, this.size.minDimension / 2 - w)
                 drawArc(rest, 0f, 360f, false, inset, arc, style = Stroke(w))
                 // How far along, clockwise from the top.
-                if (b.progress > 0f) drawArc(tint, -90f, 360f * b.progress, false, inset, arc, style = Stroke(w, cap = StrokeCap.Round))
+                if (b.progress > 0f) drawArc(way, -90f, 360f * b.progress, false, inset, arc, style = Stroke(w, cap = StrokeCap.Round))
             }
         }
         Icon(badgeIcon(b.icon), null, Modifier.size(size * 0.4f), tint = if (b.earned) G.on(tint) else G.muted)

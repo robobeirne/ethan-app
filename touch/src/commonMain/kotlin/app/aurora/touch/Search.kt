@@ -323,7 +323,7 @@ fun SearchScreen(width: Int) {
                                 recent = emptyList()
                                 RecentSearches.set(env, emptyList())
                                 Notice.undoable("Recent searches cleared", undo = { recent = before; RecentSearches.set(env, before) }, commit = null)
-                            }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) { T("Clear", Type.label, color = G.accent) }
+                            }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) { T("Clear", Type.label, color = G.ink) }
                         }
                         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             recent.take(8).forEach { s ->

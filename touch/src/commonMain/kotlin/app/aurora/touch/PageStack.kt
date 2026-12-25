@@ -1,5 +1,6 @@
 package app.aurora.touch
 
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.graphics.rememberGraphicsLayer
@@ -129,7 +130,7 @@ fun PageStack(nav: Nav, open: List<Page>, base: @Composable () -> Unit, page: @C
         val same = held.zip(open).takeWhile { (s, p) -> s.page == p }.size
         val away = held.drop(same)
         val fresh = open.drop(same)
-        fun drop(s: Sheet) { s.lift?.away = { false }; s.lift?.nameAway = { false }; sheets.remove(s); if (sheets.none { it.depth == s.depth && it.page == s.page }) saved.removeState("${s.depth}:${s.page}") }
+        fun drop(s: Sheet) { s.lift?.away = { false }; s.lift?.nameAway = { false }; s.lift?.twins?.values?.forEach { it.away = { false } }; sheets.remove(s); if (sheets.none { it.depth == s.depth && it.page == s.page }) saved.removeState("${s.depth}:${s.page}") }
         val (pull, speed) = nav.drag.take()
         away.dropLast(1).forEach(::drop)
         val under = mutableListOf<Sheet>()
@@ -195,6 +196,7 @@ fun PageStack(nav: Nav, open: List<Page>, base: @Composable () -> Unit, page: @C
                         // The lettering flies where both ends have it: beside Home's big picture and on the film's page.
                         val both = { aloft.value && s.landing.name != null && s.lift.nameRect() != null }
                         s.landing.nameAloft = both; s.lift.nameAway = both
+                        s.lift.twins.forEach { (which, a) -> val b = s.landing.twins.getValue(which); val two = { aloft.value && a.rect() != null && b.rect() != null }; a.away = two; b.away = two }
                     }
                     Box(
                         Modifier.fillMaxSize().graphicsLayer {
@@ -218,7 +220,10 @@ fun PageStack(nav: Nav, open: List<Page>, base: @Composable () -> Unit, page: @C
                         Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (aloft.value) wordsAt(1f - outOf(s)) else 1f }) {
                             CompositionLocalProvider(LocalLanding provides s.landing) { saved.SaveableStateProvider("${s.depth}:${s.page}") { page(s.page) } }
                         }
-                        if (s.lift != null && aloft.value) FlyingName(s.lift, s.landing, { root }) { 1f - outOf(s) }
+                        if (s.lift != null && aloft.value) {
+                            FlyingName(s.lift, s.landing, { root }) { 1f - outOf(s) }
+                            s.lift.twins.forEach { (which, a) -> FlyingTwin(a, s.landing.twins.getValue(which), { root }) { 1f - outOf(s) } }
+                        }
                     }
                 } }
                 if (s.leaving) Spacer(Modifier.fillMaxSize().drawBehind { outOf(s); drawLayer(shot) })
@@ -268,6 +273,24 @@ private fun FlyingName(lift: Lift, land: Landing, root: () -> Offset, k: () -> F
             p.placeWithLayer(r.left.roundToInt(), r.top.roundToInt()) { val z = r.height / a.height; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f); scaleX = z; scaleY = z }
         }
     }) { face() }
+}
+
+/** The facts or the main button between Home's big picture and the page, [k] of the way there: one place that moves, and in it what the first end says gives way to what the other says. */
+@Composable
+private fun FlyingTwin(a: app.aurora.touch.design.TwinSide, b: app.aurora.touch.design.TwinSide, root: () -> Offset, k: () -> Float) {
+    val from = a.face ?: return; val to = b.face ?: return
+    val solid = a.fill.alpha > 0f
+    Box(Modifier.clearAndSetSemantics {}.layout { m, c ->
+        val x = a.rect(); val y = b.rect()
+        if (x == null || y == null) return@layout layout(c.maxWidth, c.maxHeight) {}
+        val r = androidx.compose.ui.geometry.lerp(x, y, k().coerceIn(0f, 1f)).translate(-root())
+        // A button's ground grows from the one size to the other. Lines of words keep the room each of them has.
+        val p = m.measure(if (solid) Constraints.fixed(r.width.roundToInt().coerceAtLeast(1), r.height.roundToInt().coerceAtLeast(1)) else Constraints(maxWidth = maxOf(x.width, y.width).roundToInt(), maxHeight = maxOf(x.height, y.height).roundToInt()))
+        layout(c.maxWidth, c.maxHeight) { p.place(r.left.roundToInt(), r.top.roundToInt()) }
+    }.then(if (solid) Modifier.clip(G.pill).drawBehind { drawRect(androidx.compose.ui.graphics.lerp(a.fill, b.fill, k().coerceIn(0f, 1f))) } else Modifier), contentAlignment = if (solid) androidx.compose.ui.Alignment.Center else androidx.compose.ui.Alignment.TopStart) {
+        Box(Modifier.graphicsLayer { alpha = (1f - k() * 2f).coerceIn(0f, 1f) }) { from() }
+        Box(Modifier.graphicsLayer { alpha = (k() * 2f - 1f).coerceIn(0f, 1f) }) { to() }
+    }
 }
 
 /** Where a film's lettering stands [k] of the way from [a] to [b]. It keeps its own proportions, and grows by its height. */

@@ -245,15 +245,18 @@ internal fun MenuBeside(o: CardMenu.Open, acts: List<Act>) {
     fun leave(then: () -> Unit = {}) { scope.launch { come.animateTo(0f, if (still) tween(0) else androidx.compose.animation.core.spring(stiffness = 1600f, visibilityThreshold = 0.02f)) }.invokeOnCompletion { CardMenu.close(); then() } }
     val aim = remember(o) { Aim() }
     DisposableEffect(o) { CardMenu.aside = true; onDispose { CardMenu.aside = false } }
-    SystemBack(true, remember { BackDrag() }) { leave() }
+    // A held Back swipe draws the menu back into its card; where it was let go it goes on from there, or comes out again.
+    val drag = remember(o) { BackDrag() }
+    fun shown() = come.value * (1f - drag.at.coerceIn(0f, 1f))
+    SystemBack(true, drag) { val left = shown(); drag.take(); scope.launch { come.snapTo(left); leave() } }
     val at = lift.rect() ?: return
     Box(Modifier.fillMaxSize().onGloballyPositioned { root = it.positionInRoot() }) {
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = come.value.coerceIn(0f, 1f) }.background(Color.Black.copy(alpha = if (G.light) 0.36f else 0.5f)).clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Close", role = Role.Button) { leave() }.semantics { contentDescription = "Close the menu" })
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = shown().coerceIn(0f, 1f) }.background(Color.Black.copy(alpha = if (G.light) 0.36f else 0.5f)).clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Close", role = Role.Button) { leave() }.semantics { contentDescription = "Close the menu" })
         lift.face?.let { face ->
             Box(Modifier.layout { m, c ->
                 val p = m.measure(Constraints.fixed(at.width.roundToInt(), at.height.roundToInt()))
                 layout(c.maxWidth, c.maxHeight) { p.place((at.left - root.x).roundToInt(), (at.top - root.y).roundToInt()) }
-            }.clearAndSetSemantics {}.graphicsLayer { val s = 1f + 0.04f * come.value; scaleX = s; scaleY = s }
+            }.clearAndSetSemantics {}.graphicsLayer { val s = 1f + 0.04f * shown(); scaleX = s; scaleY = s }
                 .dropShadow(lift.shape, Shadow(radius = 28.dp, color = Color.Black.copy(alpha = 0.5f))).clip(lift.shape)) { face() }
         }
         val ground = sheetGround()
@@ -269,7 +272,7 @@ internal fun MenuBeside(o: CardMenu.Open, acts: List<Act>) {
                 aim.right = right; aim.y = (card.center.y - y).coerceIn(28.dp.toPx(), p.height - 28.dp.toPx())
                 layout(c.maxWidth, c.maxHeight) {
                     p.placeWithLayer(x, y) {
-                        alpha = (come.value * 1.6f).coerceIn(0f, 1f); val s = 0.86f + 0.14f * come.value; scaleX = s; scaleY = s
+                        alpha = (shown() * 1.6f).coerceIn(0f, 1f); val s = 0.86f + 0.14f * shown(); scaleX = s; scaleY = s
                         transformOrigin = TransformOrigin(if (right) 0f else 1f, aim.y / p.height)
                     }
                 }

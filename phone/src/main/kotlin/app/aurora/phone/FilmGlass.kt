@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.unit.IntOffset
@@ -61,9 +62,9 @@ fun rememberFilmLight(on: Boolean, surface: () -> SurfaceView?): State<FilmLight
 /**
  * The glass every panel over the film is made of. No blur reaches a film, which the screen draws apart from the page, so the
  * film's own frame is read small, softened and laid under the glass: its light and colour come through, its shapes do not. It
- * is dimmed first, so that words keep their contrast over snow. Until the first frame is read the glass is nearly solid.
+ * is dimmed first, so that words keep their contrast over snow. Until the first frame is read, and on a device that gives none, the glass is solid.
  */
-fun Modifier.filmGlass(shape: Shape): Modifier = composed {
+fun Modifier.filmGlass(shape: Shape, /** What it is made of without the film's light. */ solid: Color? = null): Modifier = composed {
     val light by LocalFilmLight.current
     var from by remember { mutableStateOf<FilmLight?>(null) }
     var to by remember { mutableStateOf(light) }
@@ -73,7 +74,7 @@ fun Modifier.filmGlass(shape: Shape): Modifier = composed {
     val tint = G.panel
     clip(shape).onGloballyPositioned { here = it.positionInWindow() }.drawBehind {
         val now = to
-        drawRect(tint.copy(alpha = 1f))
+        drawRect((if (now == null) solid ?: tint else tint).copy(alpha = 1f))
         if (now == null) return@drawBehind
         from?.let { soft(it, here, 1f) }
         soft(now, here, mix.value)
@@ -82,5 +83,9 @@ fun Modifier.filmGlass(shape: Shape): Modifier = composed {
     }
 }
 
-private fun DrawScope.soft(l: FilmLight, here: Offset, alpha: Float) =
-    drawImage(l.dots, dstOffset = IntOffset((l.at.left - here.x).toInt(), (l.at.top - here.y).toInt()), dstSize = IntSize(l.at.width.toInt(), l.at.height.toInt()), alpha = alpha, filterQuality = FilterQuality.High)
+private fun DrawScope.soft(l: FilmLight, here: Offset, alpha: Float) {
+    // A sheet that stands under the film has none of it behind: there the film shines down on it, upside down as on a wet street.
+    val under = here.y >= l.at.top + l.at.height * 0.6f
+    if (under) scale(1f, -1f) { drawImage(l.dots, dstOffset = IntOffset.Zero, dstSize = IntSize(size.width.toInt(), size.height.toInt()), alpha = alpha, filterQuality = FilterQuality.High) }
+    else drawImage(l.dots, dstOffset = IntOffset((l.at.left - here.x).toInt(), (l.at.top - here.y).toInt()), dstSize = IntSize(l.at.width.toInt(), l.at.height.toInt()), alpha = alpha, filterQuality = FilterQuality.High)
+}

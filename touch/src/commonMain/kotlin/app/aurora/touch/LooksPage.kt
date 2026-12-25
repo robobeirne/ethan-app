@@ -159,8 +159,10 @@ private fun BoxScope.SmallHome(l: LookSpec, shown: Shown, wide: Dp, high: Dp) {
     when {
         art == null -> {}
         kids -> Box(Modifier.padding(start = edge.dp, top = high * 0.17f).size(minOf(wide * 0.54f, high * 0.94f), high * 0.46f)) {
-            Iced(5.dp)
-            HeroArt(art, "", Modifier.fillMaxSize().clip(cut).rim(cut, G.halo.copy(alpha = 0.6f)), free, Melt(), grey = G.mono)
+            Box(Modifier.fillMaxSize().clip(cut)) {
+                HeroArt(art, "", Modifier.fillMaxSize().rim(cut, G.halo.copy(alpha = 0.6f)), free, Melt(), grey = G.mono)
+                Iced(10.dp)
+            }
         }
         // Classic: a wide frame from side to side. The others hang the picture in their room, so the room is seen round it.
         G.bare -> HeroArt(art, "", Modifier.padding(top = high * 0.33f).fillMaxWidth().height(high * 0.37f).clipToBounds(), free, Melt())
@@ -183,8 +185,10 @@ private fun BoxScope.SmallHome(l: LookSpec, shown: Shown, wide: Dp, high: Dp) {
         repeat(many) { i ->
             val item = shown.row.getOrNull(i % shown.row.size.coerceAtLeast(1))
             Box(Modifier.size(small, cardHigh)) {
-                if (kids) Iced(3.dp)
-                Box(Modifier.fillMaxSize().clip(cut).background(G.surfaceHi)) { if (item != null) Art(env.catalog.imageUrl(item.backdropUrl), "", Modifier.fillMaxSize(), placeholder = Color.Transparent, grey = G.mono) }
+                Box(Modifier.fillMaxSize().clip(cut).background(G.surfaceHi)) {
+                    if (item != null) Art(env.catalog.imageUrl(item.backdropUrl), "", Modifier.fillMaxSize(), placeholder = Color.Transparent, grey = G.mono)
+                    if (kids) Iced(5.dp)
+                }
             }
         }
     }

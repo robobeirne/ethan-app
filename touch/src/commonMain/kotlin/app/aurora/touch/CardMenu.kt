@@ -50,6 +50,7 @@ import app.aurora.silo.PlayRequest
 import app.aurora.touch.design.G
 import app.aurora.touch.design.Gap
 import app.aurora.touch.design.T
+import app.aurora.touch.design.quiet
 import app.aurora.touch.design.TitleArt
 import app.aurora.touch.design.Type
 import app.aurora.touch.design.choice
@@ -365,7 +366,7 @@ fun WideButton(text: String, icon: ImageVector? = null, primary: Boolean = false
     val fg = when { primary -> G.onMain; danger -> G.alert; else -> G.ink }
     Row(
         modifier.fillMaxWidth().graphicsLayer { alpha = if (on) 1f else 0.35f }.clickable(on, role = Role.Button, onClick = onClick).semantics { contentDescription = text }
-            .clip(G.pill).background(if (primary) G.main else G.fill(0.12f)).heightIn(min = 54.dp).padding(horizontal = 24.dp, vertical = 8.dp),
+            .then(if (primary) Modifier.clip(G.pill).background(G.main) else Modifier.quiet()).heightIn(min = 54.dp).padding(horizontal = 24.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) { Icon(icon, null, Modifier.size(24.dp), tint = fg); Gap(w = 8.dp) }

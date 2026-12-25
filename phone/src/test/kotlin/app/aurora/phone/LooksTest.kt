@@ -13,6 +13,7 @@ import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import app.aurora.silo.look.Looks
@@ -67,8 +68,15 @@ abstract class LooksBase(private val device: String) {
     @Test fun homeAndTitlePage() {
         into("Alex", "Continue watching")
         everyLook("home")
-        rule.onAllNodes(tall).onFirst().performScrollToNode(hasText(if (device == "tablet") "Top rated for you" else "All films"))
-        everyLook("rows")
+        // Each look sets the page anew, so each one is scrolled to its rows: one scroll before them all left every picture at the top.
+        val rows = hasText("Top rated for you")
+        Looks.adults.forEach {
+            wear(it.id); rule.waitForIdle()
+            rule.onAllNodes(tall).onFirst().performScrollToNode(rows)
+            snap("rows-${it.id}")
+            assertTrue("${it.id}: the row is seen", rule.onAllNodes(rows).fetchSemanticsNodes().any { n -> n.boundsInRoot.height > 0f && n.boundsInRoot.top > 0f })
+        }
+        rule.onAllNodes(tall).onFirst().performScrollToIndex(0)
         tap("Films"); waitFor("Genres"); everyLook("films"); tap("Home")
         rule.onAllNodes(hasContentDescription("Meridian", substring = true) and hasClickAction()).onLast().performSemanticsAction(SemanticsActions.OnClick)
         rule.waitForIdle(); rule.mainClock.advanceTimeBy(1_000)

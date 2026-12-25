@@ -51,7 +51,7 @@ import app.aurora.touch.design.Type
 import app.aurora.touch.thumbOf
 
 /** The end of a film, or of a series' last episode: what it was, its [picture], what its saga goes on with, and titles like it. */
-internal data class Finale(val title: String, val rating: Int?, val rates: Boolean = true, val next: Item? = null, val more: List<Item> = emptyList(), val picture: String? = null)
+internal data class Finale(val title: String, val rating: Int?, val rates: Boolean = true, val next: Item? = null, val more: List<Item> = emptyList(), val picture: String? = null, /** The film's own lettering, where the server has it. */ val logo: String? = null)
 
 /** What a pick on the end page can do: play, open its own page, go on My List. */
 internal class EndPicks(val play: (Item) -> Unit = {}, val open: (Item) -> Unit = {}, val listed: (Item) -> Boolean = { false }, val list: (Item, Boolean) -> Unit = { _, _ -> })
@@ -78,7 +78,7 @@ internal fun EndPage(end: Finale, image: (String?) -> String?, picks: EndPicks, 
     val words: @Composable (Modifier) -> Unit = { m ->
         Column(m) {
             T("You watched", if (broad) Type.title else Type.meta, color = G.ink)
-            T(end.title, if (broad) Type.display else Type.page, Modifier.semantics { heading() }, color = G.ink, maxLines = 3)
+            app.aurora.touch.design.FilmName(Item("", "movie", end.title, logoUrl = end.logo), end.title, image, if (broad) Type.display else Type.page, Modifier.padding(top = 8.dp), height = if (broad) 96.dp else 72.dp, maxLines = 3)
             Spacer(Modifier.height(24.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 end.next?.let { n -> PillButton("Play the next film", Icons.play, { picks.play(n) }, primary = true) }
@@ -149,7 +149,7 @@ private fun Pick(i: Item, why: String?, image: (String?) -> String?, picks: EndP
     val words: @Composable (Modifier) -> Unit = { m ->
         Column(m.heightIn(min = 48.dp).clip(RoundedCornerShape(G.rCard)).clickable(role = Role.Button, onClickLabel = "Open its page") { picks.open(i) }.semantics(mergeDescendants = true) {}.padding(vertical = 4.dp), verticalArrangement = Arrangement.Center) {
             // Beside a small picture there is no room for the whole line; the spoken name keeps it.
-            why?.let { T(if (large) it else "Next film", Type.caption, color = G.lit(G.accent), maxLines = 1) }
+            why?.let { T(if (large) it else "Next film", Type.caption, color = G.inkDim, maxLines = 1) }
             T(i.title, Type.title, color = G.ink, maxLines = 2)
             T(listOfNotNull(i.year?.toString(), i.genres.firstOrNull()).joinToString("  ·  "), Type.caption, color = G.inkDim, maxLines = 1)
         }

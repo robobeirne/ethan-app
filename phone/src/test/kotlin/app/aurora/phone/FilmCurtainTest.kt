@@ -56,7 +56,8 @@ class FilmCurtainTest {
         val r = Rect(0f, 0f, 100f, 50f)
         assertTrue(FilmStage(b, 822, 1782, r).fits(822, 1782))
         assertFalse(FilmStage(b, 822, 1782, r).fits(1782, 822))
-        assertFalse(FilmStage(null, 822, 1782, r).fits(822, 1782))
+        // The still joins later: the film does not wait for it, and it grows from the same place.
+        assertTrue(FilmStage(null, 822, 1782, r).apply { page = b }.fits(822, 1782)); assertTrue(FilmStage(null, 822, 1782, r).fits(822, 1782))
         assertFalse(FilmStage(b, 822, 1782, null).fits(822, 1782))
     }
 

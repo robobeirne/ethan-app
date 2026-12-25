@@ -181,7 +181,7 @@ object Notice {
 
     @Composable
     private fun Press(word: String, act: () -> Unit) = Box(Modifier.padding(start = 8.dp).heightIn(min = 48.dp).clickable(role = Role.Button, onClick = act).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
-        T(word, Type.label, color = if (G.light) G.accent else G.lit(G.accent), weight = FontWeight.Bold, maxLines = 1)
+        T(word, Type.label, color = G.ink, weight = FontWeight.Bold, maxLines = 1)
     }
 
     @Composable
