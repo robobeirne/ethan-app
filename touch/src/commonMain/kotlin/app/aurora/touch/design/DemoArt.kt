@@ -123,7 +123,7 @@ fun DemoLogo(title: String, modifier: Modifier = Modifier, alignLeft: Boolean = 
 @Composable
 private fun demoFamily(i: Int): FontFamily {
     val f = LocalFaces.current ?: return FontFamily.Default
-    return f.demo.getOrElse(i) { f.inter }
+    return f.demo.getOrElse(i) { f.letters }
 }
 
 /** The scenes, ported line by line from the TV's DemoArtFetcher. Same seed, same picture. */

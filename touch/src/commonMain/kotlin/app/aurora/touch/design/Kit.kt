@@ -20,9 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
@@ -74,48 +71,37 @@ fun PillButton(
     primary: Boolean = false,
     label: String? = null,
 ) {
-    val bg = when { primary -> G.ink; active -> Color(0x80F3EFE9); else -> Color(0x33F3EFE9) }
-    val fg = if (primary) Color.Black else G.ink
+    val bg = when { primary -> G.main; active -> G.fill(0.32f); else -> G.fill(0.14f) }
+    val fg = if (primary) G.onMain else G.ink
     Row(
         modifier.combinedClickable(onClick = onClick, role = Role.Button, onClickLabel = label ?: text)
             .semantics { (label ?: text)?.let { contentDescription = it } }
-            .clip(RoundedCornerShape(24.dp)).background(bg)
-            .heightIn(min = 48.dp).padding(horizontal = if (text == null) 13.dp else 18.dp),
+            .clip(CircleShape).background(bg)
+            .heightIn(min = 48.dp).padding(horizontal = if (text == null) 12.dp else 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (icon != null) Icon(icon, null, Modifier.size(20.dp), tint = if (active && !primary) G.accent else fg)
-        else if (active) Icon(Icons.Filled.Check, null, Modifier.size(16.dp), tint = fg)
-        if (text != null) T(text, Type.label, color = fg, maxLines = 1)
+        if (icon != null) Icon(icon, null, Modifier.size(20.dp), tint = fg)
+        else if (active) Icon(Icons.check, null, Modifier.size(16.dp), tint = fg)
+        if (text != null) T(text, Type.title, color = fg, maxLines = 1)
     }
 }
 
 /**
- * The one button a page is about: white, full width, with a soft light under it. [text] says what
- * happens and how much is left, so no second line has to.
+ * The one button a page is about: filled, full width. [text] says what happens and how much is
+ * left, so no second line has to.
  */
 @Composable
-fun PlayPill(text: String, modifier: Modifier = Modifier, icon: ImageVector = Icons.Filled.PlayArrow, onClick: () -> Unit) {
+fun PlayPill(text: String, modifier: Modifier = Modifier, icon: ImageVector = Icons.play, onClick: () -> Unit) {
+    val ink = G.onMain
     Row(
         modifier.combinedClickable(onClick = onClick, role = Role.Button, onClickLabel = text).semantics { contentDescription = text }
-            .glow().clip(RoundedCornerShape(27.dp)).background(if (Look.kids) G.sun else Color.White).heightIn(min = 54.dp).padding(horizontal = 24.dp, vertical = 8.dp),
+            .clip(CircleShape).background(G.main).heightIn(min = 52.dp).padding(horizontal = 24.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, Modifier.size(28.dp), tint = Color(0xFF0B0C10))
+        Icon(icon, null, Modifier.size(22.dp), tint = ink)
         Gap(w = 8.dp)
-        T(text, Type.title, color = Color(0xFF0B0C10), weight = FontWeight.SemiBold, maxLines = 2, align = androidx.compose.ui.text.style.TextAlign.Center)
-    }
-}
-
-/** A faint white light around a pill, drawn in rings so it needs no blur the system may lack. */
-private fun Modifier.glow(): Modifier = drawBehind {
-    val r = size.height / 2
-    for (i in 16 downTo 1) {
-        val out = (i * 1.6f).dp.toPx()
-        drawRoundRect(
-            Color.White.copy(alpha = 0.0011f * (17 - i)), topLeft = androidx.compose.ui.geometry.Offset(-out, -out + 4.dp.toPx()),
-            size = androidx.compose.ui.geometry.Size(size.width + 2 * out, size.height + 2 * out), cornerRadius = androidx.compose.ui.geometry.CornerRadius(r + out),
-        )
+        T(text, Type.title, color = ink, maxLines = 2, align = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 
@@ -124,8 +110,8 @@ private fun Modifier.glow(): Modifier = drawBehind {
 fun WordButton(word: String, modifier: Modifier = Modifier, label: String = word, active: Boolean = false, onClick: () -> Unit, mark: @Composable () -> Unit) {
     Column(
         modifier.combinedClickable(onClick = onClick, role = Role.Button, onClickLabel = label).semantics { contentDescription = label }
-            .defaultMinSize(minWidth = 72.dp, minHeight = 60.dp).padding(horizontal = 4.dp, vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+            .defaultMinSize(minWidth = 72.dp, minHeight = 60.dp).padding(horizontal = 4.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
     ) {
         Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) { mark() }
         T(word, Type.meta, color = if (active) G.ink else G.inkDim, maxLines = 1)
@@ -151,13 +137,13 @@ fun FactsLine(item: Item, modifier: Modifier = Modifier, watched: Boolean = item
         if (len.isNotEmpty()) T(len, Type.fact, maxLines = 1)
         item.contentRating?.takeIf { it.isNotBlank() }?.let { T(it, Type.fact, maxLines = 1) }
         if (score != null) Row { T(score, Type.fact, color = G.ink, weight = FontWeight.Bold, maxLines = 1); T(" IMDb", Type.fact, maxLines = 1) }
-        if (watched) Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Filled.Check, null, Modifier.size(15.dp), tint = G.good); Gap(w = 4.dp); T("Watched", Type.fact, color = G.ink, maxLines = 1) }
+        if (watched) Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.check, null, Modifier.size(15.dp), tint = G.good); Gap(w = 4.dp); T("Watched", Type.fact, color = G.ink, maxLines = 1) }
         (item.overlay?.resolution ?: item.versions.firstOrNull()?.resolution)?.let(::resolutionBadge)?.let { T(it, Type.fact, maxLines = 1) }
     }
 }
 
 @Composable
-fun ProgressLine(fraction: Float, modifier: Modifier = Modifier, height: Dp = 3.dp, track: Color = Color(0x4DFFFFFF)) {
+fun ProgressLine(fraction: Float, modifier: Modifier = Modifier, height: Dp = 3.dp, track: Color = Color(0x59FFFFFF)) {
     Box(modifier.height(height).clip(RoundedCornerShape(height)).background(track)) {
         Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0f, 1f)).background(G.accentLine))
     }
@@ -166,7 +152,7 @@ fun ProgressLine(fraction: Float, modifier: Modifier = Modifier, height: Dp = 3.
 /** A small outlined label for quality and rating facts: 4K, HDR, Atmos, 15. */
 @Composable
 fun Badge(text: String, modifier: Modifier = Modifier) {
-    Box(modifier.border(1.dp, Color(0x80F5F5F2), RoundedCornerShape(3.dp)).padding(horizontal = 5.dp, vertical = 0.dp)) {
+    Box(modifier.border(1.dp, G.ink.copy(alpha = 0.4f), RoundedCornerShape(G.rSmall)).padding(horizontal = 4.dp, vertical = 0.dp)) {
         T(text, Type.caption, color = G.inkDim, weight = FontWeight.SemiBold, maxLines = 1)
     }
 }
@@ -174,14 +160,14 @@ fun Badge(text: String, modifier: Modifier = Modifier) {
 /** A title's score on its artwork: "8.3" or "93%" in a dark tab. */
 @Composable
 fun ScoreMark(text: String, modifier: Modifier) {
-    Box(modifier.clip(RoundedCornerShape(3.dp)).background(Color(0xE6101012)).padding(horizontal = 5.dp, vertical = 1.dp)) {
+    Box(modifier.clip(CircleShape).background(Color(0xE6101012)).padding(horizontal = 4.dp, vertical = 1.dp)) {
         T(text, Type.caption, color = Color.White, weight = FontWeight.Bold, maxLines = 1)
     }
 }
 
 /** What a card shouts about, in the order that matters most. */
 enum class Callout(val short: String) {
-    NewSeries("New Series"), NewSeason("New Season"), NewEpisode("New Episode"), Finale("Season Finale"), Added("Just Added"),
+    NewSeries("New series"), NewSeason("New season"), NewEpisode("New episode"), Finale("Season finale"), Added("Just added"),
 }
 
 fun calloutOf(item: Item, day: LocalDate = today()): Callout? {
@@ -199,46 +185,40 @@ fun calloutOf(item: Item, day: LocalDate = today()): Callout? {
 
 @Composable
 fun CalloutStrip(c: Callout, modifier: Modifier) {
-    Box(modifier.padding(5.dp).clip(RoundedCornerShape(3.dp)).background(if (c == Callout.Added) Color(0xE6F5F5F2) else G.accent).padding(horizontal = 5.dp, vertical = 1.dp)) {
+    Box(modifier.padding(8.dp).clip(CircleShape).background(if (c == Callout.Added) Color(0xE6F5F5F2) else G.accent).padding(horizontal = 8.dp, vertical = 2.dp)) {
         T(c.short, Type.caption, color = if (c == Callout.Added) Color.Black else G.onAccent, weight = FontWeight.Bold, maxLines = 1)
     }
 }
 
 @Composable
 fun TopTenMark(modifier: Modifier) {
-    Column(
-        modifier.padding(5.dp).size(22.dp, 27.dp).clip(RoundedCornerShape(2.dp)).background(G.accent),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-    ) {
-        T("TOP", Type.caption.copy(lineHeight = 9.sp), color = G.onAccent, size = 8.sp, weight = FontWeight.Black)
-        T("10", Type.caption.copy(lineHeight = 13.sp), color = G.onAccent, size = 13.sp, weight = FontWeight.Black)
+    Box(modifier.padding(8.dp).clip(CircleShape).background(G.accent).padding(horizontal = 8.dp, vertical = 2.dp)) {
+        T("Top 10", Type.caption, color = G.onAccent, weight = FontWeight.Bold, maxLines = 1)
     }
 }
 
 /** A quiet dark disc for a tick: the accent is for what is new and for progress. */
 @Composable
 fun CornerMark(modifier: Modifier, content: @Composable BoxScope.() -> Unit) {
-    Box(modifier.padding(5.dp).size(20.dp).clip(CircleShape).background(Color(0xCC0F0F10)).border(1.dp, Color(0x66FFFFFF), CircleShape), contentAlignment = Alignment.Center, content = content)
+    Box(modifier.padding(8.dp).size(22.dp).clip(CircleShape).background(Color(0xCC0F0F10)).border(1.dp, Color(0x66FFFFFF), CircleShape), contentAlignment = Alignment.Center, content = content)
 }
 
 @Composable
-fun Tick(modifier: Modifier) = CornerMark(modifier) { Icon(Icons.Filled.Check, null, Modifier.size(12.dp), tint = Color.White) }
+fun Tick(modifier: Modifier) = CornerMark(modifier) { Icon(Icons.check, null, Modifier.size(12.dp), tint = Color.White) }
 
 /** Episodes not yet watched on a series not finished. Null on films, finished series and when Silo sends no count. */
 fun episodesLeft(item: Item): Int? = app.aurora.silo.discover.LibraryTabs.unwatchedCount(item)
 
-/** The count of unwatched episodes in a poster's corner: a green disc with the number. */
+/** The count of unwatched episodes in a poster's corner: the same quiet disc as the tick of a watched title. */
 @Composable
 fun LeftMark(left: Int, modifier: Modifier) {
     val label = if (left > 999) "999+" else left.toString()
     Box(
-        modifier.padding(5.dp).defaultMinSize(minWidth = 22.dp, minHeight = 22.dp).clip(RoundedCornerShape(11.dp)).background(UNWATCHED_GREEN)
-            .padding(horizontal = if (label.length > 2) 5.dp else 3.dp),
+        modifier.padding(8.dp).defaultMinSize(minWidth = 24.dp, minHeight = 24.dp).clip(CircleShape).background(Color(0xD90F0F10)).border(1.dp, Color(0x66FFFFFF), CircleShape)
+            .padding(horizontal = if (label.length > 2) 4.dp else 4.dp),
         contentAlignment = Alignment.Center,
     ) { T(label, Type.caption, color = Color.White, weight = FontWeight.Bold, maxLines = 1) }
 }
-
-val UNWATCHED_GREEN = Color(0xFF2E9E4F)
 
 /** A card's name for screen readers: title, episode, rank and progress. */
 fun spokenTitle(item: Item, rank: Int?): String = buildList {
@@ -253,6 +233,7 @@ fun spokenTitle(item: Item, rank: Int?): String = buildList {
 // ---------------------------------------------------------------- ratings
 
 /** Colour for a 0 to 100 score: green, amber or red, the way review sites band them. */
+@Composable
 fun scoreColor(r: ExternalRating): Color {
     val s = r.score
     return if (r.source == "metacritic") when { s >= 61 -> G.good; s >= 40 -> G.fair; else -> G.poor }
@@ -271,21 +252,21 @@ private val SOURCES = listOf(
 
 /** Outside scores as plain marks: a coloured value and the source's name. No third-party logos. TMDB only when nothing else is known. */
 @Composable
-fun RatingsStrip(item: Item, modifier: Modifier = Modifier, full: Boolean = false, max: Int = 4) {
+fun RatingsStrip(item: Item, modifier: Modifier = Modifier, full: Boolean = false, max: Int = 4, wrap: Boolean = false) {
     val all = item.allRatings
     val known = SOURCES.mapNotNull { (src, short, long) -> all.firstOrNull { it.source == src }?.let { Triple(it, short, long) } }
     val shown = (if (known.size > 1) known.filter { it.first.source != "tmdb" } else known).take(max)
     if (shown.isEmpty()) return
-    // A score with no room for its value and the start of its name is left out, rather than cut to a line.
+    // On a page of its own a score that does not fit goes to the next line; on a card it is left out, never cut.
+    if (wrap) { androidx.compose.foundation.layout.FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { shown.forEach { (r, short, long) -> RatingMark(r, if (full) long else short) } }; return }
     Layout({ shown.forEach { (r, short, long) -> RatingMark(r, if (full) long else short) } }, modifier) { marks, limits ->
         val gap = 12.dp.roundToPx()
-        val least = 64.sp.roundToPx()
         var x = 0
         val fits = buildList {
             for (m in marks) {
                 val left = if (limits.hasBoundedWidth) limits.maxWidth - x else Constraints.Infinity
-                if (isNotEmpty() && left < least) break
-                val p = m.measure(Constraints(maxWidth = left))
+                val p = m.measure(Constraints(maxWidth = if (isEmpty()) left else Constraints.Infinity))
+                if (isNotEmpty() && p.width > left) break
                 add(x to p); x += p.width + gap
             }
         }
@@ -298,12 +279,12 @@ fun RatingsStrip(item: Item, modifier: Modifier = Modifier, full: Boolean = fals
 private fun RatingMark(r: ExternalRating, label: String) {
     val c = scoreColor(r)
     val value = r.display.ifBlank { r.score.toInt().toString() }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         when (r.source) {
-            "metacritic" -> Box(Modifier.size(20.dp).clip(RoundedCornerShape(3.dp)).background(c), contentAlignment = Alignment.Center) {
+            "metacritic" -> Box(Modifier.size(20.dp).clip(RoundedCornerShape(G.rSmall)).background(c), contentAlignment = Alignment.Center) {
                 T(value, Type.caption, color = Color.Black, weight = FontWeight.Black)
             }
-            "imdb" -> Box(Modifier.clip(RoundedCornerShape(3.dp)).border(1.dp, c, RoundedCornerShape(3.dp)).padding(horizontal = 4.dp, vertical = 0.dp)) {
+            "imdb" -> Box(Modifier.clip(RoundedCornerShape(G.rSmall)).border(1.dp, c, RoundedCornerShape(G.rSmall)).padding(horizontal = 4.dp, vertical = 0.dp)) {
                 T(value, Type.label, color = c, weight = FontWeight.ExtraBold)
             }
             else -> Row(verticalAlignment = Alignment.CenterVertically) {
@@ -382,8 +363,8 @@ fun TitleArt(item: Item, imageUrl: (String?) -> String?, modifier: Modifier = Mo
     } else {
         Box(modifier.widthIn(max = maxWidth + 80.dp).height(height), contentAlignment = if (center) Alignment.BottomCenter else Alignment.BottomStart) {
             val long = name.length > 16
-            val size = if (long) (height.value / 2.2f).coerceIn(13f, 34f) else (height.value / 1.15f).coerceIn(14f, 34f)
-            T(name, Type.display.copy(fontSize = size.sp, lineHeight = (size * 1.05f).sp), maxLines = if (long) 2 else 1, shadow = true,
+            val size = if (long) (if (height >= 60.dp) 28 else 20) else (if (height >= 60.dp) 40 else 28)
+            T(name, Type.display.copy(fontSize = size.sp, lineHeight = (size * 1.08f).sp), maxLines = if (long) 2 else 1, shadow = true,
                 align = if (center) androidx.compose.ui.text.style.TextAlign.Center else null)
         }
     }
@@ -393,8 +374,8 @@ fun TitleArt(item: Item, imageUrl: (String?) -> String?, modifier: Modifier = Mo
 @Composable
 fun RowHead(title: String, modifier: Modifier = Modifier, onSeeAll: (() -> Unit)? = null) {
     Row(modifier.fillMaxWidth().padding(horizontal = G.gutter), verticalAlignment = Alignment.CenterVertically) {
-        T(title, Type.lead, Modifier.weight(1f), maxLines = 1)
-        if (onSeeAll != null) Box(Modifier.heightIn(min = 48.dp).combinedClickable(onClick = onSeeAll, role = Role.Button).semantics { contentDescription = "See all, $title" }.padding(start = 12.dp), contentAlignment = Alignment.Center) { T("See all", Type.label, color = G.accent) }
+        T(app.aurora.silo.look.RowNames.plain(title), Type.lead, Modifier.weight(1f), maxLines = 1)
+        if (onSeeAll != null) Box(Modifier.heightIn(min = 48.dp).combinedClickable(onClick = onSeeAll, role = Role.Button).semantics { contentDescription = "See all, $title" }.padding(start = 12.dp), contentAlignment = Alignment.Center) { T("See all", Type.label, color = G.inkDim) }
     }
 }
 

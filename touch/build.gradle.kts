@@ -32,8 +32,6 @@ kotlin {
             api(libs.cmp.foundation)
             api(libs.cmp.ui)
             api(libs.cmp.material3)
-            api(libs.cmp.icons)
-            api(libs.cmp.icons.extended)
             api(libs.cmp.resources)
             api(libs.coil.compose)
         }

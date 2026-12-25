@@ -25,7 +25,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DelegatableNode
+import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.unit.dp
@@ -45,7 +47,13 @@ object Motion {
     val leave = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
     const val PAGE = 360
     const val QUICK = 180
-    fun <T> page(still: Boolean): FiniteAnimationSpec<T> = if (still) snap() else tween(PAGE, easing = arrive)
+    /**
+     * Springs, for anything a person moves: they start at once, carry the speed the finger gave them and settle.
+     * [page] for pages, [soft] for sheets and what fades, [brisk] for small things.
+     */
+    fun <T> page(still: Boolean): FiniteAnimationSpec<T> = if (still) tween(QUICK) else spring(0.92f, 300f)
+    fun <T> soft(still: Boolean): FiniteAnimationSpec<T> = if (still) snap() else spring(0.9f, 380f)
+    fun <T> brisk(still: Boolean): FiniteAnimationSpec<T> = if (still) snap() else spring(0.7f, 600f)
 }
 
 /** The three small knocks the app gives: a choice made, a switch turned, a menu raised by a hold. */
@@ -63,7 +71,7 @@ object Press : IndicationNodeFactory {
     override fun equals(other: Any?) = other === this
     override fun hashCode() = 97
 
-    private class PressNode(private val source: InteractionSource) : Modifier.Node(), DrawModifierNode {
+    private class PressNode(private val source: InteractionSource) : Modifier.Node(), DrawModifierNode, CompositionLocalConsumerModifierNode {
         private val sink = Animatable(0f)
         private var focused by mutableStateOf(false)
 
@@ -84,7 +92,7 @@ object Press : IndicationNodeFactory {
             val most = 7.dp.toPx() / size.maxDimension.coerceAtLeast(1f)
             val s = 1f - minOf(0.03f, most) * sink.value
             if (s == 1f) drawContent() else scale(s) { this@draw.drawContent() }
-            if (focused) drawRoundRect(G.accent, Offset.Zero, Size(size.width, size.height), CornerRadius(8.dp.toPx()), style = Stroke(2.dp.toPx()))
+            if (focused) drawRoundRect(currentValueOf(LocalPalette).main, Offset.Zero, Size(size.width, size.height), CornerRadius(8.dp.toPx()), style = Stroke(2.dp.toPx()))
         }
     }
 }
