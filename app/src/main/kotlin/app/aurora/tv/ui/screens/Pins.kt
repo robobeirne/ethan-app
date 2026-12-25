@@ -108,7 +108,8 @@ internal fun CodePad(
     val first = remember { FocusRequester() }
     val way = remember { FocusRequester() }
     BackHandler { onCancel() }
-    Box(Modifier.fillMaxSize().background(G.ground.copy(alpha = 0.97f)), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().background(G.ground), contentAlignment = Alignment.Center) {
+        app.aurora.tv.ui.theme.SkyBox { }
         Column(Modifier.modal(), horizontalAlignment = Alignment.CenterHorizontally) {
             // Two lines are kept for the question, so the keys never move when it changes.
             Box(Modifier.width(560.dp).height(72.dp), contentAlignment = Alignment.BottomCenter) {
@@ -221,7 +222,8 @@ internal fun ServerCheck(onCancel: () -> Unit, onOpen: () -> Unit) {
             } finally { st.profile = who; st.profileToken = token; busy = false }
         }
     }
-    Box(Modifier.fillMaxSize().background(G.ground.copy(alpha = 0.97f)), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().background(G.ground), contentAlignment = Alignment.Center) {
+        app.aurora.tv.ui.theme.SkyBox { }
         Column(Modifier.modal().width(640.dp)) {
             T("Sign in to clear the PIN", Type.headline)
             Gap(h = 4.dp)

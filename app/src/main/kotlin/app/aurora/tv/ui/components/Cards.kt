@@ -123,7 +123,7 @@ fun TitleCard(
         item.cardScore(LocalCardScore.current)?.let { ScoreMark(it, Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = bottomPad)) }
         // The art is left alone: at rest a dot for what is new and a plain count. The word for it comes with focus.
         val callout = calloutOf(item).takeIf { item.progress == null }
-        CardCorner(item, Modifier.align(Alignment.TopEnd), news = callout != null, tick = item.played && !item.isSeries)
+        CardCorner(item, Modifier.align(Alignment.TopEnd), news = callout != null && !f, tick = item.played && !item.isSeries)
         CardWord(f, callout?.short ?: "Top 10".takeIf { rank != null && item.progress == null }, Modifier.align(Alignment.TopStart))
         val p = item.progress
         if (showProgress && p != null) {
@@ -170,7 +170,7 @@ fun PosterCard(item: Item, onClick: () -> Unit, modifier: Modifier = Modifier, o
         val mark = if (score) item.cardScore(LocalCardScore.current) else null
         if (mark != null) ScoreMark(mark, Modifier.align(Alignment.TopStart).padding(8.dp))
         val callout = calloutOf(item).takeIf { news }
-        CardCorner(item, Modifier.align(Alignment.TopEnd), news = callout != null, tick = item.played)
+        CardCorner(item, Modifier.align(Alignment.TopEnd), news = callout != null && !f, tick = item.played)
         if (mark == null) CardWord(f, callout?.short ?: "Top 10".takeIf { LocalTopTen.current[item.detailTarget] != null && item.progress == null }, Modifier.align(Alignment.TopStart))
         item.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp), height = 3.dp, color = filmLine(item.posterUrl ?: item.seriesPosterUrl)) }
     }
