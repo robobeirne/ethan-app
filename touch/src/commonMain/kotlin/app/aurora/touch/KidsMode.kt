@@ -1,10 +1,8 @@
 package app.aurora.touch
 
-import app.aurora.touch.design.Icons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,7 +16,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -26,9 +23,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -45,11 +44,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.aurora.silo.Catalog
 import app.aurora.silo.CatalogQuery
 import app.aurora.silo.DemoCatalog
@@ -58,18 +61,31 @@ import app.aurora.silo.PlayRequest
 import app.aurora.silo.QueryRule
 import app.aurora.silo.discover.Kids
 import app.aurora.silo.discover.KidsCatalog
+import app.aurora.touch.design.Bones
+import app.aurora.touch.design.ChipRow
 import app.aurora.touch.design.G
 import app.aurora.touch.design.Gap
+import app.aurora.touch.design.Headed
+import app.aurora.touch.design.Icons
+import app.aurora.touch.design.Lifted
 import app.aurora.touch.design.Look
+import app.aurora.touch.design.OnArt
 import app.aurora.touch.design.ProgressLine
 import app.aurora.touch.design.SkyBox
 import app.aurora.touch.design.T
-import app.aurora.touch.design.awning
 import app.aurora.touch.design.Type
+import app.aurora.touch.design.glow
+import app.aurora.touch.design.lifts
+import app.aurora.touch.design.notch
+import app.aurora.touch.design.remainingText
+import app.aurora.touch.design.rememberCut
+import app.aurora.touch.design.rememberLift
+import app.aurora.touch.design.sway
 import app.aurora.touch.design.tap
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
@@ -133,41 +149,62 @@ suspend fun kidsRows(catalog: Catalog): List<KidsRow> = coroutineScope {
     out
 }
 
-/** The kids' Home: a hello, what they were watching, then rows of big round posters. */
+/** How a place sets out its Home: the shape of the cards in its rows and where the name of the big picture stands. */
+private class Room(val ratio: Float, val wide: Dp, val nameOver: Boolean)
+
+/** Five places, five rooms: tall books at bedtime, round windows in the sea and in space, wide leaves in the jungle, square biscuits in the shop. */
+private fun roomOf(scene: app.aurora.silo.look.Scene): Room = when (scene) {
+    app.aurora.silo.look.Scene.Sea -> Room(1f, 156.dp, nameOver = true)
+    app.aurora.silo.look.Scene.Space -> Room(1f, 156.dp, nameOver = true)
+    app.aurora.silo.look.Scene.Jungle -> Room(4f / 3f, 188.dp, nameOver = true)
+    app.aurora.silo.look.Scene.Sweets -> Room(4f / 5f, 144.dp, nameOver = false)
+    else -> Room(2f / 3f, 136.dp, nameOver = false)
+}
+
+/** The kids' Home: a hello, one big picture to tap first, then rows of cards cut to the shape of the place. */
 @Composable
 fun KidsHomeScreen(width: Int) {
     val env = LocalEnv.current
     val nav = LocalNav.current
     val plays by env.playbacks.collectAsState()
     val load = rememberLoad(env.store.profile?.id, env.demo, Prefs.kidsLevel, plays, memo = "kids-home:${env.demo}:${env.store.profile?.id}:${Prefs.kidsLevel}") { kidsRows(env.catalog).sure(env.catalog) { it.isEmpty() } }
-    // On a phone the fish, the rocket and the parrot get a strip of their own under the greeting.
-    val band = if (width < 600 && G.scene != app.aurora.silo.look.Scene.Sweets) 56.dp else 0.dp
-    SkyBox(low = band) {
+    val wide = width >= 600
+    val list = rememberLazyListState()
+    ToTop { list.animateScrollToItem(0) }
+    fun open(item: Item, resume: Boolean) {
+        // What was being watched carries on at once; anything else opens its page.
+        if (resume && !env.demo) env.play(item, PlayRequest(item.playTarget)) else nav.open(Page.Title(item.detailTarget, item.title))
+    }
+    SkyBox {
         when (val s = load.state) {
-            Load.Waiting -> Column { KidsHeader(wide = width >= 600); Waiting() }
-            is Load.Failed -> Column { KidsHeader(wide = width >= 600); Problem(s.message, onRetry = load::retry) }
-            is Load.Done -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = foot(24))) {
-                // On a wide screen the figures stand beside the doors, and the first row starts under their feet.
-                item(key = "head") { KidsHeader(wide = width >= 600); Gap(h = if (width >= 600 && G.scene != app.aurora.silo.look.Scene.Sweets) 32.dp else band) }
-                if (s.value.isEmpty()) item(key = "empty") {
-                    EmptyNote("Nothing here yet", "These pages show films and series for ${Kids.level(Prefs.kidsLevel).label.lowercase()}. A grown-up can change the age under Grown-ups.", Modifier.height(360.dp))
-                }
-                s.value.forEachIndexed { i, row ->
-                    item(key = row.id) {
-                        val list = Changed.left(row.items, row.wide)
-                        if (list.isNotEmpty()) Column(Modifier.padding(top = 16.dp)) {
-                            Row(Modifier.padding(horizontal = G.gutter), verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(12.dp).clip(CircleShape).background(G.marks[i % G.marks.size]))
-                                Gap(w = 8.dp)
-                                T(row.title, Type.lead, maxLines = 1)
-                            }
-                            Gap(h = 8.dp)
-                            LazyRow(contentPadding = PaddingValues(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                                items(list, key = { it.id }) { item ->
-                                    KidsCard(item, row.wide, if (width >= 600) 1.25f else 1f) {
-                                        // What was being watched carries on at once; anything else opens its page.
-                                        if (row.wide && !env.demo) env.play(item, PlayRequest(item.playTarget)) else nav.open(Page.Title(item.detailTarget, item.title))
-                                    }
+            Load.Waiting -> Column { KidsHeader(wide); Waiting(bones = Bones.Shelves) }
+            is Load.Failed -> Column { KidsHeader(wide); Problem(s.message, onRetry = load::retry) }
+            is Load.Done -> {
+                val rows = s.value.map { it to Changed.left(it.items, it.wide) }.filter { it.second.isNotEmpty() }
+                // The big picture: what was being watched, else the first that is new to the child.
+                val hero = rows.firstOrNull()?.let { (row, items) -> (items.firstOrNull { it.backdropUrl != null || it.seriesBackdropUrl != null } ?: items.first()) to row.wide }
+                val room = roomOf(G.scene)
+                LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = foot(24))) {
+                    item(key = "head") { KidsHeader(wide) }
+                    if (hero == null) item(key = "empty") {
+                        EmptyNote("Nothing here yet", "These pages show films and series for ${Kids.level(Prefs.kidsLevel).label.lowercase()}. A grown-up can change the age under Grown-ups.", Modifier.height(420.dp), Icons.kids)
+                    } else item(key = "hero") { Box {
+                        KidsHero(hero.first, hero.second, wide, room) { open(hero.first, hero.second) }
+                        // The moon, the fish, the rocket or the parrot sits on the picture's edge, whole and clear of every word.
+                        app.aurora.touch.design.SceneSitter(Modifier.align(Alignment.TopEnd).layout { m, c -> val p = m.measure(c); layout(p.width, 0) { p.place(0, -28.dp.roundToPx()) } })
+                    } }
+                    rows.forEachIndexed { i, (row, all) ->
+                        val items = all.filter { it.id != hero?.first?.id }
+                        if (items.isNotEmpty()) item(key = row.id) {
+                            Column(Modifier.padding(top = 24.dp)) {
+                                Row(Modifier.padding(horizontal = G.gutter), verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.size(12.dp).clip(CircleShape).background(G.marks[i % G.marks.size]))
+                                    Gap(w = 8.dp)
+                                    T(row.title, Type.lead, Modifier.semantics { heading() }, maxLines = 2)
+                                }
+                                Gap(h = 12.dp)
+                                LazyRow(contentPadding = PaddingValues(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                    items(items, key = { it.id }) { item -> KidsCard(item, row.wide, if (wide) 1.25f else 1f, room) { open(item, row.wide) } }
                                 }
                             }
                         }
@@ -184,40 +221,103 @@ private fun KidsHeader(wide: Boolean) {
     val env = LocalEnv.current
     val nav = LocalNav.current
     val name = env.store.profile?.name
-    Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(start = G.gutter, end = 12.dp, top = 12.dp + awning()), verticalAlignment = Alignment.CenterVertically) {
-        app.aurora.touch.design.Face(name, 52.dp)
-        Gap(w = 12.dp)
-        Column(if (wide) Modifier.weight(1f, fill = false).padding(end = 24.dp) else Modifier.weight(1f)) {
-            T(name?.let { "Hi, $it!" } ?: "Hi!", Type.page, maxLines = 1)
+    val sign = app.aurora.touch.design.signRoom()
+    Column(Modifier.fillMaxWidth().padding(top = app.aurora.touch.design.topRoom() + 8.dp)) {
+        Row(Modifier.fillMaxWidth().padding(start = G.gutter, end = G.gutter), verticalAlignment = Alignment.CenterVertically) {
+            app.aurora.touch.design.Face(name, if (wide) 64.dp else 48.dp)
+            Gap(w = 12.dp)
+            T(name?.let { "Hi, $it!" } ?: "Hi!", Type.page, Modifier.weight(1f).semantics { heading() }, maxLines = 1)
+            // The door to the five places: a child may change the room alone.
+            Box(Modifier.size(48.dp).tap("Change the place", null) { nav.open(Page.Places) }, contentAlignment = Alignment.Center) {
+                Box(Modifier.size(40.dp).clip(CircleShape).background(G.fill(0.18f)), contentAlignment = Alignment.Center) { Icon(Icons.brush, null, Modifier.size(22.dp), tint = G.ink) }
+            }
+            Gap(w = 8.dp)
+            GrownUpsButton()
         }
-        // The door to the five places: a child may change the room alone.
-        Box(Modifier.size(48.dp).tap("Change the place", null) { nav.open(Page.Places) }, contentAlignment = Alignment.Center) {
-            Box(Modifier.size(40.dp).clip(CircleShape).background(G.fill(0.18f)), contentAlignment = Alignment.Center) { Icon(Icons.brush, null, Modifier.size(22.dp), tint = G.ink) }
-        }
-        GrownUpsButton()
+        // Room for the head of whoever sits on the picture.
+        Gap(h = if (sign != null) 32.dp else 16.dp)
     }
 }
 
-/** A big card with round corners and its name in round type under it. */
+/** The one big picture of a child's Home, cut to the place's shape and lit by its light. It moves the way the place moves, for a moment, when the page opens. */
 @Composable
-private fun KidsCard(item: Item, wide: Boolean, scale: Float, onTap: () -> Unit) {
+private fun KidsHero(item: Item, resume: Boolean, wide: Boolean, room: Room, onTap: () -> Unit) {
     val env = LocalEnv.current
-    val w = (if (wide) 248.dp else 136.dp) * scale
-    val h = (if (wide) 140.dp else 204.dp) * scale
+    val lift = rememberLift(item)
+    val shape = rememberCut()
     val name = if (item.isEpisode) item.seriesTitle ?: item.title else item.title
-    val under = if (item.isEpisode) item.episodeLabel else null
-    Column(Modifier.width(w).origin().tap(listOfNotNull(name, under, "series".takeIf { item.isSeries }).joinToString(", "), { CardMenu.open(item, resume = wide) }, onTap)) {
-        Box(Modifier.size(w, h).clip(RoundedCornerShape(G.rPanel))) {
-            Art(env.catalog.imageUrl(if (wide) (item.seriesBackdropUrl.takeIf { item.isEpisode } ?: item.backdropUrl) ?: item.posterUrl else item.posterUrl ?: item.seriesPosterUrl), name, Modifier.fillMaxSize())
-            if (wide) {
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color(0x99000000))))
-                Box(Modifier.align(Alignment.Center).size(46.dp).clip(CircleShape).background(G.main), contentAlignment = Alignment.Center) { Icon(Icons.play, null, Modifier.size(28.dp), tint = G.onMain) }
-                item.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth(), height = 8.dp) }
+    val line = if (resume) remainingText(item)?.let { l -> (item.episodeLabel?.takeIf { item.isEpisode }?.let { "$it, " } ?: "") + l } ?: "Carry on" else if (item.isSeries) "Series" else "Film"
+    val art = env.catalog.imageUrl((item.seriesBackdropUrl.takeIf { item.isEpisode } ?: item.backdropUrl) ?: item.posterUrl)
+    // A pillow and a biscuit have no corner to put a button in. On a wide page the words stand beside the picture, on a phone under it.
+    val beside = wide && !room.nameOver
+    val high = if (wide) (windowHigh() * (if (beside) 0.35f else 0.40f)).coerceIn(200f, 460f).dp else (screenHigh() * 0.29f).coerceIn(190f, 300f).dp
+    val whole = Modifier.fillMaxWidth().lifts(lift).tap(listOf(name, line).joinToString(", "), { CardMenu.open(item, resume = resume) }, if (resume) "Play" else "Open", onTap).padding(horizontal = G.gutter)
+    val picture: @Composable (Modifier) -> Unit = { m ->
+        Box(m.height(high).sway(true)) {
+            Box(Modifier.matchParentSize().glow(shape, G.halo))
+            Lifted(lift, Modifier.fillMaxSize(), shape) {
+                app.aurora.touch.design.HeroArt(art, name, Modifier.fillMaxSize(), androidx.compose.ui.geometry.Rect(0.3f, 0.2f, 0.8f, if (room.nameOver) 0.55f else 0.7f), app.aurora.touch.design.Melt(), grey = G.mono)
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.42f to Color.Transparent, 1f to G.artShade.copy(alpha = if (room.nameOver) 0.86f else 0.4f))))
+                if (room.nameOver) OnArt { Column(Modifier.align(Alignment.BottomStart).padding(start = 32.dp, end = 96.dp, bottom = 24.dp)) {
+                    T(name, Type.page, maxLines = 2, shadow = true); T(line, Type.fact, maxLines = 1, shadow = true)
+                } }
+                if (room.nameOver) HeroPlay(Modifier.align(Alignment.BottomEnd).padding(24.dp))
+                item.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter).padding(horizontal = 32.dp, vertical = 12.dp).fillMaxWidth(), height = 6.dp) }
             }
         }
-        Gap(h = 8.dp)
-        T(name, Type.title, maxLines = if (under == null) 2 else 1)
-        if (under != null) T(under, Type.meta, maxLines = 1)
+    }
+    if (beside) Row(whole, verticalAlignment = Alignment.Bottom) {
+        picture(Modifier.weight(1.9f))
+        Gap(w = 32.dp)
+        Column(Modifier.weight(1f).padding(bottom = 16.dp)) {
+            T(name, Type.page, maxLines = 2); T(line, Type.fact, maxLines = 1)
+            Gap(h = 16.dp); HeroPlay(Modifier)
+        }
+    } else Column(whole) {
+        picture(Modifier.fillMaxWidth())
+        if (!room.nameOver) Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { T(name, Type.page, maxLines = 2); T(line, Type.fact, maxLines = 1) }
+            Gap(w = 16.dp); HeroPlay(Modifier)
+        }
+    }
+}
+
+@Composable
+private fun HeroPlay(modifier: Modifier) = Box(modifier.size(56.dp).clip(CircleShape).background(G.main), contentAlignment = Alignment.Center) { Icon(Icons.play, null, Modifier.size(32.dp), tint = G.onMain) }
+
+/** A card cut to the shape of the place it hangs in, its name in round type on its foot, clear of the scene behind the page. Under a finger it lights and moves the way its place moves. */
+@Composable
+private fun KidsCard(item: Item, wide: Boolean, scale: Float, room: Room, onTap: () -> Unit) {
+    val env = LocalEnv.current
+    val w = (if (wide) 232.dp else room.wide) * scale
+    val h = if (wide) w * 0.5625f else w / room.ratio
+    val name = if (item.isEpisode) item.seriesTitle ?: item.title else item.title
+    val under = if (item.isEpisode) item.episodeLabel else null
+    val shape = rememberCut()
+    val lift = rememberLift(item)
+    // A square or a wide card shows the film's picture; only a tall one can hold a poster whole.
+    val tall = !wide && room.ratio < 0.7f
+    val scenic = (item.seriesBackdropUrl.takeIf { item.isEpisode } ?: item.backdropUrl)
+    Column(Modifier.width(w).lifts(lift).tap(listOfNotNull(name, under, "series".takeIf { item.isSeries }).joinToString(", "), { CardMenu.open(item, resume = wide) }, if (wide) "Play" else "Open", onTap)) {
+        Box(Modifier.size(w, h).sway(lift.down)) {
+            if (lift.down) Box(Modifier.matchParentSize().glow(shape, G.halo))
+            Lifted(lift, Modifier.fillMaxSize(), shape) {
+                Art(env.catalog.imageUrl(if (tall) item.posterUrl ?: item.seriesPosterUrl ?: scenic else scenic ?: item.posterUrl), name, Modifier.fillMaxSize())
+                if (wide) {
+                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color(0x99000000))))
+                    Box(Modifier.align(Alignment.Center).size(48.dp).clip(CircleShape).background(G.main), contentAlignment = Alignment.Center) { Icon(Icons.play, null, Modifier.size(28.dp), tint = G.onMain) }
+                    // Clear of the corners, whatever the card's cut.
+                    item.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter).padding(horizontal = 32.dp, vertical = 12.dp).fillMaxWidth(), height = 6.dp) }
+                }
+                // A poster bears its name already.
+                if (!tall) OnArt {
+                    if (!wide) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.44f to Color.Transparent, 1f to G.artShade.copy(alpha = 0.88f))))
+                    Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = if (wide && item.progress != null) 24.dp else 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        T(listOfNotNull(name, under.takeIf { wide }).joinToString("  "), Type.title, maxLines = if (wide) 1 else 2, align = androidx.compose.ui.text.style.TextAlign.Center, shadow = true)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -229,31 +329,29 @@ private val KINDS = listOf("Everything" to null, "Cartoons" to "Animation", "Adv
 fun KidsTypeScreen(films: Boolean, width: Int) {
     val env = LocalEnv.current
     var kind by rememberSaveable(films) { mutableStateOf<String?>(null) }
-    val pager = remember(films, kind, env.demo, env.store.profile?.id, Prefs.kidsLevel) {
-        Pager { cursor ->
-            val rules = listOfNotNull(kind?.let { QueryRule("genre", "is", JsonPrimitive(it)) })
-            val p = env.catalog.query(CatalogQuery(type = if (films) "movie" else "series", rules = rules, sort = "added_at", desc = true, cursor = cursor, limit = 60, skipTotal = true))
-            p.items to p.page?.nextCursor?.takeIf { p.page?.hasMore == true }
-        }
+    val pager = rememberPager("kids-type", films, kind, env.demo, env.store.profile?.id, Prefs.kidsLevel) { cursor ->
+        val rules = listOfNotNull(kind?.let { QueryRule("genre", "is", JsonPrimitive(it)) })
+        val p = env.catalog.query(CatalogQuery(type = if (films) "movie" else "series", rules = rules, sort = "added_at", desc = true, cursor = cursor, limit = 60, skipTotal = true))
+        p.items to p.page?.nextCursor?.takeIf { p.page?.hasMore == true }
     }
-    SkyBox { Column(Modifier.fillMaxSize()) {
-        // The place's own figures stand on the right here. The door for grown-ups is on Home, one tap away.
-        Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(start = G.gutter, end = 12.dp, top = 12.dp + awning()).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-            T(if (films) "Films" else "Series", Type.display, Modifier.weight(1f), maxLines = 1)
+    val grid = rememberLazyGridState()
+    ToTop { grid.animateScrollToItem(0) }
+    SkyBox { Headed(if (films) "Films" else "Series", back = false) { Column(Modifier.fillMaxSize()) {
+        ChipRow(Modifier.padding(vertical = 8.dp)) {
+            KINDS.forEachIndexed { i, (word, genre) -> KindChip(word, G.marks[i % G.marks.size], kind == genre) { kind = genre } }
         }
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = G.gutter, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            KINDS.forEachIndexed { i, (word, genre) ->
-                val on = kind == genre
-                val dot = G.marks[i % G.marks.size]
-                Box(
-                    Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { kind = genre }.semantics { contentDescription = word; this[androidx.compose.ui.semantics.SemanticsProperties.Selected] = on }
-                        .clip(RoundedCornerShape(G.rPanel)).background(if (on) dot else G.fill(0.12f)).padding(horizontal = 16.dp, vertical = 12.dp),
-                    contentAlignment = Alignment.Center,
-                ) { T(word, Type.title, color = if (on) G.on(dot) else G.ink, maxLines = 1) }
-            }
-        }
-        PagedGrid(pager, width, rememberLazyGridState(), empty = "Nothing here yet" to "Try another kind.")
-    } }
+        PagedGrid(pager, width, grid, empty = "Nothing here yet" to "Try another kind.")
+    } } }
+}
+
+/** A kind to choose by, in one of the place's own clear colours: a ring of it at rest, full of it when chosen. */
+@Composable
+private fun KindChip(word: String, tint: Color, on: Boolean, onTap: () -> Unit) {
+    Box(
+        Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onTap).semantics { contentDescription = word; this[androidx.compose.ui.semantics.SemanticsProperties.Selected] = on }
+            .clip(G.pill).background(if (on) tint else G.ground.copy(alpha = 0.6f)).border(2.dp, tint, G.pill).padding(horizontal = 16.dp, vertical = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) { T(word, Type.title, color = if (on) G.on(tint) else G.ink, maxLines = 1) }
 }
 
 /** "Grown-ups": a sum, then the three things a child should not do alone. */
@@ -287,28 +385,43 @@ class GrownUpSum(val a: Int, val b: Int) {
 internal object GrownUps {
     var asking by mutableStateOf(false)
     private var passed by mutableStateOf(false)
+    private var newPin by mutableStateOf(false)
     /** Tests set it, so the sum is known. */
     var seed: () -> Long = { kotlin.time.Clock.System.now().toEpochMilliseconds() }
+
+    /** The pad before anything a child should not do alone: the PIN when there is one, else a sum. */
+    @Composable
+    fun Door(onClose: () -> Unit, onPass: () -> Unit) {
+        val leave = rememberSignOut()
+        val pin = Prefs.grownPin
+        val sum = remember { GrownUpSum.of(seed()) }
+        if (pin.isNotEmpty()) PadSheet("Grown-ups only", "Enter the PIN", SimpleLock.DIGITS, hide = true, guard = "grown", forgot = { forgotPin { leave() } }, onClose = onClose) { typed ->
+            if (!SimpleLock.opens(pin, typed)) "Wrong PIN. Try again." else { onPass(); null }
+        } else PadSheet("Grown-ups only", "What is ${sum.text}?", 2, guard = "grown", onClose = onClose) { typed ->
+            if (typed.toIntOrNull() != sum.answer) "Not quite. What is ${sum.text}?" else { onPass(); null }
+        }
+    }
 
     @Composable
     fun Host() {
         val env = LocalEnv.current
         val nav = LocalNav.current
         val leave = rememberSignOut()
-        if (asking) {
-            val pin = Prefs.grownPin
-            val sum = remember { GrownUpSum.of(seed()) }
-            if (pin.isNotEmpty()) PadSheet("Grown-ups only", "Enter the PIN", SimpleLock.DIGITS, hide = true, guard = "grown", forgot = { forgotPin { leave() } }, onClose = { asking = false }) { typed ->
-                if (!SimpleLock.opens(pin, typed)) "Wrong PIN. Try again." else { asking = false; passed = true; null }
-            } else PadSheet("Grown-ups only", "What is ${sum.text}?", 2, guard = "grown", onClose = { asking = false }) { typed ->
-                if (typed.toIntOrNull() != sum.answer) "Not quite. What is ${sum.text}?" else { asking = false; passed = true; null }
-            }
-        }
-        if (passed) ActSheet(listOf(
+        if (asking) Door({ asking = false }) { asking = false; passed = true }
+        if (passed) ActSheet(listOfNotNull(
+            // A grown-up who turned it on by hand turns it off here; a child's own profile has it by right.
+            Act("Turn off Kids mode", Icons.kids) {
+                val name = env.store.profile?.name ?: "this profile"
+                val was = Prefs.kidsMode
+                Prefs.chooseKidsMode("off"); KidsMode.apply(env, true); nav.to(Tab.Home)
+                Notice.undoable("Kids mode is off for $name", undo = { Prefs.chooseKidsMode(was); KidsMode.apply(env, true); nav.to(Tab.Home) }, commit = null)
+            }.takeIf { Prefs.kidsMode == "on" || env.store.profile?.isChild == true },
             Act("Switch profile", Icons.person) { env.store.profile = null; env.store.profileToken = null; nav.reset(Gate.Profiles) },
             Act("Settings", Icons.gear) { nav.open(Page.Settings()) },
+            Act("Set a PIN for this door", Icons.lock) { newPin = true }.takeIf { Prefs.grownPin.isEmpty() },
             Act(if (env.demo) "Leave the demo" else "Sign out", Icons.leave) { leave() },
         ), { passed = false }) { T("Grown-ups", Type.lead, Modifier.padding(start = 24.dp, top = 24.dp, bottom = 4.dp)) }
+        if (newPin) PinSetUp("A PIN for grown-ups", "Choose four digits a child won't guess.", { newPin = false }) { Prefs.chooseGrownPin(it); Notice.show("The PIN opens this door now") }
     }
 }
 
@@ -336,55 +449,74 @@ object PadGuard {
 }
 
 /**
- * A sheet with a number pad, for the sum and for Simple mode's PIN. [onFull] gets the digits once
- * all [digits] are in, and answers with the words for a wrong one, or null when it is done with them.
+ * A sheet with a number pad: for the sum, for Simple mode's PIN and for a profile's. [onFull] gets the
+ * digits once all [digits] are in, and answers with the words for a wrong one, or null when it is done
+ * with them. It may take its time; the pad waits. A PIN of any length has [digits] null and an Open key.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PadSheet(title: String, line: String, digits: Int, hide: Boolean = false, guard: String? = null, forgot: (() -> Unit)? = null, onClose: () -> Unit, onFull: (String) -> String?) {
+fun PadSheet(title: String, line: String, digits: Int?, hide: Boolean = false, guard: String? = null, forgot: (() -> Unit)? = null, onClose: () -> Unit, onFull: suspend (String) -> String?) {
     var typed by remember(title) { mutableStateOf("") }
     var wrong by remember(title) { mutableStateOf<String?>(null) }
+    var busy by remember(title) { mutableStateOf(false) }
     var rest by remember(title) { mutableStateOf(guard?.let { PadGuard.left(it) } ?: 0) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     androidx.compose.runtime.LaunchedEffect(rest > 0) { while (guard != null && rest > 0) { kotlinx.coroutines.delay(500); rest = PadGuard.left(guard) } }
-    fun press(d: String) {
-        if (rest > 0) return
-        wrong = null
-        typed += d
-        if (typed.length == digits) {
-            wrong = onFull(typed); typed = ""
-            if (guard != null) { if (wrong != null) PadGuard.missed(guard) else PadGuard.opened(guard); rest = PadGuard.left(guard) }
+    fun send() {
+        if (busy || typed.isEmpty()) return
+        busy = true
+        scope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
+            try {
+                wrong = onFull(typed); typed = ""
+                if (guard != null) { if (wrong != null) PadGuard.missed(guard) else PadGuard.opened(guard); rest = PadGuard.left(guard) }
+            } finally { busy = false }
         }
     }
+    fun press(d: String) {
+        if (rest > 0 || busy || typed.length >= (digits ?: 12)) return
+        wrong = null; haptic.notch()
+        typed += d
+        if (typed.length == digits) send()
+    }
+    val asleep = rest > 0
     ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = G.surface, dragHandle = null, shape = RoundedCornerShape(topStart = G.rPanel, topEnd = G.rPanel)) {
-        Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 24.dp, vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            T(title, Type.lead)
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = 24.dp, vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            T(title, Type.lead, Modifier.semantics { heading() }, align = androidx.compose.ui.text.style.TextAlign.Center)
             Gap(h = 8.dp)
-            T(if (rest > 0) "Three wrong tries. Wait $rest second${if (rest == 1) "" else "s"}." else wrong ?: line, Type.title, color = if (wrong != null || rest > 0) G.alert else G.inkDim, align = androidx.compose.ui.text.style.TextAlign.Center)
+            T(if (asleep) "Three wrong tries. Wait $rest second${if (rest == 1) "" else "s"}." else if (busy) "One moment…" else wrong ?: line, Type.title,
+                Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }, color = if (wrong != null || asleep) G.alert else G.inkDim, align = androidx.compose.ui.text.style.TextAlign.Center)
             Gap(h = 16.dp)
-            Row(Modifier.semantics { contentDescription = "${typed.length} of $digits digits entered" }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                repeat(digits) { i ->
-                    Box(Modifier.size(48.dp, 52.dp).clip(RoundedCornerShape(G.rCard)).background(G.fill(0.12f)).border(1.dp, if (i == typed.length) G.accent else Color.Transparent, RoundedCornerShape(G.rCard)), contentAlignment = Alignment.Center) {
+            val slots = digits ?: maxOf(4, minOf(typed.length + 1, 12))
+            Row(Modifier.graphicsLayer { alpha = if (asleep) 0.35f else 1f }.semantics { contentDescription = if (digits == null) "${typed.length} digits entered" else "${typed.length} of $digits digits entered" }, horizontalArrangement = Arrangement.spacedBy(if (slots > 6) 4.dp else 8.dp)) {
+                repeat(slots) { i ->
+                    Box(Modifier.size(if (slots > 6) 22.dp else 48.dp, 52.dp).clip(RoundedCornerShape(G.rSmall)).background(G.fill(0.12f)).border(1.dp, if (i == typed.length && !asleep) G.accent else Color.Transparent, RoundedCornerShape(G.rSmall)), contentAlignment = Alignment.Center) {
                         T(typed.getOrNull(i)?.let { if (hide) "•" else it.toString() } ?: "", Type.lead)
                     }
                 }
             }
             Gap(h = 16.dp)
-            Column(Modifier.widthIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "<").chunked(3).forEach { row ->
+            // While the pad rests its keys are dark and cannot be pressed.
+            Column(Modifier.widthIn(max = 320.dp).graphicsLayer { alpha = if (asleep) 0.35f else 1f }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", if (digits == null) "Open" else "Cancel", "0", "<").chunked(3).forEach { row ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         row.forEach { k ->
-                            if (k.isEmpty()) Box(Modifier.weight(1f)) else Box(
-                                Modifier.weight(1f).height(56.dp).clickable(role = Role.Button) { if (k == "<") { typed = typed.dropLast(1); wrong = null } else press(k) }
-                                    .semantics { contentDescription = if (k == "<") "Delete" else k }.clip(CircleShape).background(if (k == "<") Color.Transparent else G.fill(0.12f)),
+                            val plain = k.length > 1 || k == "<"
+                            val on = when (k) { "Cancel" -> true; "Open" -> !asleep && !busy && typed.isNotEmpty(); else -> !asleep }
+                            Box(
+                                Modifier.weight(1f).height(56.dp).clickable(on, role = Role.Button) {
+                                    when (k) { "<" -> { typed = typed.dropLast(1); wrong = null }; "Cancel" -> onClose(); "Open" -> send(); else -> press(k) }
+                                }.semantics { contentDescription = if (k == "<") "Delete" else k }.clip(G.pill).background(if (plain) Color.Transparent else G.fill(0.12f)),
                                 contentAlignment = Alignment.Center,
-                            ) { if (k == "<") Icon(Icons.backspace, null, Modifier.size(24.dp), tint = G.ink) else T(k, Type.lead, size = 28.sp) }
+                            ) {
+                                if (k == "<") Icon(Icons.backspace, null, Modifier.size(24.dp), tint = G.ink)
+                                else if (plain) T(k, Type.title, color = if (on) G.ink else G.muted) else T(k, Type.headline)
+                            }
                         }
                     }
                 }
             }
-            Gap(h = 12.dp)
-            WideButton("Cancel", onClick = onClose)
-            if (forgot != null) androidx.compose.material3.TextButton(onClick = { onClose(); forgot() }) { T("Forgot the PIN?", Type.label, color = G.inkDim) }
+            if (forgot != null) { Gap(h = 8.dp); Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { onClose(); forgot() }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) { T("Forgot the PIN?", Type.label, color = G.inkDim) } }
         }
     }
 }

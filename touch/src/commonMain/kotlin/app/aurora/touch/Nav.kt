@@ -82,10 +82,37 @@ class Nav(gate: Gate) {
     var jumped = false
         private set
 
+    /** The pages open over each tab that is not in view. A tab chosen again stands as it was left. */
+    private val aside = androidx.compose.runtime.mutableStateMapOf<Tab, kotlin.collections.List<Page>>()
+    /** Every page open over [t], in view or not. */
+    fun over(t: Tab): kotlin.collections.List<Page> = if (t == tab) pages else aside[t].orEmpty()
+
+    /** The place the bar lights: the one in view, or You for what You leads to, wherever it was opened from. */
+    fun lit(places: kotlin.collections.List<Tab>): Tab = (pages.firstOrNull { it is Page.Place } as? Page.Place)?.tab?.let { if (it in places) it else Tab.More } ?: tab
+
+    /** Counts the taps on the tab already in view, with nothing over it: its page then goes to its top. */
+    var again by androidx.compose.runtime.mutableIntStateOf(0)
+        private set
+
     fun open(p: Page) { jumped = false; if (pages.lastOrNull() != p) pages += p }
 
-    /** Goes to a tab and closes every page over it. */
-    fun to(t: Tab) { jumped = true; pages.clear(); tab = t }
+    /** Goes to a tab's own page and closes every page over it. The tab it leaves keeps its pages. */
+    fun to(t: Tab) { swap(t); aside -= t; pages.clear() }
+
+    /** What a tap on the bar does: another tab as it was left, or, on the tab in view, back to its first page and then to its top. */
+    fun choose(t: Tab) {
+        if (t != tab) swap(t)
+        else if (pages.isNotEmpty()) { jumped = true; pages.clear() }
+        else { again++; if (t == Tab.Films || t == Tab.Series) libraryTab = app.aurora.silo.discover.LibraryTabs.HOME }
+    }
+
+    private fun swap(t: Tab) {
+        jumped = true
+        if (t == tab) return
+        aside[tab] = pages.toList()
+        pages.clear(); tab = t
+        aside.remove(t)?.let { pages += it }
+    }
 
     /** Opens what a tile leads to. */
     fun go(way: app.aurora.touch.library.Way) = open(when (way) {
@@ -110,16 +137,16 @@ class Nav(gate: Gate) {
     fun back(): Boolean {
         jumped = false
         if (pages.isNotEmpty()) { pages.removeAt(pages.lastIndex); return true }
-        if (gate == Gate.Library && tab != Tab.Home) { tab = Tab.Home; return true }
+        if (gate == Gate.Library && tab != Tab.Home) { swap(Tab.Home); return true }
         return false
     }
 
     val canGoBack: Boolean get() = pages.isNotEmpty() || (gate == Gate.Library && tab != Tab.Home)
 
-    fun reset(to: Gate) { clearTheTable(); pages.clear(); tab = Tab.Home; Memo.clear(); app.aurora.touch.library.Books.forget(); gate = to }
+    fun reset(to: Gate) { clearTheTable(); pages.clear(); aside.clear(); tab = Tab.Home; Memo.clear(); app.aurora.touch.library.Books.forget(); gate = to }
 
     @Serializable
-    private class Kept(val tab: Tab, val pages: kotlin.collections.List<Page>)
+    private class Kept(val tab: Tab, val pages: kotlin.collections.List<Page>, val aside: Map<Tab, kotlin.collections.List<Page>> = emptyMap())
 
     companion object {
         private val json = Json { ignoreUnknownKeys = true }
@@ -130,10 +157,10 @@ class Nav(gate: Gate) {
          * [gate] says where the app stands now: the stack comes back only into the library.
          */
         fun saver(gate: () -> Gate) = Saver<Nav, String>(
-            save = { json.encodeToString(Kept.serializer(), Kept(it.tab, it.pages.toList())) },
+            save = { json.encodeToString(Kept.serializer(), Kept(it.tab, it.pages.toList(), it.aside.toMap())) },
             restore = { text ->
                 Nav(gate()).apply {
-                    if (this.gate == Gate.Library) runCatching { json.decodeFromString(Kept.serializer(), text) }.getOrNull()?.let { tab = it.tab; pages += it.pages }
+                    if (this.gate == Gate.Library) runCatching { json.decodeFromString(Kept.serializer(), text) }.getOrNull()?.let { tab = it.tab; pages += it.pages; aside += it.aside }
                 }
             },
         )
@@ -142,6 +169,14 @@ class Nav(gate: Gate) {
 
 val LocalEnv = staticCompositionLocalOf<TouchEnv> { error("No TouchEnv") }
 val LocalNav = staticCompositionLocalOf<Nav> { error("No Nav") }
+
+/** Takes a page's list to its top when its tab is tapped while it is in view. */
+@Composable
+fun ToTop(act: suspend () -> Unit) {
+    val nav = LocalNav.current
+    val from = androidx.compose.runtime.remember { nav.again }
+    androidx.compose.runtime.LaunchedEffect(nav.again) { if (nav.again != from) act() }
+}
 
 /** The system's way back: Android's key and swipe, iOS's swipe from the edge. [drag] follows a held swipe. */
 @Composable

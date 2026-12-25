@@ -1,6 +1,35 @@
 package app.aurora.touch
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalDensity
+import app.aurora.touch.design.Bones
+import app.aurora.touch.design.Frosted
+import app.aurora.touch.design.Glance
+import app.aurora.touch.design.Headed
+import app.aurora.touch.design.HeroArt
+import app.aurora.touch.design.Lands
+import app.aurora.touch.design.LocalRail
+import app.aurora.touch.design.LocalStill
+import app.aurora.touch.design.Melt
+import app.aurora.touch.design.Skeleton
+import app.aurora.touch.design.SkyBox
+import app.aurora.touch.design.behindFrost
+import app.aurora.touch.design.edges
+import app.aurora.touch.design.rememberFrost
+import app.aurora.touch.design.underRail
 import app.aurora.touch.design.Icons
+import app.aurora.touch.design.Chip
+import app.aurora.touch.design.ChipRow
+import app.aurora.touch.design.SectionTab
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.offset
@@ -87,13 +116,15 @@ import app.aurora.silo.Season
 import app.aurora.silo.Version
 import app.aurora.silo.bestTrailer
 import app.aurora.touch.design.G
+import app.aurora.touch.design.lifts
+import app.aurora.touch.design.rememberLift
+import app.aurora.touch.design.Lifted
 import app.aurora.touch.design.Gap
 import app.aurora.touch.design.MetaLine
 import app.aurora.touch.design.PillButton
 import app.aurora.touch.design.ProgressLine
 import app.aurora.touch.design.RatingsStrip
 import app.aurora.touch.design.T
-import app.aurora.touch.design.awning
 import app.aurora.touch.design.TitleArt
 import app.aurora.touch.design.Type
 import app.aurora.touch.design.calloutOf
@@ -101,24 +132,6 @@ import app.aurora.touch.design.moodLine
 import app.aurora.touch.design.remainingEnds
 import app.aurora.touch.design.tap
 import kotlinx.coroutines.launch
-
-/** A page's own Back button, beside its name. */
-@Composable
-fun BackBar(name: String) {
-    val nav = LocalNav.current
-    Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = 8.dp, vertical = 4.dp).padding(top = awning()), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = { nav.back() }) { Icon(Icons.back, contentDescription = "Back", Modifier.size(22.dp), tint = G.ink) }
-        Gap(w = 4.dp)
-        T(name, Type.page, maxLines = 1)
-    }
-}
-
-/** The name of a place: with its arrow when another page led here, large and alone when the bar or the rail did. */
-@Composable
-fun PlaceHead(name: String, modifier: Modifier = Modifier) {
-    if (LocalAsPage.current) BackBar(name)
-    else T(name, Type.display, modifier.windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = G.gutter, vertical = 12.dp), maxLines = 1)
-}
 
 /** Thumbs as Silo's 1 to 10 scale, as on the TV: not for me, I like this, love this. */
 enum class Thumb(val label: String, val score: Int) { Down("Not for me", 2), Up("I like this", 7), Love("Love this!", 10) }
@@ -137,7 +150,7 @@ private enum class Section(val label: String) {
 
 private class TitleData(val item: Item, val next: Item?, val box: BoxSet?, val more: List<Item>)
 
-/** A film's or a series' page, as the TV's: the facts, Play and its buttons, then the sections. */
+/** A film's or a series' page, as the TV's: the facts, Play and its buttons, then the sections. What the card already knew stands at once. */
 @Composable
 fun TitleScreen(id: String, width: Int) {
     val env = LocalEnv.current
@@ -151,14 +164,70 @@ fun TitleScreen(id: String, width: Int) {
         val more = runCatching { env.catalog.moreLikeThis(id) }.getOrDefault(emptyList())
         TitleData(item, next, box, more)
     }
-    when (val s = load.state) {
-        Load.Waiting -> Column { BackBar(""); Waiting() }
-        is Load.Failed -> Column { BackBar(""); Problem(s.message, onRetry = load::retry) }
-        is Load.Done -> TitleBody(s.value, width, onOpen = { nav.open(Page.Title(it.detailTarget, it.title)) })
+    SkyBox(follow = true) {
+        when (val s = load.state) {
+            Load.Waiting -> {
+                val glance = Glance.of(id)
+                if (glance == null) Headed("") { Waiting(bones = Bones.Home) }
+                else TitleTop(glance, width, null) {
+                    Skeleton(Bones.Words, Modifier.padding(horizontal = G.gutter).height(220.dp))
+                }.also { BackDisc() }
+            }
+            is Load.Failed -> Headed("") { Problem(s.message, onRetry = load::retry) }
+            is Load.Done -> TitleBody(s.value, width, onOpen = { nav.open(Page.Title(it.detailTarget, it.title)) })
+        }
     }
 }
 
+/** The arrow of a page whose picture fills its top. */
+@Composable
+private fun BackDisc(modifier: Modifier = Modifier) {
+    val nav = LocalNav.current
+    Box(modifier.padding(start = 8.dp, top = app.aurora.touch.design.topRoom() + 4.dp).size(48.dp).clickable(role = Role.Button) { nav.back() }.semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) {
+        Box(Modifier.size(40.dp).clip(G.pill).background(G.veil), contentAlignment = Alignment.Center) { Icon(Icons.back, null, Modifier.size(22.dp), tint = G.ink) }
+    }
+}
 
+/** How far down the page a title's name starts, and how tall its picture is, in dp. The picture's subject stands above the name. */
+@Composable
+private fun titleMeasures(wide: Boolean): Pair<Int, Int> {
+    val high = screenHigh()
+    return if (wide) (if (windowHigh() < 480) 72 to windowHigh() else (high * 0.17f).toInt().coerceIn(120, 220) to (high * 0.72f).toInt().coerceIn(420, 760))
+    else (high * 0.35f).toInt() to (high * 0.50f).toInt()
+}
+
+/**
+ * The head of a title's page: its picture, moved so that its subject stands clear, melting into the
+ * look's own ground, and the name on the melted foot. [lag] says how far the page has scrolled: the
+ * picture trails a little behind, as if it stood further off.
+ */
+@Composable
+private fun TitleTop(item: Item, width: Int, lag: (() -> Float)?, words: @Composable ColumnScope.() -> Unit) {
+    val env = LocalEnv.current
+    val wide = isWide(width)
+    val (name, tall) = titleMeasures(wide)
+    val art = env.catalog.imageUrl(if (item.isEpisode) item.seriesBackdropUrl ?: item.backdropUrl else item.backdropUrl ?: item.seriesBackdropUrl ?: item.posterUrl)
+    val grey = G.mono
+    val rail = LocalRail.current
+    Box(Modifier.fillMaxWidth()) {
+        Lands(Modifier.then(if (wide) Modifier.underRail(rail) else Modifier).fillMaxWidth().height(tall.dp).graphicsLayer { translationY = (lag?.invoke() ?: 0f) * 0.35f }) { settled ->
+            HeroArt(art, item.title, Modifier.fillMaxSize().filmPicture(item.id, art), if (wide) tabletFree(if (windowHigh() < 480) 420 else 480) else TITLE_FREE, if (wide) Melt(left = 0.42f, foot = 0.5f) else Melt(foot = 0.56f), grey = grey, settled = settled) { s -> s.mood?.let(app.aurora.touch.design.Aura::take) }
+            if (G.scene == app.aurora.silo.look.Scene.Blinds) app.aurora.touch.design.BlindShadow()
+        }
+        // The clock and the arrow read on a bright picture.
+        if (!wide) Box(Modifier.fillMaxWidth().height(120.dp).background(Brush.verticalGradient(listOf(Color(0x73000000), Color.Transparent))))
+        Column(Modifier.padding(top = name.dp).padding(horizontal = G.gutter).widthIn(max = if (!wide) 640.dp else if (windowHigh() < 480) 420.dp else 480.dp)) {
+            TitleArt(item, env.catalog::imageUrl, height = if (wide) 96.dp else 84.dp, maxWidth = if (wide) 380.dp else 300.dp)
+            Gap(h = 12.dp)
+            words()
+        }
+    }
+}
+
+/** The part of a title's picture its words leave free on a phone. */
+private val TITLE_FREE = androidx.compose.ui.geometry.Rect(0.24f, 0.2f, 0.76f, 0.5f)
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
     val env = LocalEnv.current
@@ -182,7 +251,7 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
     fun collect() {
         scope.launch {
             runCatching { env.catalog.ownCollectionsFor(item.id) }
-                .onSuccess { if (it.isEmpty()) Notice.show("No collections of your own yet. Make one in Silo, then add titles here.") else own = it }
+                .onSuccess { if (it.isEmpty()) Notice.show("No collections of your own yet. Make one on your server’s web page, then add titles here.") else own = it }
                 .onFailure { Notice.show(NO_REACH) }
         }
     }
@@ -221,7 +290,7 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
 
     fun trailer() = when (val t = item.bestTrailer()) {
         is Extra -> play(item, PlayRequest(t.contentId))
-        is ItemVideo -> { runCatching { uri.openUri("https://www.youtube.com/watch?v=${t.siteKey}") }; Unit }
+        is ItemVideo -> { runCatching { uri.openUri("https://www.youtube.com/watch?v=${t.siteKey}") }.onFailure { Notice.show("No app here opens this trailer.") }; Unit }
         else -> { scope.launch {
             val status = runCatching { env.catalog.refreshTrailers(item.id) }.getOrDefault("failed")
             Notice.show(when (status) {
@@ -233,14 +302,23 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
         }; Unit }
     }
     val o = rememberOffline()
-    // A film that can be kept shows Download; where nothing can be, the trailer has its place.
     val keeps = !item.isSeries && o != null && item.versions.isNotEmpty() && (o.usable || o.find(item.id) != null)
     val kids = KidsMode.on
+    fun askWatched() { if (item.isSeries) Ask.put(seriesWatched(item, !watched) { markWatched() }) else markWatched() }
+
+    val listState = rememberLazyListState()
+    val eps = if (item.isSeries) rememberEpisodes(item, next) else null
+    val (nameTop, _) = titleMeasures(wide)
+    val density = LocalDensity.current
+    val roof = WindowInsets.statusBars.getTop(density)
+    // The film's name joins the arrow once the big one has gone under it.
+    val under = with(density) { (nameTop + (if (wide) 96 else 84)).dp.toPx() } - roof - with(density) { BAR.dp.toPx() }
+    val past by remember(under) { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > under } }
+    val barred by animateFloatAsState(if (past) 1f else 0f, tween(if (LocalStill.current) 0 else app.aurora.touch.design.Motion.QUICK), label = "bar")
+    val frost = rememberFrost()
 
     val head: @Composable () -> Unit = {
-        Column(Modifier.padding(horizontal = G.gutter).widthIn(max = 640.dp)) {
-            TitleArt(item, env.catalog::imageUrl, height = if (wide) 88.dp else 84.dp, maxWidth = 300.dp)
-            Gap(h = 12.dp)
+        TitleTop(item, width, { if (listState.firstVisibleItemIndex == 0) listState.firstVisibleItemScrollOffset.toFloat() else 0f }) {
             FactsLine(item, watched = watched)
             Gap(h = 16.dp)
             val left = remainingText(target)
@@ -248,22 +326,21 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
             val span = if (wide) Modifier.widthIn(max = 440.dp).fillMaxWidth() else Modifier.fillMaxWidth()
             PlayPill(playLabel + (left?.let { ", $it" } ?: ""), span) { play(target, PlayRequest(target.id, fileId = picked)) }
             Gap(h = 8.dp)
-            Row(span, horizontalArrangement = Arrangement.SpaceBetween) {
-                WordButton("My List", if (listed) Icons.check else Icons.plus, label = if (listed) "Remove from My List" else "Add to My List", active = listed) {
+            // Each button keeps its place on every title: Watched is always the third, More always the last.
+            val big = density.fontScale > 1.2f
+            FlowRow(span, maxItemsInEachRow = if (big) 3 else 5, horizontalArrangement = Arrangement.SpaceBetween) {
+                val cell = Modifier.weight(1f)
+                WordButton("My List", if (listed) Icons.check else Icons.plus, cell, label = if (listed) "Remove from My List" else "Add to My List", active = listed) {
                     haptic.flick(!listed); Doing.list(env, item.id, !listed) { listed = it }
                 }
                 if (!kids) {
                     val t = thumbOf(rating)
-                    WordButton(when (t) { Thumb.Down -> "Not for me"; Thumb.Up -> "Liked"; Thumb.Love -> "Loved"; null -> "Rate" }, when (t) { Thumb.Down -> Icons.thumbDown; Thumb.Love -> Icons.heart; Thumb.Up -> Icons.thumbUp; null -> Icons.thumbUp }, label = "Rate", active = t != null) { rateOpen = true }
+                    val said = when (t) { Thumb.Down -> "Not for me"; Thumb.Up -> "Liked"; Thumb.Love -> "Loved"; null -> "Rate" }
+                    WordButton(said, when (t) { Thumb.Down -> Icons.thumbDown; Thumb.Love -> Icons.heart; Thumb.Up -> Icons.thumbUp; null -> Icons.thumbUp }, cell, label = if (t == null) "Rate" else "Rate. Now: $said", active = t != null) { rateOpen = true }
+                    WordButton("Watched", if (watched) Icons.checkCircle else Icons.circle, cell, label = if (watched) "Mark as unwatched" else "Mark as watched", active = watched) { askWatched() }
                 }
-                val clip = item.bestTrailer() != null
-                if (keeps) FilmDownload(item, picked)
-                else if (!kids && clip) WordButton("Trailer", Icons.film, onClick = ::trailer)
-                // No trailer, no button that promises one: the place goes to what is used next most.
-                else if (!kids) WordButton("Watched", if (watched) Icons.checkCircle else Icons.circle, label = if (watched) "Mark as unwatched" else "Mark as watched", active = watched) {
-                    if (item.isSeries) Ask.put(seriesWatched(item, !watched) { markWatched() }) else markWatched()
-                }
-                WordButton("More", Icons.more) { moreOpen = true }
+                if (keeps) FilmDownload(item, picked, cell)
+                WordButton("More", Icons.more, cell) { moreOpen = true }
             }
             Gap(h = 16.dp)
             if (item.isSeries && next != null) {
@@ -277,65 +354,30 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
             if (!kids) {
                 RatingsStrip(item, Modifier.padding(top = 16.dp), max = 5, wrap = true, said = "imdb")
                 moodLine(item, 4).takeIf { it.isNotEmpty() }?.let { T(it, Type.meta, Modifier.padding(top = 8.dp), color = G.muted) }
-                val stars = if (item.isSeries) emptyList() else item.cast.take(3)
-                val maker = item.crew.firstOrNull { it.job.equals("Director", true) || it.job.equals("Creator", true) }.takeIf { !item.isSeries }
-                if (stars.isNotEmpty() || maker != null) {
-                    Gap(h = 16.dp)
-                    FaceLine(stars, maker?.let { CastMember(it.name, if (it.job.equals("Creator", true)) "Created by" else "Director", it.photoUrl, it.personId) })
-                }
             }
-            Gap(h = 24.dp)
+            Gap(h = 16.dp)
         }
-    }
-    val backButton: @Composable () -> Unit = {
-        Box(Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(start = 16.dp, top = 8.dp).size(48.dp).clickable(role = Role.Button) { nav.back() }.semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) {
-            Box(Modifier.size(44.dp).clip(CircleShape).background(G.veil), contentAlignment = Alignment.Center) {
-                Icon(Icons.back, null, Modifier.size(22.dp), tint = G.ink)
-            }
+        if (!kids) {
+            val stars = if (item.isSeries) emptyList() else item.cast.take(4)
+            val maker = item.crew.firstOrNull { it.job.equals("Director", true) || it.job.equals("Creator", true) }.takeIf { !item.isSeries }
+            val faces = stars + listOfNotNull(maker?.let { CastMember(it.name, if (it.job.equals("Creator", true)) "Creator" else "Director", it.photoUrl, it.personId) })
+            if (faces.isNotEmpty()) FaceLine(faces)
         }
+        Gap(h = 24.dp)
     }
-    val art = env.catalog.imageUrl(item.backdropUrl ?: item.seriesBackdropUrl ?: item.posterUrl)
-    val listState = rememberLazyListState()
 
-    // The arrow stays in reach while the page scrolls under it.
+    // The arrow stays in reach while the page scrolls under it, on a bar of its own that names the film.
     Box(Modifier.fillMaxSize()) {
-    LazyColumn(Modifier.fillMaxSize(), state = listState) {
-        item(key = "top") {
-            if (wide) {
-                // On a landscape tablet the words sit over the picture, as on the TV, so Play shows without a scroll.
-                Box(Modifier.fillMaxWidth()) {
-                    Box(Modifier.align(Alignment.TopEnd).fillMaxWidth(0.74f).height(480.dp)
-                        .fade(Brush.horizontalGradient(0f to Color.Transparent, 0.4f to Color.Black.copy(alpha = 0.55f), 0.66f to Color.Black))
-                        .fade(Brush.verticalGradient(0.45f to Color.Black, 1f to Color.Transparent))) {
-                        Art(art, item.title, Modifier.fillMaxSize(), onMood = app.aurora.touch.design.Aura::take, placeholder = Color.Transparent)
-                    }
-                    Column(Modifier.padding(top = 140.dp)) { head() }
-                }
-            } else {
-                val high = screenHigh()
-                Box(Modifier.fillMaxWidth()) {
-                    Box(Modifier.fillMaxWidth().height((high * 0.53f).dp).graphicsLayer {
-                        // The picture lags a little behind the words, as if it stood further off.
-                        if (listState.firstVisibleItemIndex == 0) translationY = listState.firstVisibleItemScrollOffset * 0.35f
-                    }.fade(Brush.verticalGradient(0.42f to Color.Black, 0.78f to Color.Black.copy(alpha = 0.3f), 1f to Color.Transparent))) {
-                        Art(art, item.title, Modifier.fillMaxSize(), alignment = Alignment.TopCenter, onMood = app.aurora.touch.design.Aura::take, placeholder = Color.Transparent)
-                    }
-                    Box(Modifier.fillMaxWidth().height(140.dp).background(Brush.verticalGradient(listOf(Color(0x66000000), Color.Transparent))))
-                    // The name stands on the faded foot of the picture; Play comes at once after one line.
-                    Column(Modifier.padding(top = (high * 0.405f).dp - 84.dp)) { head() }
-                }
-            }
-        }
+    LazyColumn(Modifier.fillMaxSize().behindFrost(frost.takeIf { barred > 0f }), state = listState) {
+        item(key = "top") { Column { head() } }
         if (item.isSeries) {
             // Many episodes push the rest far down, so a series keeps its parts side by side.
             item(key = "tabs") {
-                Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    sections.forEach { s -> Chip(s.label, selected = section == s.name) { section = s.name } }
-                }
+                ChipRow { sections.forEach { s -> SectionTab(s.label, section == s.name) { section = s.name } } }
                 Gap(h = 12.dp)
             }
             when (sections.firstOrNull { it.name == section } ?: sections.first()) {
-                Section.Episodes -> item(key = "episodes") { EpisodesSection(item, next, wide, onPlay = { e, req -> play(e, req) }) }
+                Section.Episodes -> episodes(eps!!, item, next, wide, listState, scope, with(density) { (roof + BAR.dp.roundToPx()) }) { e, req -> play(e, req) }
                 Section.More -> data.more.chunked(posterColumns(width)).forEachIndexed { i, line ->
                     item(key = "more-$i") {
                         Row(Modifier.padding(horizontal = G.gutter, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
@@ -365,12 +407,21 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
                     Section.Extras -> ExtrasSection(item) { x -> play(item, PlayRequest(x.contentId)) }
                     else -> AboutSection(item, wide)
                 }
-                Gap(h = 24.dp)
+                Gap(h = 32.dp)
             }
         }
         item(key = "end") { Spacer(Modifier.height(foot(32))) }
     }
-    backButton()
+    Box(Modifier.fillMaxWidth()) {
+        if (barred > 0f) Box(Modifier.matchParentSize().graphicsLayer { alpha = barred }) { Frosted(frost, RectangleShape) }
+        Row(Modifier.padding(top = app.aurora.touch.design.topRoom()).fillMaxWidth().height(BAR.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(56.dp, 48.dp).clickable(role = Role.Button) { nav.back() }.semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) {
+                Box(Modifier.size(40.dp).graphicsLayer { alpha = 1f - barred }.clip(G.pill).background(G.veil))
+                Icon(Icons.back, null, Modifier.size(22.dp), tint = G.ink)
+            }
+            if (barred > 0f) T(item.title, Type.lead, Modifier.weight(1f).padding(end = 16.dp).graphicsLayer { alpha = barred }.clearAndSetSemantics {}, maxLines = 1)
+        }
+    }
     }
 
     ChoiceSheet(if (rateOpen) "Rate ${item.title}" else null, Thumb.entries.map { it to it.label }, thumbOf(rating), { chosen ->
@@ -388,10 +439,7 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
     if (moreOpen) ActSheet(buildList {
         if (resumable) add(Act("Play from the start", Icons.restart) { play(target, PlayRequest(target.id, startAt = 0.0, fileId = picked)) })
         if (!kids) {
-            if (item.bestTrailer() == null) add(Act("Look for a trailer", Icons.film) { trailer() }) else if (keeps) add(Act("Trailer", Icons.film) { trailer() })
-            add(Act(if (watched) "Mark as unwatched" else "Mark as watched", if (watched) Icons.circle else Icons.checkCircle) {
-                if (item.isSeries) Ask.put(seriesWatched(item, !watched) { markWatched() }) else markWatched()
-            })
+            add(Act(if (item.bestTrailer() == null) "Look for a trailer" else "Trailer", Icons.film) { trailer() })
             add(Act("Add to a collection", Icons.folderPlus) { collect() })
             if (versions.size > 1) add(Act("Version", Icons.layers, versionLabel(versions.firstOrNull { it.fileId == picked } ?: versions.first(), short = true)) { versionsOpen = true })
             add(Act("Play without saving to history", Icons.eyeOff) { play(target, PlayRequest(target.id, fileId = picked, incognito = true)) })
@@ -453,22 +501,31 @@ internal fun leadOf(text: String): Pair<String, String> {
     return t to ""
 }
 
-/** The synopsis, first sentence bright, cut to [lines]. A long one opens whole with a tap. */
+/** [text] up to [room] characters, ended at a whole sentence, or at a whole word when its first sentence is longer. */
+internal fun shortOf(text: String, room: Int): String {
+    val t = text.trim()
+    if (t.length <= room) return t
+    val stops = Regex("""[.!?]["'”’)]?(?=\s+["“‘(]?[A-Z0-9])""").findAll(t).map { it.range.last + 1 }.toList()
+    stops.lastOrNull { it in (room * 45 / 100)..room }?.let { return t.substring(0, it) }
+    return app.aurora.touch.design.wholeWords(t, room) ?: t
+}
+
+/** The synopsis, first sentence bright, cut to about [lines] at the end of a sentence. The rest opens with a tap. */
 @Composable
 private fun Synopsis(text: String, lines: Int, onOpen: () -> Unit) {
-    val (lead, rest) = remember(text) { leadOf(text) }
-    val long = text.length > lines * 48
+    val short = remember(text, lines) { shortOf(text, lines * 46) }
+    val long = short.length < text.trim().length
+    val (lead, rest) = remember(short) { leadOf(short) }
     val ink = G.ink
-    val curl = app.aurora.touch.design.curled(text)
-    val set = remember(text, ink) {
+    val set = remember(short, ink) {
         buildAnnotatedString {
-            if (rest.isEmpty()) { if (text.length <= 170) pushStyle(SpanStyle(color = ink)); append(curl) }
+            if (rest.isEmpty()) { if (short.length <= 170) pushStyle(SpanStyle(color = ink)); append(app.aurora.touch.design.curled(short)) }
             else { pushStyle(SpanStyle(color = ink, fontWeight = FontWeight.Medium)); append(app.aurora.touch.design.curled(lead)); pop(); append(" "); append(app.aurora.touch.design.curled(rest)) }
         }
     }
     Column(if (long) Modifier.clickable(role = Role.Button, onClickLabel = "Read all of it", onClick = onOpen) else Modifier) {
-        androidx.compose.foundation.text.BasicText(set, style = Type.body, maxLines = lines, overflow = TextOverflow.Ellipsis)
-        if (long) T("Read more", Type.label, Modifier.padding(top = 4.dp), color = G.ink)
+        androidx.compose.foundation.text.BasicText(set, style = Type.body)
+        if (long) Box(Modifier.heightIn(min = 40.dp), contentAlignment = Alignment.CenterStart) { T("Read more", Type.label, color = G.ink) }
     }
 }
 
@@ -488,27 +545,32 @@ private fun TextSheet(title: String, parts: List<Pair<String, String>>, onClose:
     }
 }
 
-/** Who is in the film and who made it, as small faces, as on the TV. */
+/** Who is in the film and who made it: a face, the name and the part. Each opens the person's page. */
 @Composable
-private fun FaceLine(stars: List<CastMember>, maker: CastMember?) {
-    val spoken = listOfNotNull(stars.takeIf { it.isNotEmpty() }?.let { c -> "Starring " + c.joinToString(", ") { it.name } }, maker?.let { "${it.character} ${it.name}" }).joinToString(". ")
-    Row(Modifier.horizontalScroll(rememberScrollState()).clearAndSetSemantics { contentDescription = spoken }, horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-        stars.forEach { Face(it.name, null, it.photoUrl) }
-        if (maker != null) Face(maker.name, maker.character, maker.photoUrl)
+private fun FaceLine(faces: List<CastMember>) {
+    val at = rememberLazyListState()
+    LazyRow(Modifier.edges({ at.canScrollBackward }, { at.canScrollForward }), at, contentPadding = PaddingValues(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        itemsIndexed(faces, key = { i, p -> "${p.name}-$i" }) { _, p -> PersonTap(p, Modifier.heightIn(min = 48.dp)) { lift ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Lifted(lift, Modifier.size(40.dp), CircleShape) { Avatar(p.name, p.photoUrl?.let { u -> LocalEnv.current.catalog.imageUrl(u) }, 40) }
+                Gap(w = 8.dp)
+                Column(Modifier.widthIn(max = 150.dp)) {
+                    T(p.name, Type.label, color = G.ink, maxLines = 1)
+                    if (p.character.isNotBlank()) T(p.character, Type.caption, maxLines = 1)
+                }
+            }
+        } }
     }
 }
 
+/** What leads to a person's page. Someone the server has no page for is read out and cannot be pressed. */
 @Composable
-private fun Face(name: String, role: String?, photo: String?) {
-    val env = LocalEnv.current
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Avatar(name, photo?.let { env.catalog.imageUrl(it) }, 32)
-        Gap(w = 8.dp)
-        Column {
-            if (role != null) T(role, Type.caption, color = G.muted, maxLines = 1)
-            T(name, Type.caption, color = G.ink, maxLines = 1)
-        }
-    }
+private fun PersonTap(p: CastMember, modifier: Modifier, content: @Composable BoxScope.(app.aurora.touch.design.Lift) -> Unit) {
+    val nav = LocalNav.current
+    val lift = rememberLift()
+    val said = if (p.character.isNotBlank()) (if (p.character == "Director" || p.character == "Creator" || p.character == "Writer" || p.character == "Screenplay") "${p.character} ${p.name}" else "${p.name} as ${p.character}") else p.name
+    val id = p.personId
+    Box(if (id != null) modifier.lifts(lift).tap(said, null) { nav.open(Page.Person(id, p.name)) } else modifier.clearAndSetSemantics { contentDescription = said }, contentAlignment = Alignment.Center) { content(lift) }
 }
 
 /** A round face, or initials when the server has no photo. */
@@ -520,16 +582,18 @@ fun Avatar(name: String, url: String?, size: Int) {
     }
 }
 
-private fun seasonName(s: Season) = s.title.ifBlank { if (s.isSpecials) "Specials" else "Season ${s.number}" }
+internal fun seasonName(s: Season) = s.title.ifBlank { if (s.isSpecials) "Specials" else "Season ${s.number}" }
 
-/**
- * A series' episodes: season chips, then the episodes of the chosen season, starting on the
- * season the profile is up to. A tap plays; a hold marks one watched or plays it from the start.
- */
+/** The height of a title page's own bar, in dp. */
+private const val BAR = 56
+
+/** What the episode list of a series page holds: its seasons, the one in view, and that season's episodes. */
+private class Episodes(val env: TouchEnv, val seasons: Loader<List<Season>>, val list: Loader<List<Item>>, val season: Int?, val choose: (Int) -> Unit, val again: () -> Unit, val hold: (Item) -> Unit)
+
+/** The seasons of [series], opened on the one the profile is up to. */
 @Composable
-private fun EpisodesSection(series: Item, next: Item?, wide: Boolean, onPlay: (Item, PlayRequest) -> Unit) {
+private fun rememberEpisodes(series: Item, next: Item?): Episodes {
     val env = LocalEnv.current
-    val scope = rememberCoroutineScope()
     val seasons = rememberLoad(series.id, env.demo) { env.catalog.seasons(series.id).sortedBy { if (it.isSpecials) 9999 else it.number } }
     val list = (seasons.state as? Load.Done)?.value
     var season by rememberSaveable(series.id) { mutableStateOf(next?.seasonNumber ?: series.playSeasonNumber) }
@@ -537,35 +601,11 @@ private fun EpisodesSection(series: Item, next: Item?, wide: Boolean, onPlay: (I
     var tick by remember { mutableStateOf(0) }
     val episodes = rememberLoad(series.id, season, tick) { season?.let { env.catalog.episodes(series.id, it) } ?: emptyList() }
     var held by remember { mutableStateOf<Item?>(null) }
-    Column {
-        // The strip opens on the season in hand, however far along it is.
-        if (list != null && list.size > 1) LazyRow(state = rememberLazyListState((list.indexOfFirst { it.number == season } - 1).coerceAtLeast(0)), contentPadding = PaddingValues(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(list, key = { it.number }) { s -> Chip(seasonName(s), selected = s.number == season) { season = s.number } }
-        }
-        list?.firstOrNull { it.number == season }?.let { s ->
-            // A 44pt tall target: caption text alone is about 16pt.
-            Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = G.gutter, top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.heightIn(min = 44.dp).clickable(role = Role.Button) { askSeason(env, series, s) { tick++ } }.padding(end = 12.dp), contentAlignment = Alignment.CenterStart) {
-                    T("Mark all of ${seasonName(s)}", Type.caption, color = G.inkDim)
-                }
-                (episodes.state as? Load.Done)?.value?.let { SeasonDownload(series, s, seasonName(s), it) }
-            }
-        }
-        when (val e = episodes.state) {
-            Load.Waiting -> Waiting(Modifier.height(120.dp))
-            is Load.Failed -> Problem(e.message, Modifier.height(160.dp), onRetry = episodes::retry)
-            is Load.Done -> e.value.forEach { ep ->
-                // After the episode you're on, Silo's spoiler settings cover the still and the story.
-                val ahead = !ep.played && ep.progress == null && ep.id != next?.id
-                EpisodeRow(series, ep, wide, blurStill = ahead && Roaming.hideEpisodeImages, hideText = ahead && Roaming.hideEpisodeText, onHold = { held = ep }) { onPlay(ep, PlayRequest(ep.id)) }
-            }
-        }
-    }
     held?.let { ep ->
         val seen = Changed.played(ep)
         ActSheet(buildList {
-            add(Act(if (ep.progress != null) "Resume" else "Play", Icons.play, remainingText(ep)) { onPlay(ep, PlayRequest(ep.id)) })
-            if (ep.resumeSeconds > 0) add(Act("Play from the start", Icons.restart) { onPlay(ep, PlayRequest(ep.id, startAt = 0.0)) })
+            add(Act(if (ep.progress != null) "Resume" else "Play", Icons.play, remainingText(ep)) { env.start(ep, PlayRequest(ep.id)) })
+            if (ep.resumeSeconds > 0) add(Act("Play from the start", Icons.restart) { env.start(ep, PlayRequest(ep.id, startAt = 0.0)) })
             add(Act(if (seen) "Mark as unwatched" else "Mark as watched", if (seen) Icons.circle else Icons.checkCircle) { Doing.watched(env, ep, !seen) })
             // Someone who starts late has seen what comes before.
             val before = (episodes.state as? Load.Done)?.value.orEmpty().filter { (it.episodeNumber ?: 0) < (ep.episodeNumber ?: 0) && !Changed.played(it) }
@@ -576,6 +616,40 @@ private fun EpisodesSection(series: Item, next: Item?, wide: Boolean, onPlay: (I
                 }
             })
         }, { held = null }) { T(episodeLine(ep), Type.lead, Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 4.dp), maxLines = 2) }
+    }
+    return Episodes(env, seasons, episodes, season, { season = it }, { tick++ }, { held = it })
+}
+
+/**
+ * A series' episodes: season chips, what can be done with the whole season, then its episodes, each
+ * a row of its own in the page's list. A tap plays; a hold or the dots mark one watched or play it
+ * from the start. Far into a season a button leads straight to the episode that is next.
+ */
+private fun LazyListScope.episodes(e: Episodes, series: Item, next: Item?, wide: Boolean, page: LazyListState, scope: kotlinx.coroutines.CoroutineScope, under: Int, onPlay: (Item, PlayRequest) -> Unit) {
+    val list = (e.seasons.state as? Load.Done)?.value
+    val shown = (e.list.state as? Load.Done)?.value
+    // The strip opens on the season in hand, however far along it is.
+    if (list != null && list.size > 1) item(key = "seasons") {
+        ChipRow { list.forEach { s -> Chip(seasonName(s), selected = s.number == e.season) { e.choose(s.number) } } }
+    }
+    val s = list?.firstOrNull { it.number == e.season }
+    val here = shown?.indexOfFirst { it.id == next?.id } ?: -1
+    val first = 2 + (if (list != null && list.size > 1) 1 else 0) + (if (s != null) 1 else 0)
+    if (s != null) item(key = "season") {
+        ChipRow(Modifier.padding(top = 4.dp, bottom = 8.dp)) {
+            if (here >= 2) PillButton("Go to episode ${shown!![here].episodeNumber ?: (here + 1)}", Icons.chevronDown, onClick = { scope.launch { page.animateScrollToItem(first + here, -under) } })
+            PillButton("Mark season", Icons.checkTwo, label = "Mark all of ${seasonName(s)}", onClick = { askSeason(e.env, series, s, e.again) })
+            shown?.let { SeasonDownload(series, s, seasonName(s), it) }
+        }
+    }
+    when (val state = e.list.state) {
+        Load.Waiting -> item(key = "wait") { Skeleton(Bones.Rows, Modifier.height(420.dp)) }
+        is Load.Failed -> item(key = "fail") { Problem(state.message, Modifier.height(420.dp), onRetry = e.list::retry) }
+        is Load.Done -> items(state.value, key = { "e:" + it.id }) { ep ->
+            // After the episode you're on, Silo's spoiler settings cover the still and the story.
+            val ahead = !ep.played && ep.progress == null && ep.id != next?.id
+            EpisodeRow(series, ep, wide, now = ep.id == next?.id, blurStill = ahead && Roaming.hideEpisodeImages, hideText = ahead && Roaming.hideEpisodeText, onHold = { e.hold(ep) }) { onPlay(ep, PlayRequest(ep.id)) }
+        }
     }
 }
 
@@ -609,10 +683,10 @@ private fun askSeason(env: TouchEnv, series: Item, s: Season, done: () -> Unit) 
 }
 
 @Composable
-private fun EpisodeRow(series: Item, e: Item, wide: Boolean, blurStill: Boolean = false, hideText: Boolean = false, onHold: () -> Unit, onPlay: () -> Unit) {
+private fun EpisodeRow(series: Item, e: Item, wide: Boolean, now: Boolean, blurStill: Boolean = false, hideText: Boolean = false, onHold: () -> Unit, onPlay: () -> Unit) {
     val env = LocalEnv.current
     val seen = Changed.played(e)
-    Row(Modifier.fillMaxWidth().tap("Play " + episodeLine(e), onHold, onPlay).padding(start = G.gutter, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.Top) {
+    Row(Modifier.fillMaxWidth().tap((if (now) "Up next. " else "") + "Play " + episodeLine(e), onHold, "Play", onPlay).padding(start = G.gutter, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.Top) {
         Box(Modifier.width(if (wide) 220.dp else 140.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(G.rCard))) {
             Art(env.catalog.imageUrl(e.stillUrl ?: e.backdropUrl), e.title, if (blurStill) Modifier.fillMaxSize().blur(18.dp) else Modifier.fillMaxSize())
             Box(Modifier.align(Alignment.Center).size(32.dp).background(Color(0x99000000), CircleShape), contentAlignment = Alignment.Center) {
@@ -622,6 +696,7 @@ private fun EpisodeRow(series: Item, e: Item, wide: Boolean, blurStill: Boolean 
             if (seen) app.aurora.touch.design.Tick(Modifier.align(Alignment.TopStart))
         }
         Column(Modifier.padding(start = 12.dp).weight(1f)) {
+            if (now) T(if (e.progress != null) "Carry on here" else "Up next", Type.caption, color = G.accent, weight = FontWeight.Bold)
             T("${e.episodeNumber ?: ""}. ${e.title}".removePrefix(". "), Type.label, maxLines = 2)
             T(listOfNotNull(runtimeText(e.runtime ?: (e.totalSeconds / 60).toInt()), e.airDate?.take(10)?.let { "Aired " + shortDay(it) }).joinToString("  ·  "), Type.caption, maxLines = 1)
             e.overview?.takeIf { it.isNotBlank() && !hideText }?.let { T(it, Type.caption, Modifier.padding(top = 4.dp), color = G.inkDim, maxLines = if (wide) 4 else 3) }
@@ -651,9 +726,12 @@ private fun BoxSetSection(box: BoxSet, current: Item, onOpen: (Item) -> Unit) {
         LazyRow(contentPadding = PaddingValues(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
             itemsIndexed(films, key = { _, it -> it.id }) { i, f ->
                 Column(Modifier.width(200.dp)) {
-                    TitleCard(f, env.catalog, Modifier.fillMaxWidth()) { if (f.id != current.id) onOpen(f) }
+                    // The film whose page this is stands in its place in the row, ringed, and leads nowhere.
+                    if (f.id == current.id) Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(G.rCard)).border(2.dp, G.ink, RoundedCornerShape(G.rCard)).semantics { contentDescription = "${f.title}, this film" }) {
+                        Art(env.catalog.imageUrl(f.backdropUrl ?: f.posterUrl), f.title, Modifier.fillMaxSize())
+                    } else TitleCard(f, env.catalog, Modifier.fillMaxWidth()) { onOpen(f) }
                     Gap(h = 8.dp)
-                    T("${i + 1}. ${f.title}", Type.label, maxLines = 1, color = if (f.id == current.id) G.ink else G.inkDim)
+                    T("${i + 1}. ${f.title}", Type.label, maxLines = 2, color = if (f.id == current.id) G.ink else G.inkDim)
                     T(listOfNotNull(f.year?.toString(), if (f.played) "Watched" else null).joinToString(" · "), Type.caption)
                 }
             }
@@ -664,19 +742,16 @@ private fun BoxSetSection(box: BoxSet, current: Item, onOpen: (Item) -> Unit) {
 /** Everyone in front of and behind the camera. Each opens their page. */
 @Composable
 private fun CastSection(item: Item) {
-    val nav = LocalNav.current
     val env = LocalEnv.current
     val people = item.cast.take(16) + item.crew.filter { it.job in setOf("Director", "Creator", "Writer", "Screenplay") }.map { CastMember(it.name, it.job, it.photoUrl, it.personId) }
     LazyRow(contentPadding = PaddingValues(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         itemsIndexed(people, key = { i, p -> "${p.personId ?: p.name}-$i" }) { _, p ->
-            Column(Modifier.width(96.dp).tap(if (p.character.isNotBlank()) "${p.name} as ${p.character}" else p.name, null) {
-                p.personId?.let { nav.open(Page.Person(it, p.name)) }
-            }, horizontalAlignment = Alignment.CenterHorizontally) {
-                Avatar(p.name, p.photoUrl?.let { env.catalog.imageUrl(it) }, 80)
+            PersonTap(p, Modifier.width(96.dp)) { lift -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Lifted(lift, Modifier.size(80.dp), CircleShape) { Avatar(p.name, p.photoUrl?.let { env.catalog.imageUrl(it) }, 80) }
                 Gap(h = 8.dp)
                 T(p.name, Type.caption, color = G.ink, maxLines = 2, align = TextAlign.Center)
-                if (p.character.isNotBlank()) T(p.character, Type.caption, maxLines = 1, align = TextAlign.Center)
-            }
+                if (p.character.isNotBlank()) T(p.character, Type.caption, maxLines = 2, align = TextAlign.Center)
+            } }
         }
     }
 }
@@ -688,8 +763,8 @@ private fun AlsoInSection(item: Item, tick: Int, onAdd: () -> Unit, onOpen: (Ite
     val nav = LocalNav.current
     val load = rememberLoad(item.id, tick, env.demo) { env.catalog.itemCollections(item.id) }
     when (val s = load.state) {
-        Load.Waiting -> Waiting(Modifier.height(120.dp))
-        is Load.Failed -> Problem(s.message, Modifier.height(160.dp), onRetry = load::retry)
+        Load.Waiting -> Skeleton(Bones.Shelves, Modifier.height(120.dp))
+        is Load.Failed -> T("Couldn’t read the collections. Tap to try again.", Type.body, Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { load.retry() }.padding(horizontal = G.gutter))
         is Load.Done -> Column {
             val v = s.value
             T(if (v.items.isEmpty()) "Not in any collection yet." else if (v.items.size == 1) "In 1 collection" else "In ${v.items.size} collections", Type.meta, Modifier.padding(horizontal = G.gutter))
@@ -701,7 +776,7 @@ private fun AlsoInSection(item: Item, tick: Int, onAdd: () -> Unit, onOpen: (Ite
                             Art(env.catalog.imageUrl(c.backdropUrl ?: c.posterUrl), c.title, Modifier.fillMaxSize())
                         }
                         Gap(h = 8.dp)
-                        T(c.title, Type.label, maxLines = 1)
+                        T(c.title, Type.label, maxLines = 2)
                         if (c.itemCount > 0) T("${c.itemCount} titles", Type.caption)
                     }
                 }
@@ -726,7 +801,7 @@ private fun ExtrasSection(item: Item, onPlay: (Extra) -> Unit) {
     val env = LocalEnv.current
     LazyRow(contentPadding = PaddingValues(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
         items(item.extras, key = { it.contentId }) { x ->
-            Column(Modifier.width(200.dp).tap("Play ${x.title ?: x.kind}", null) { onPlay(x) }) {
+            Column(Modifier.width(200.dp).tap(x.title ?: x.kind, null, "Play") { onPlay(x) }) {
                 Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(G.rCard))) {
                     Art(env.catalog.imageUrl(x.stillUrl ?: item.backdropUrl), x.title ?: item.title, Modifier.fillMaxSize())
                 }
@@ -763,8 +838,13 @@ private fun AboutSection(item: Item, wide: Boolean) {
         item.upcomingEvent?.let { add("Coming up" to "${it.episodeTitle ?: "New episode"} on ${it.airDate.take(10)}") }
     }
     if (wide) Row(Modifier.fillMaxWidth().padding(horizontal = G.gutter)) {
-        Column(Modifier.weight(1f).padding(end = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { story.forEach { (l, t) -> Fact(l, t) } }
-        Column(Modifier.width(300.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { facts.forEach { (l, t) -> Fact(l, t) } }
+        // The story in lines the eye can follow, the facts beside it in two columns.
+        Column(Modifier.weight(1.3f).widthIn(max = 560.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { story.forEach { (l, t) -> Fact(l, t) } }
+        Gap(w = 48.dp)
+        val told = facts.filter { it.second.isNotBlank() }
+        Row(Modifier.weight(1.4f), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            told.chunked(((told.size + 1) / 2).coerceAtLeast(1)).forEach { part -> Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) { part.forEach { (l, t) -> Fact(l, t) } } }
+        }
     } else Column(Modifier.padding(horizontal = G.gutter), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         (story + facts).forEach { (l, t) -> Fact(l, t) }
     }

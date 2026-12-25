@@ -1,0 +1,33 @@
+package app.aurora.phone
+
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.junit4.ComposeTestRule
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performSemanticsAction
+import com.github.takahirom.roborazzi.captureRoboImage
+
+/** Runs [wait]. Where it finds nothing, a picture of what stood there instead is left beside the others, and the fault goes on. */
+internal fun ComposeTestRule.orPicture(test: Any, wait: () -> Unit) = try { wait() } catch (e: Throwable) {
+    runCatching { onAllNodes(isRoot()).onLast().captureRoboImage("build/outputs/roborazzi/FAILED-${test::class.simpleName}.png") }
+    throw e
+}
+
+/**
+ * Goes to a place on the bar or the rail as a person does: a place comes back as it was left, and one more
+ * tap closes what stood open on it. [first] are words of its first page.
+ */
+internal fun ComposeTestRule.place(name: String, first: String) {
+    val door = (hasText(name) or hasContentDescription(name) or hasContentDescription("$name, ", substring = true)) and hasClickAction()
+    val there = hasText(first, substring = true) or hasContentDescription(first, substring = true)
+    repeat(3) {
+        if (it > 0 && onAllNodes(there).fetchSemanticsNodes().isNotEmpty()) return
+        onAllNodes(door).onFirst().performSemanticsAction(SemanticsActions.OnClick)
+        repeat(12) { waitForIdle(); if (onAllNodes(there).fetchSemanticsNodes().isNotEmpty()) return; Thread.sleep(50); mainClock.advanceTimeBy(200) }
+    }
+    orPicture(this) { check(onAllNodes(there).fetchSemanticsNodes().isNotEmpty()) { "no \"$first\" at $name" } }
+}

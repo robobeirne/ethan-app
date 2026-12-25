@@ -1,6 +1,9 @@
 package app.aurora.touch
 
+import app.aurora.touch.design.Headed
+import app.aurora.touch.design.SectionTab
 import app.aurora.touch.design.Icons
+import app.aurora.touch.design.Chip
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -90,18 +93,14 @@ fun LoungePageScreen(what: String, width: Int) = when (what) {
 /** A Lounge page's frame: the sky in the page's colour, Back, the name in the marquee face and a line. */
 @Composable
 private fun LoungePage(title: String, line: String?, tint: Color?, content: @Composable ColumnScope.() -> Unit) {
-    SkyBox(tint = tint) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            BackBar("")
-            Column(Modifier.padding(horizontal = G.gutter)) {
-                MarqueeText(title, 40.sp)
-                line?.let { T(it, Type.body) }
-                Gap(h = 16.dp)
-                content()
-                Gap(h = foot(28))
-            }
+    val list = rememberScrollState()
+    SkyBox(tint = tint) { Headed(title) {
+        Column(Modifier.fillMaxSize().verticalScroll(list).padding(horizontal = G.gutter)) {
+            line?.let { T(it, Type.body); Gap(h = 16.dp) }
+            content()
+            Gap(h = foot(28))
         }
-    }
+    } }
 }
 
 @Composable
@@ -236,6 +235,9 @@ private fun QuizPage(width: Int) {
     var gained by remember(seed) { mutableIntStateOf(0) }
     var left by remember(seed) { mutableIntStateOf(Quiz.SECONDS) }
     val bestBefore = remember(seed) { Lounge.count(env, "quizBest") }
+    // Some like a clock, some do not, and the door bell rings for all.
+    var timed by remember { mutableStateOf(Lounge.count(env, "quizNoClock") == 0) }
+    var paused by rememberSaveable { mutableStateOf(false) }
     LoungePage("Quiz Night", null, QuizTint) {
         when (val l = load.state) {
             Load.Waiting -> Centred { Waiting(Modifier.height(120.dp)) }
@@ -264,8 +266,9 @@ private fun QuizPage(width: Int) {
                     }
                     else -> {
                         // The clock: one tick a second until an answer comes or time is up.
-                        LaunchedEffect(seed, index) {
-                            left = Quiz.SECONDS
+                        LaunchedEffect(seed, index) { left = Quiz.SECONDS }
+                        LaunchedEffect(seed, index, timed, paused) {
+                            if (!timed || paused) return@LaunchedEffect
                             while (left > 0 && picked == null) { delay(1000); if (picked == null) left-- }
                             if (picked == null) picked = -1
                         }
@@ -277,7 +280,7 @@ private fun QuizPage(width: Int) {
                         }
                         fun answer(i: Int) {
                             if (picked != null) return
-                            gained = Quiz.points(i == q.answer, left)
+                            gained = Quiz.points(i == q.answer, if (timed) left else Quiz.SECONDS / 2)
                             if (i == q.answer) { right++; score += gained }
                             picked = i
                         }
@@ -288,8 +291,12 @@ private fun QuizPage(width: Int) {
                             T("points", Type.caption, Modifier.padding(bottom = 4.dp))
                         }
                         Gap(h = 8.dp)
-                        TintBar(left / Quiz.SECONDS.toFloat(), if (left <= 5) G.poor else QuizTint, Modifier.fillMaxWidth())
-                        Gap(h = 16.dp)
+                        if (timed) TintBar(left / Quiz.SECONDS.toFloat(), if (left <= 5) G.poor else QuizTint, Modifier.fillMaxWidth())
+                        Gap(h = 8.dp)
+                        ClockRow(timed, paused, onTimed = { timed = it; paused = false; Lounge.setCount(env, "quizNoClock", if (it) 0 else 1) }, onPause = { paused = it })
+                        Gap(h = 8.dp)
+                        // A held question is covered, or a pause would be time to think.
+                        if (paused) { Centred { Icon(Icons.clock, null, Modifier.size(48.dp), tint = G.inkDim); Gap(h = 12.dp); T("The quiz is waiting for you", Type.lead); Gap(h = 16.dp); PillButton("Go on", Icons.play, primary = true, onClick = { paused = false }) }; return@LoungePage }
                         val wide = isWide(width)
                         if (wide) Row(Modifier.fillMaxWidth()) {
                             Exhibit(q, Modifier.weight(1f).aspectRatio(16f / 9f))
@@ -306,7 +313,7 @@ private fun QuizPage(width: Int) {
                         Gap(h = 12.dp)
                         val p = picked
                         T(when {
-                            p == null -> "$left seconds. A quick right answer scores more."
+                            p == null -> if (timed) "$left seconds. A quick right answer scores more." else "Take your time."
                             p == q.answer -> "Right. $gained points."
                             p < 0 -> "Time's up. It was ${q.choices[q.answer]}."
                             else -> "It was ${q.choices[q.answer]}."
@@ -316,6 +323,13 @@ private fun QuizPage(width: Int) {
             }
         }
     }
+}
+
+/** The quiz's clock: hold it for a moment, or play without one. */
+@Composable
+private fun ClockRow(timed: Boolean, paused: Boolean, onTimed: (Boolean) -> Unit, onPause: (Boolean) -> Unit) = Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    if (timed) Chip(if (paused) "Paused" else "Pause", selected = paused) { onPause(!paused) }
+    Chip(if (timed) "Play without a clock" else "Play against the clock") { onTimed(!timed) }
 }
 
 /** What the question is about: a picture, a line to read, or a plain card for the ones asked in words. */
@@ -417,7 +431,8 @@ private fun Stub(ticket: BlindTicket, revealed: Boolean, modifier: Modifier) {
 
 private val Amber = Color(0xFFF2B36B)
 
-private class YearShelves(val premieres: List<Item>, val shelf: List<Item>, val tv: List<Item>)
+/** A year's three shelves. One the server did not answer for is null. */
+private class YearShelves(val premieres: List<Item>?, val shelf: List<Item>?, val tv: List<Item>?)
 
 @Composable
 private fun TimeMachinePage() {
@@ -434,12 +449,13 @@ private fun TimeMachinePage() {
     // The rows wait until the dial rests, so a run of taps asks Silo once.
     var settled by rememberSaveable { mutableIntStateOf(year) }
     LaunchedEffect(year) { if (year != settled) { delay(350); settled = year } }
-    val shelves = (rememberLoad(settled, Lounge.key(env)) {
+    val load = rememberLoad(settled, Lounge.key(env)) {
         if (settled == 0) null else {
-            suspend fun read(q: CatalogQuery) = runCatching { env.catalog.query(q).items }.getOrDefault(emptyList())
+            suspend fun read(q: CatalogQuery) = runCatching { env.catalog.query(q).items }.getOrNull()
             YearShelves(read(TimeMachine.premieres(settled)), read(TimeMachine.shelf(settled)), read(TimeMachine.onTv(settled)))
         }
-    }.state as? Load.Done)?.value
+    }
+    val shelves = (load.state as? Load.Done)?.value
     LoungePage("Time Machine", "Pick a year and see your library as it stood then.", Amber) {
         if (year == 0) { Centred { Waiting(Modifier.height(120.dp)) }; return@LoungePage }
         Row(
@@ -458,7 +474,7 @@ private fun TimeMachinePage() {
             IconButton(onClick = { year = TimeMachine.move(year, 1, last) }) { Icon(Icons.arrowRight, contentDescription = "A year later") }
         }
         Gap(h = 8.dp)
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Chip("Ten years back") { year = TimeMachine.move(year, -10, last) }
             Chip("Ten years on") { year = TimeMachine.move(year, 10, last) }
             Chip("Surprise me") {
@@ -467,24 +483,29 @@ private fun TimeMachinePage() {
             }
         }
         Gap(h = 12.dp)
-        T(if (shelves == null || settled != year) "Travelling to $year" else TimeMachine.headline(shelves.premieres), Type.title, maxLines = 2)
+        T(if (shelves == null || settled != year) "Travelling to $year" else shelves.premieres?.let { TimeMachine.headline(it) } ?: "$settled", Type.title, maxLines = 2)
         Gap(h = 8.dp)
         if (shelves != null && settled == year) {
-            TimeShelf("New in cinemas, $settled", shelves.premieres)
-            TimeShelf("On the video shop shelf, ${settled - 5} to ${settled - 1}", shelves.shelf)
-            TimeShelf("On television", shelves.tv)
+            TimeShelf("New in cinemas, $settled", shelves.premieres, load::retry)
+            TimeShelf("On the video shop shelf, ${settled - 5} to ${settled - 1}", shelves.shelf, load::retry)
+            TimeShelf("On television", shelves.tv, load::retry)
         }
     }
 }
 
 @Composable
-private fun TimeShelf(title: String, items: List<Item>) {
+private fun TimeShelf(title: String, items: List<Item>?, onRetry: () -> Unit) {
+    if (items == null) {
+        T(title, Type.lead, Modifier.padding(top = 8.dp, bottom = 4.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) { T("This shelf did not load.", Type.body, Modifier.weight(1f)); PillButton("Try again", onClick = onRetry) }
+        return
+    }
     if (items.isEmpty()) return
     val env = LocalEnv.current
     val nav = LocalNav.current
     T(title, Type.lead, Modifier.padding(top = 8.dp, bottom = 8.dp))
     LazyRow(horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
-        items(items, key = { it.id }) { item -> PosterCard(item, env.catalog, Modifier.width(112.dp)) { nav.open(Page.Title(item.detailTarget, item.title)) } }
+        items(items, key = { it.id }) { item -> PosterCard(item, env.catalog, Modifier.width(if (app.aurora.touch.design.LocalRoomy.current) 150.dp else 112.dp)) { nav.open(Page.Title(item.detailTarget, item.title)) } }
     }
 }
 
@@ -673,7 +694,6 @@ private fun AdventDoorTile(door: AdventDoor, locked: Boolean, open: Boolean, tod
 
 // ---- Your year ----
 
-private val YEAR_TINTS = listOf(0xFFE8473B, 0xFF2D9CDB, 0xFFF2C94C, 0xFF27AE60, 0xFF9B51E0, 0xFFF2994A, 0xFF56CCF2, 0xFFEB5757).map { Color(it) }
 private val MONTHS = listOf("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
 private val WEEKDAYS = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 private fun plural(n: Int, one: String, many: String = one + "s") = if (n == 1) "1 $one" else "$n $many"
@@ -692,8 +712,8 @@ private fun YearPage(width: Int) {
     val day0 = today()
     SkyBox {
         when (val l = load.state) {
-            Load.Waiting -> Column { BackBar(""); Waiting() }
-            is Load.Failed -> Column { BackBar(""); Problem(l.message, onRetry = load::retry) }
+            Load.Waiting -> Headed("Your year") { Waiting() }
+            is Load.Failed -> Headed("Your year") { Problem(l.message, onRetry = load::retry) }
             is Load.Done -> {
                 val zone = Lounge.zone()
                 val years = remember(l.value) { plays(l.value, zone).map { it.at.year }.distinct().sorted() }
@@ -702,24 +722,14 @@ private fun YearPage(width: Int) {
                 var at by remember { mutableIntStateOf(0) }
                 val review = remember(l.value, year) { YearReview.build(l.value, year, zone) }
                 val name = env.store.profile?.name.orEmpty()
-                val cards = yearCards(review, name, year == day0.year, isWide(width))
+                val cards = yearCards(review, name, year == day0.year, isWide(width), G.tints)
                 val i = at.coerceIn(0, cards.lastIndex)
                 val card = cards[i]
                 Box(Modifier.fillMaxSize()) {
                     card.art?.let { Art(env.catalog.imageUrl(it), "", Modifier.fillMaxSize(), placeholder = G.ground) }
                     Box(Modifier.fillMaxSize().background(Color(0xD4101012)))
                     Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(card.tint.copy(alpha = 0.5f), Color.Transparent))))
-                    Column(Modifier.fillMaxSize()) {
-                        BackBar("")
-                        // One segment for each card, as on a story.
-                        Row(Modifier.fillMaxWidth().padding(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            cards.indices.forEach { n -> Box(Modifier.weight(1f).height(3.dp).background(if (n <= i) Color.White else Color(0x40FFFFFF), RoundedCornerShape(G.rSmall))) }
-                        }
-                        Column(
-                            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = G.gutter + 8.dp, vertical = 24.dp)
-                                .semantics { contentDescription = card.spoken; liveRegion = LiveRegionMode.Polite },
-                            verticalArrangement = Arrangement.Center,
-                        ) { card.content(this) }
+                    Headed("Your $year", foot = { Column {
                         if (years.size > 1 || year != day0.year) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             (years + day0.year).distinct().sortedDescending().forEach { y -> Chip("$y", selected = y == year) { year = y; at = 0 } }
                         }
@@ -729,7 +739,17 @@ private fun YearPage(width: Int) {
                             if (i < cards.lastIndex) PillButton("Next", Icons.arrowRight, primary = true, onClick = { at = i + 1 })
                             else PillButton("Your badges", Icons.crown, primary = true, onClick = { nav.open(Page.Lounge("badges")) })
                         }
-                    }
+                    } }) { Column(Modifier.fillMaxSize()) {
+                        // One segment for each card, as on a story.
+                        Row(Modifier.fillMaxWidth().padding(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            cards.indices.forEach { n -> Box(Modifier.weight(1f).height(3.dp).background(if (n <= i) Color.White else Color(0x40FFFFFF), RoundedCornerShape(G.rSmall))) }
+                        }
+                        Column(
+                            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = G.gutter + 8.dp, vertical = 24.dp)
+                                .semantics { contentDescription = card.spoken; liveRegion = LiveRegionMode.Polite },
+                            verticalArrangement = Arrangement.Center,
+                        ) { card.content(this) }
+                    } }
                 }
             }
         }
@@ -742,7 +762,7 @@ private fun Kicker(text: String, tint: Color) = T(text, Type.label, color = G.li
 @Composable
 private fun BigStat(number: String, label: String, tint: Color, size: Int) {
     Column {
-        MarqueeText(number, size.sp, color = tint.copy(alpha = 0.5f).compositeOver(Color.White), shadow = true)
+        MarqueeText(number, size.sp, color = G.lit(tint), shadow = true)
         T(label, Type.caption, color = G.ink)
     }
 }
@@ -794,18 +814,18 @@ private fun Remembered(label: String, item: Item, note: String, tint: Color, mod
 }
 
 /** The cards for one year, as on the TV. A card with nothing to say is left out. */
-private fun yearCards(r: YearReview, name: String, running: Boolean, wide: Boolean): List<YearCard> {
+private fun yearCards(r: YearReview, name: String, running: Boolean, wide: Boolean, tints: List<Color>): List<YearCard> {
     val whose = if (name.isBlank()) "Your" else "$name's"
-    val big = if (wide) 96 else 72
-    val mid = if (wide) 64 else 48
-    if (r.empty) return listOf(YearCard(YEAR_TINTS[0], null, "Nothing watched in ${r.year} yet.") {
-        Kicker("$whose year", YEAR_TINTS[0])
+    val big = 84
+    val mid = if (wide) 56 else 40
+    if (r.empty) return listOf(YearCard(tints[0], null, "Nothing watched in ${r.year} yet.") {
+        Kicker("$whose year", tints[0])
         MarqueeText("${r.year}", big.sp)
         T(if (running) "Nothing watched yet this year. Play something and this page starts to fill." else "Nothing in your watch history for ${r.year}.", Type.title)
     })
     val out = ArrayList<YearCard>()
     fun card(art: String?, spoken: String, content: @Composable ColumnScope.(Color) -> Unit) {
-        val tint = YEAR_TINTS[out.size % YEAR_TINTS.size]
+        val tint = tints[out.size % tints.size]
         out += YearCard(tint, art, spoken) { content(tint) }
     }
     val span = listOfNotNull(r.first, r.latest.takeIf { it?.id != r.first?.id })
@@ -897,8 +917,6 @@ private fun WallPoster(item: Item, modifier: Modifier) {
 
 // ---- Badges ----
 
-private val BADGE_TINTS = listOf(0xFFF2C94C, 0xFF56CCF2, 0xFFEB5757, 0xFF6FCF97, 0xFFBB6BD9, 0xFFF2994A).map { Color(it) }
-
 /** The drawing for a badge's icon name. */
 private fun badgeIcon(name: String): ImageVector = when (name) {
     "play" -> Icons.play; "film" -> Icons.film; "star" -> Icons.star; "tv" -> Icons.tv
@@ -920,9 +938,9 @@ private fun BadgesPage(width: Int) {
             is Load.Done -> {
                 val across = if (width >= 900) 6 else if (isWide(width)) 5 else 3
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    l.value.chunked(across).forEachIndexed { r, row ->
+                    l.value.chunked(across).forEach { row ->
                         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            row.forEachIndexed { i, b -> BadgeCell(b, BADGE_TINTS[(r * across + i) % BADGE_TINTS.size], Modifier.weight(1f).fillMaxHeight()) }
+                            row.forEach { b -> BadgeCell(b, G.accent, isWide(width), Modifier.weight(1f).fillMaxHeight()) }
                             repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
@@ -933,17 +951,17 @@ private fun BadgesPage(width: Int) {
 }
 
 @Composable
-private fun BadgeCell(b: Badge, tint: Color, modifier: Modifier) {
+private fun BadgeCell(b: Badge, tint: Color, large: Boolean, modifier: Modifier) {
     val state = if (b.earned) "earned" else b.count ?: "not yet earned"
     Column(
         modifier.clip(RoundedCornerShape(G.rCard)).background(if (b.earned) tint.copy(alpha = 0.16f).compositeOver(G.surface) else G.surface)
             .tap("${b.name}, $state. ${b.how}", null) { Notice.show(if (b.earned) "${b.name}: earned." else "${b.name}: ${b.how.replaceFirstChar { it.lowercase() }}.") }
-            .padding(vertical = 12.dp, horizontal = 8.dp),
+            .padding(vertical = if (large) 24.dp else 12.dp, horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         val rest = G.fill(0.15f)
         val off = G.surfaceHi
-        Box(Modifier.size(54.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(if (large) 88.dp else 54.dp), contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
                 val w = 4.dp.toPx()
                 val inset = Offset(w / 2, w / 2)
@@ -958,11 +976,11 @@ private fun BadgeCell(b: Badge, tint: Color, modifier: Modifier) {
                     if (b.progress > 0f) drawArc(tint, -90f, 360f * b.progress, false, inset, arc, style = Stroke(w, cap = StrokeCap.Round))
                 }
             }
-            Icon(badgeIcon(b.icon), null, Modifier.size(22.dp), tint = if (b.earned) Color(0xFF1A1A1C) else G.muted)
+            Icon(badgeIcon(b.icon), null, Modifier.size(if (large) 36.dp else 22.dp), tint = if (b.earned) G.on(tint) else G.muted)
         }
         Gap(h = 8.dp)
         T(b.name, Type.label, maxLines = 2, align = TextAlign.Center, color = if (b.earned) G.ink else G.inkDim)
-        T(if (b.earned) "Earned" else b.count ?: "Not yet", Type.caption, maxLines = 1, color = if (b.earned) tint else G.muted)
+        T(if (b.earned) "Earned" else b.count ?: "Not yet", Type.caption, maxLines = 1, color = if (b.earned) G.lit(tint) else G.muted)
     }
 }
 
@@ -1005,8 +1023,8 @@ private fun TonightPage(width: Int) {
     val pick = deck.getOrNull(at)
     LoungePage("Can't Decide?", "One pick at a time, in your taste.", G.accent) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Chip("For you", mode == "discover") { mode = "discover" }
-            Chip("Pick up again", mode == "continue") { mode = "continue" }
+            SectionTab("For you", mode == "discover") { mode = "discover" }
+            SectionTab("Pick up again", mode == "continue") { mode = "continue" }
         }
         Gap(h = 16.dp)
         when (val s = state) {
@@ -1014,17 +1032,15 @@ private fun TonightPage(width: Int) {
             is Load.Failed -> Problem(s.message, onRetry = { scope.launch { state = Load.Waiting; fill() } })
             is Load.Done -> if (pick == null) EmptyNote("That's every pick for now", if (mode == "continue") "Nothing is in progress. Try For you." else "You've passed on everything Silo had in mind. Come back later or start again.")
             else {
-                Box(Modifier.fillMaxWidth().widthIn(max = 760.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(G.rCard))) {
-                    Art(env.catalog.imageUrl(if (pick.isEpisode) pick.seriesBackdropUrl ?: pick.backdropUrl else pick.backdropUrl), pick.title, Modifier.fillMaxSize())
-                }
-                Gap(h = 12.dp)
+                val picture: @Composable (Modifier) -> Unit = { m -> Art(env.catalog.imageUrl(if (pick.isEpisode) pick.seriesBackdropUrl ?: pick.backdropUrl else pick.backdropUrl), pick.title, m.aspectRatio(16f / 9f).clip(RoundedCornerShape(G.rPanel))) }
+                val words: @Composable (Modifier) -> Unit = { m -> Column(m) {
                 T(pickReason(pick, cold), Type.label, color = G.accent)
                 T(pick.title, Type.headline, maxLines = 2)
                 MetaLine(pick)
                 RatingsStrip(pick, Modifier.padding(top = 8.dp), max = 3)
                 (pick.overview ?: pick.tagline)?.takeIf { it.isNotBlank() }?.let { Gap(h = 8.dp); T(it, Type.body, maxLines = 4) }
                 Gap(h = 12.dp)
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     PillButton(if (pick.progress != null) "Resume" else "Play", Icons.play, primary = true, onClick = { env.start(pick, PlayRequest(pick.playTarget)) })
                     PillButton("Next pick", Icons.next, onClick = {
                         passed += pick.id
@@ -1036,6 +1052,9 @@ private fun TonightPage(width: Int) {
                 }
                 Gap(h = 8.dp)
                 T("${at + 1} of ${deck.size}${if (more) "+" else ""}", Type.caption, color = G.inkDim)
+                } }
+                if (width >= 840) Row { picture(Modifier.weight(3f)); Gap(w = 24.dp); words(Modifier.weight(2f)) }
+                else { picture(Modifier.fillMaxWidth()); Gap(h = 12.dp); words(Modifier.fillMaxWidth()) }
             }
         }
     }

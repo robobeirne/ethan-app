@@ -162,6 +162,16 @@ object DemoScenes {
         }
     }
 
+    /** Where the thing a backdrop is of stands, in shares of it: the figure, the planet, the sun. Null for a scene without one. */
+    fun subject(spec: String): Offset? {
+        val p = spec.removePrefix("demo:").split('/', limit = 3)
+        val seed = p.getOrNull(1)?.toIntOrNull() ?: return null
+        if (p[0] != "backdrop") return null
+        val rnd = JavaRandom(seed * 7919L + 17)
+        val sx = 0.45f + rnd.nextFloat() * 0.35f; val sy = 0.28f + rnd.nextFloat() * 0.18f
+        return when (seed.mod(MOTIFS)) { 0, 4 -> Offset(sx, sy); 1 -> Offset(sx, sy * 0.8f); 5 -> Offset(0.66f, 0.42f); 6 -> Offset(0.62f, 0.36f); 7 -> Offset(0.42f, 0.70f); else -> null }
+    }
+
     /** A colour to stand in while the scene draws: the grade's sky. */
     fun ground(kind: String, seed: Int): Int = when (kind) {
         "face" -> GRADES[(seed * 3 + 1).mod(GRADES.size)].skyTop

@@ -1,5 +1,6 @@
 package app.aurora.touch
 
+import app.aurora.touch.design.Headed
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -14,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -46,10 +46,7 @@ internal fun LookSpec.said(): String = if (mono) "Black and white, until you beg
 
 /** The children's places, on a page of their own: a child may choose without a grown-up. */
 @Composable
-fun PlacesScreen() = SkyBox { Column(Modifier.fillMaxSize()) {
-    BackBar("Where shall we go?")
-    LookChooser(kids = true)
-} }
+fun PlacesScreen() = SkyBox { Headed("Where shall we go?") { LookChooser(kids = true) } }
 
 /**
  * The looks as cards, each painted with its own scene and set in its own letters. A tap wears one at
@@ -63,12 +60,17 @@ fun LookChooser(kids: Boolean) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val across = if (maxWidth >= 560.dp) 3 else 2
         val wide = (maxWidth - G.gutter * 2 - 12.dp * (across - 1)) / across
+        // Where a page is wide and low the cards are too, so all of them stand on the first screen.
+        val lines = (looks.size + across - 1) / across
+        // The page's head stands at its full height at first, as high as the sign beside it.
+        val head = maxOf(40.dp, (app.aurora.touch.design.signRoom()?.second ?: 0.dp) - 56.dp)
+        val ratio = if (maxHeight.value.isInfinite()) 1.04f else (wide / ((maxHeight - head - foot(24).coerceAtLeast(24.dp) - 64.dp) / lines - 12.dp).coerceAtLeast(168.dp)).coerceIn(1.04f, 2f)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = G.gutter)) {
             T(looks.first { it.id == worn }.said() + ".", Type.body, Modifier.padding(top = 4.dp, bottom = 16.dp), maxLines = 2)
             looks.chunked(across).forEach { line ->
                 Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     line.forEach { l ->
-                        LookCard(l, l.id == worn, wide.value, Modifier.weight(1f)) {
+                        LookCard(l, l.id == worn, wide.value, ratio, Modifier.weight(1f)) {
                             haptic.choice()
                             if (kids) Prefs.chooseKidsLook(l.id) else Prefs.chooseLook(l.id)
                         }
@@ -83,22 +85,22 @@ fun LookChooser(kids: Boolean) {
 
 /** One look in small: its scene, its name in its own letters, its button and a line of progress. */
 @Composable
-private fun LookCard(l: LookSpec, worn: Boolean, wide: Float, modifier: Modifier, onTap: () -> Unit) {
+private fun LookCard(l: LookSpec, worn: Boolean, wide: Float, ratio: Float, modifier: Modifier, onTap: () -> Unit) {
     val shape = RoundedCornerShape(G.rCard)
     val edge = if (worn) G.main else G.line
-    Box(modifier.aspectRatio(1.04f).tap(l.name + if (worn) ", in use" else "", null, onTap).semantics { selected = worn }.clip(shape).border(if (worn) 2.dp else 1.dp, edge, shape)) {
+    Box(modifier.aspectRatio(ratio).tap(l.name + if (worn) ", in use" else "", null, onTap).semantics { selected = worn }.clip(shape).border(if (worn) 2.dp else 1.dp, edge, shape)) {
         Wear(Look.of(l)) {
-            LookPicture(G, wide, 1.04f, Modifier.fillMaxSize())
+            LookPicture(G, wide, ratio, Modifier.fillMaxSize())
             Column(Modifier.align(Alignment.BottomStart).padding(16.dp)) {
                 T(l.name, Type.tile, maxLines = 2)
                 Gap(h = 12.dp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(44.dp, 16.dp).background(G.main, CircleShape))
+                    Box(Modifier.size(44.dp, 16.dp).background(G.main, G.pill))
                     Gap(w = 8.dp)
-                    Box(Modifier.size(56.dp, 4.dp).clip(CircleShape).background(G.ink.copy(alpha = 0.22f))) { Box(Modifier.size(36.dp, 4.dp).background(G.accentLine, CircleShape)) }
+                    Box(Modifier.size(56.dp, 4.dp).clip(G.pill).background(G.ink.copy(alpha = 0.22f))) { Box(Modifier.size(36.dp, 4.dp).background(G.accentLine, G.pill)) }
                 }
             }
-            if (worn) Box(Modifier.align(Alignment.TopEnd).padding(12.dp).size(24.dp).background(G.main, CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.check, null, Modifier.size(14.dp), tint = G.onMain) }
+            if (worn) Box(Modifier.align(Alignment.TopEnd).padding(12.dp).size(24.dp).background(G.main, G.pill), contentAlignment = Alignment.Center) { Icon(Icons.check, null, Modifier.size(14.dp), tint = G.onMain) }
         }
     }
 }

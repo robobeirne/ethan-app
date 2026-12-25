@@ -7,7 +7,9 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.border
@@ -32,6 +34,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -53,6 +56,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -68,7 +72,7 @@ import androidx.compose.ui.unit.dp
 import app.aurora.touch.design.Frosted
 import app.aurora.touch.design.G
 import app.aurora.touch.design.behindFrost
-import androidx.compose.ui.graphics.compositeOver
+import app.aurora.touch.design.hem
 import app.aurora.touch.design.Motion
 import app.aurora.touch.design.Look
 import app.aurora.touch.design.T
@@ -102,10 +106,10 @@ fun TouchApp(env: TouchEnv) {
         CompositionLocalProvider(LocalEnv provides env, LocalNav provides nav, app.aurora.touch.design.LocalCardScore provides Prefs.cardScore) {
             SystemBack(nav.canGoBack, nav.drag) { nav.back() }
             Box(Modifier.fillMaxSize().background(G.ground).pointerInput(Unit) {
-                // Where the finger came down, so a notice keeps out of its way.
+                // Each touch says anew which card it is on: only that one's picture may lift off to a page.
                 awaitPointerEventScope {
                     while (true) awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes.firstOrNull { it.pressed && !it.previousPressed }
-                        ?.let { if (size.height > 0) Notice.touched = it.position.y / size.height }
+                        ?.let { app.aurora.touch.design.Lift.clear() }
                 }
             }) {
                 AnimatedContent(nav.gate, transitionSpec = { fadeIn(tween(300)) togetherWith fadeOut(tween(200)) }, label = "gate") { g ->
@@ -120,6 +124,7 @@ fun TouchApp(env: TouchEnv) {
                 }
                 CardMenu.Host()
                 Ask.Host()
+                Fresh.Watch()
                 Notice.Host(this, if (nav.gate == Gate.Library && nav.barShown) BAR_ROOM else 0)
             }
         }
@@ -173,12 +178,12 @@ private fun PageBody(page: Page, width: Int) {
         is Page.Brand -> BrandScreen(page.filter, width)
         is Page.Makers -> MakersScreen(page.studios, width)
         is Page.Roads -> RoadsScreen(page.which, width)
-        is Page.Saga -> SagaScreen(page.id)
+        is Page.Saga -> SagaScreen(page.id, width)
         is Page.Categories -> CategoriesScreen(page.kind, width)
         is Page.List -> ListScreen(page.kind, page.id, width)
         Page.ComingUp -> ComingUpScreen(width)
         Page.Places -> PlacesScreen()
-        Page.Notifications -> NotificationsScreen()
+        Page.Notifications -> NotificationsScreen(width)
         Page.History -> HistoryScreen(width)
         is Page.Person -> PersonScreen(page.id, page.name, width)
         is Page.Collection -> CollectionScreen(page.id, page.name, page.server, width)
@@ -189,6 +194,22 @@ private fun PageBody(page: Page, width: Int) {
         is Page.Place -> CompositionLocalProvider(LocalAsPage provides true) { TabPage(page.tab, width) }
     }
 }
+
+/** Once in the life of the app, after the first title was opened and left: a hold does the same work without leaving. */
+@Composable
+private fun HoldHint(env: TouchEnv, nav: Nav, kids: Boolean) {
+    if (kids) return
+    LaunchedEffect(nav) {
+        if (env.keep[HOLD_HINT] != null) return@LaunchedEffect
+        var seen = false
+        androidx.compose.runtime.snapshotFlow { nav.pages.lastOrNull() }.collect { p ->
+            if (p is Page.Title) seen = true
+            else if (seen && env.keep[HOLD_HINT] == null && Notice.line == null) { env.keep[HOLD_HINT] = "1"; Notice.show("Hold any title to save it, mark it watched or hide it.") }
+        }
+    }
+}
+
+internal const val HOLD_HINT = "hint.hold"
 
 @Composable
 private fun LibraryShell(nav: Nav) {
@@ -202,49 +223,41 @@ private fun LibraryShell(nav: Nav) {
         launch { runCatching { o.capability() } }
         env.asked.collect { t -> if (t != null) { env.asked.value = null; if (t.phone) nav.to(t) else nav.open(Page.Place(t)) } }
     }
+    HoldHint(env, nav, kids)
     // A child's bar has fewer places. One that is not among them goes Home.
     LaunchedEffect(kids) { if (kids && nav.tab !in KidsMode.tabs) nav.to(Tab.Home) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val rail = isWide(maxWidth.value.toInt()) && !kids
+        val beside = if (rail) (RAIL * LocalDensity.current.fontScale.coerceIn(1f, NAV_TEXT_MAX)).toInt() else 0
         val inset = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp().value.toInt() }
         val frost = app.aurora.touch.design.rememberFrost()
-        val body: @Composable () -> Unit = {
-            BoxWithConstraints(Modifier.fillMaxSize().then(if (rail) Modifier else Modifier.behindFrost(frost))) {
-                val width = maxWidth.value.toInt()
-                val foot = if (rail) inset else inset + BAR_ROOM
-                PageStack(nav, base = {
-                    CompositionLocalProvider(LocalFoot provides foot) {
-                        // One place gives way to the next in a quick fade, as places side by side do.
-                        val still = LocalStill.current
-                        val rise = with(LocalDensity.current) { 12.dp.roundToPx() }
-                        AnimatedContent(nav.tab, transitionSpec = {
-                            if (still) fadeIn(tween(120)) togetherWith fadeOut(tween(60))
-                            else (fadeIn(tween(200, 70)) + slideInVertically(tween(260, 70, androidx.compose.animation.core.FastOutSlowInEasing)) { rise }) togetherWith fadeOut(tween(90))
-                        }, label = "tab") { t ->
-                            tabs.SaveableStateProvider(t.name) { TabPage(t, width) }
-                        }
-                    }
-                }) { page ->
-                    val bar = page !is Page.Title && page !is Page.Lounge
-                    CompositionLocalProvider(LocalFoot provides if (bar) foot else inset) { PageBody(page, width) }
+        val width = maxWidth.value.toInt() - beside
+        val foot = if (rail) inset else inset + BAR_ROOM
+        val places = if (kids) KidsMode.tabs else if (rail) Tab.rail + Tab.More else Tab.entries.filter { it.phone }
+        // The page runs on under the rail and the bar: what they stand on shows through them.
+        val room: @Composable (Boolean, @Composable () -> Unit) -> Unit = { bar, content ->
+            CompositionLocalProvider(LocalFoot provides if (bar) foot else inset, app.aurora.touch.design.LocalRail provides beside) {
+                Box(Modifier.fillMaxSize().padding(start = beside.dp)) { if (bar) Fresh.Pull(content) else content() }
+            }
+        }
+        Box(Modifier.fillMaxSize().behindFrost(frost)) {
+            val still = LocalStill.current
+            // A place comes in from its own side: from the right when it stands further along the bar, from below on the rail.
+            AnimatedContent(nav.tab, transitionSpec = {
+                val way = if (places.indexOf(targetState) >= places.indexOf(initialState)) 1 else -1
+                if (still) fadeIn(tween(120)) togetherWith fadeOut(tween(60))
+                else if (rail) (fadeIn(tween(200, 40)) + slideInVertically(Motion.page(still)) { way * it / 10 }) togetherWith (fadeOut(tween(110)) + slideOutVertically(Motion.page(still)) { -way * it / 10 })
+                else (fadeIn(tween(200, 40)) + slideInHorizontally(Motion.page(still)) { way * it / 4 }) togetherWith (fadeOut(tween(110)) + slideOutHorizontally(Motion.page(still)) { -way * it / 4 })
+            }, label = "tab") { t ->
+                // Each tab keeps its own pages and where each was scrolled to.
+                tabs.SaveableStateProvider(t.name) {
+                    PageStack(nav, nav.over(t).toList(), base = { room(true) { TabPage(t, width) } }) { page -> room(page !is Page.Title && page !is Page.Lounge) { PageBody(page, width) } }
                 }
             }
         }
-        if (rail) Row(Modifier.fillMaxSize()) {
-            // Beside a film's own page the rail lowers its lights with it.
-            app.aurora.touch.design.Wear(if (nav.pages.lastOrNull()?.dark == true) Look.stage else Look.now) { Rail(nav) }
-            Box(Modifier.weight(1f)) { body() }
-        } else {
-            body()
-            FloatingBar(nav, if (kids) KidsMode.tabs else Tab.entries.filter { it.phone }, frost, Modifier.align(Alignment.BottomCenter))
-        }
+        if (rail) app.aurora.touch.design.Wear(if (nav.pages.lastOrNull()?.dark == true) Look.stage else Look.now) { Rail(nav, beside, frost) }
+        else FloatingBar(nav, places, frost, Modifier.align(Alignment.BottomCenter))
     }
-}
-
-/** Opens a tab. Films or Series tapped again, with nothing over it, goes back to its Home tab. */
-private fun Nav.choose(t: Tab) {
-    if (t == tab && pages.isEmpty() && (t == Tab.Films || t == Tab.Series)) libraryTab = app.aurora.silo.discover.LibraryTabs.HOME
-    to(t)
 }
 
 /**
@@ -258,16 +271,22 @@ private fun FloatingBar(nav: Nav, places: List<Tab>, frost: app.aurora.touch.des
     AnimatedVisibility(nav.barShown, modifier, enter = if (still) fadeIn() else slideInVertically(Motion.soft(still)) { it } + fadeIn(), exit = if (still) fadeOut() else slideOutVertically(Motion.soft(still)) { it } + fadeOut()) {
         NavText {
             Box(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(G.ground.copy(alpha = 0f), G.ground.copy(alpha = 0.7f)))).windowInsetsPadding(WindowInsets.navigationBars).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
-                val shape = RoundedCornerShape(BAR.dp / 2)
+                val shape = if (G.sharp) G.pill else RoundedCornerShape(BAR.dp / 2)
                 Box(Modifier.widthIn(max = 520.dp).fillMaxWidth().height(BAR.dp)) {
                 Frosted(frost, shape)
+                val lit = nav.lit(places)
+                // One soft marker glides to the place under the finger.
+                val at by androidx.compose.animation.core.animateFloatAsState(places.indexOf(lit).coerceAtLeast(0).toFloat(), Motion.soft(still), label = "bar-marker")
+                val glow = G.fill(0.12f); val sharp = G.sharp; val edge = G.rCard
                 Row(
-                    Modifier.fillMaxSize().clip(shape).padding(horizontal = 8.dp),
+                    Modifier.fillMaxSize().clip(shape).padding(horizontal = 8.dp).drawBehind {
+                        val w = size.width / places.size; val m = 6.dp.toPx()
+                        drawRoundRect(glow, androidx.compose.ui.geometry.Offset(at * w + 2.dp.toPx(), m), androidx.compose.ui.geometry.Size(w - 4.dp.toPx(), size.height - 2 * m), androidx.compose.ui.geometry.CornerRadius(if (sharp) edge.toPx() else (size.height - 2 * m) / 2))
+                    },
                     horizontalArrangement = Arrangement.SpaceEvenly,
                 ) {
                     places.forEach { t ->
-                        // A place opened from You or Home lies over its tab: that tab stays lit.
-                        val on = nav.tab == t
+                        val on = lit == t
                         val tint by animateColorAsState(if (on) (if (KidsMode.on) G.accent else G.ink) else G.muted, tween(180), label = "tab-tint")
                         Column(
                             Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Tab) { haptic.notch(); nav.choose(t) }.semantics { selected = on; contentDescription = t.label },
@@ -303,38 +322,56 @@ private fun NavText(content: @Composable () -> Unit) {
 
 private const val NAV_TEXT_MAX = 1.3f
 
+/** The rail's width. "International" sets it. */
+private const val RAIL = 108
+
 /**
- * The tablet's rail, as the TV's side bar: the profile at the top, the places under it, the
- * chosen one lit with the accent line at its edge.
+ * The tablet's rail, as the TV's side bar: the profile at the top, the places under it. The page runs on
+ * behind its glass. The chosen place is lit, on the pages it leads to as well, and the marker glides to it.
  */
 @Composable
-private fun Rail(nav: Nav) = NavText {
+private fun Rail(nav: Nav, wide: Int, frost: app.aurora.touch.design.Frost?) = NavText {
     val env = LocalEnv.current
-    // At large text the rail widens with its labels, so "International" still fits.
-    Column(
-        Modifier.fillMaxHeight().width(100.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)).background(G.surface.copy(alpha = 0.55f).compositeOver(G.ground)).windowInsetsPadding(WindowInsets.statusBars).padding(vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        val name = env.store.profile?.name.orEmpty()
-        Box {
-            app.aurora.touch.design.Face(name, 40.dp, Modifier.clip(CircleShape).clickable(role = Role.Button) { nav.choose(Tab.More) }.semantics { contentDescription = "Profile ${name.ifBlank { "" }}" + if (Inbox.unread > 0) ", ${Inbox.unread} unread" else "" })
-            // Unread notifications show as a dot by the profile.
-            if (Inbox.unread > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-2).dp).size(11.dp).clip(CircleShape).background(G.alert))
-        }
-        val you = nav.tab == Tab.More && nav.pages.isEmpty()
-        T("You", Type.caption, Modifier.clickable(role = Role.Tab) { nav.choose(Tab.More) }, color = if (you) G.ink else G.muted, weight = if (you) FontWeight.SemiBold else null)
-        Spacer(Modifier.height(18.dp))
-        val downloads = rememberOffline()?.shown == true
-        // A short tablet window scrolls the rail; a tall one shows all of it.
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) { Tab.rail.filter { it != Tab.Downloads || downloads || nav.tab == it }.forEach { t ->
-            val on = nav.tab == t && nav.pages.isEmpty()
-            Row(Modifier.fillMaxWidth().height(64.dp).clickable(role = Role.Tab) { nav.choose(t) }.semantics { selected = on; contentDescription = t.label }, verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(3.dp).height(30.dp).clip(RoundedCornerShape(G.rSmall)).background(if (on) G.accentLine else androidx.compose.ui.graphics.SolidColor(Color.Transparent)))
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(t.icon(on), null, Modifier.size(26.dp), tint = if (on) G.ink else G.muted)
-                    T(t.label, Type.caption, color = if (on) G.ink else G.muted, weight = if (on) FontWeight.SemiBold else null, maxLines = 1)
+    val haptic = LocalHapticFeedback.current
+    val still = LocalStill.current
+    val name = env.store.profile?.name.orEmpty()
+    val downloads = rememberOffline()?.shown == true
+    val places = Tab.rail.filter { it != Tab.Downloads || downloads || nav.tab == it }
+    val lit = nav.lit(places)
+    BoxWithConstraints(Modifier.fillMaxHeight().width(wide.dp)) {
+        Frosted(frost, androidx.compose.ui.graphics.RectangleShape, rail = true)
+        // A low window, a phone on its side, has room for less: small rows, no line of air at the top.
+        val low = maxHeight < 520.dp
+        val row = if (low) 56 else 64
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).padding(top = if (low) 4.dp else 16.dp + hem(), bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            val you = lit == Tab.More
+            Column(Modifier.fillMaxWidth().clickable(role = Role.Tab) { haptic.notch(); nav.choose(Tab.More) }.semantics(mergeDescendants = true) { selected = you; contentDescription = "You" + (if (name.isBlank()) "" else ", $name") + if (Inbox.unread > 0) ", ${Inbox.unread} unread" else "" }.heightIn(min = 48.dp).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                Box {
+                    app.aurora.touch.design.Face(name, if (low) 32.dp else 40.dp, if (you) Modifier.border(2.dp, G.accentLine, CircleShape).padding(4.dp) else Modifier)
+                    // Unread notifications show as a dot by the profile.
+                    if (Inbox.unread > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-2).dp).size(11.dp).clip(CircleShape).background(G.alert))
                 }
+                if (!low) { Spacer(Modifier.height(4.dp)); T("You", Type.caption, Modifier.clearAndSetSemantics {}, color = if (you) G.ink else G.inkDim, weight = if (you) FontWeight.SemiBold else null) }
             }
-        } }
+            Spacer(Modifier.height(if (low) 4.dp else 16.dp))
+            val list = rememberScrollState()
+            val step = with(LocalDensity.current) { row.dp.toPx() }
+            // Where it does not all fit, the lit place is always in view.
+            LaunchedEffect(lit, list.maxValue) { val i = places.indexOf(lit); if (i >= 0 && list.maxValue > 0) list.animateScrollTo(((i - 1) * step).toInt().coerceIn(0, list.maxValue)) }
+            val at by androidx.compose.animation.core.animateFloatAsState(places.indexOf(lit).coerceAtLeast(0).toFloat(), Motion.soft(still), label = "rail-marker")
+            val line = G.accentLine; val glow = G.fill(0.10f); val round = if (G.sharp) G.rCard else 16.dp; val shows = lit in places
+            Column(Modifier.weight(1f).verticalScroll(list).drawBehind {
+                if (!shows) return@drawBehind
+                val y = at * step; val m = 4.dp.toPx()
+                drawRoundRect(glow, androidx.compose.ui.geometry.Offset(2 * m, y + m), androidx.compose.ui.geometry.Size(size.width - 4 * m, step - 2 * m), androidx.compose.ui.geometry.CornerRadius(round.toPx()))
+                drawRoundRect(line, androidx.compose.ui.geometry.Offset(0f, y + step * 0.27f), androidx.compose.ui.geometry.Size(3.dp.toPx(), step * 0.46f), androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
+            }) { places.forEach { t ->
+                val on = lit == t
+                Column(Modifier.fillMaxWidth().height(row.dp).clickable(role = Role.Tab) { haptic.notch(); nav.choose(t) }.semantics { selected = on; contentDescription = t.label }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Icon(t.icon(on), null, Modifier.size(if (low) 22.dp else 26.dp), tint = if (on) G.ink else G.inkDim)
+                    T(t.label, Type.caption, Modifier.padding(horizontal = 4.dp), color = if (on) G.ink else G.inkDim, weight = if (on) FontWeight.SemiBold else null, maxLines = 2, align = androidx.compose.ui.text.style.TextAlign.Center)
+                }
+            } }
+        }
     }
 }

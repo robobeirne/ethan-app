@@ -34,7 +34,7 @@ class ScenarioTests {
         tap("More info")
         find("Night Signal")
         findExact("More").click()
-        tap("Version: 1080p")
+        tap("Version")
         find("720p")
         snap("versions")
         tap("720p")
@@ -68,14 +68,17 @@ class ScenarioTests {
         tap("Subtitles: French")
         Thread.sleep(1_500)
         snap("french-subtitles")
-        find("Sound: French"); find("Sound: English")
+        // A choice closes the sheet, whatever it chooses.
+        tapControl("Sound and subtitles", opens = "Sound: English")
+        find("Sound: French")
         snap("sound-menu")
         tap("Sound: French")
         Thread.sleep(1_500)
-        device.pressBack() // the sheet closes
+        val across = acrossTheScreen()
         // The picture switches between Fit and Fill, and the button then offers the way back.
         tapControl("Fill screen", opens = "Fit screen")
         snap("picture-fill")
+        if (across) { device.pressBack(); find("Full screen") } // the film stands up again, and goes on
         device.pressBack() // out of the player: its own title names the episode too
         gone("Fit screen")
         find("First Light", 20_000)
@@ -142,15 +145,18 @@ class ScenarioTests {
         snap("profiles")
         tap("Grown-up")
         find("PIN for Grown-up")
-        type("PIN", "0000")
+        pad("0000")
         findExact("Open").click()
-        find("That PIN is not right.")
+        find("Wrong PIN")
         snap("wrong-pin")
-        type("PIN", "1234")
+        pad("1234")
         findExact("Open").click()
         find("More info", 30_000)
         assertEquals(listOf("0000", "1234"), state().pins)
     }
+
+    /** A PIN goes in on the app's own pad, a key for each digit. */
+    private fun Driver.pad(pin: String) = pin.forEach { findExact(it.toString()).click(); Thread.sleep(150) }
 
     /** Home's first call fails and every call is slow: the app offers Try again, and Home comes. */
     @Test fun flakyServerRecovers(): Unit = with(Driver("flaky", "flaky")) {

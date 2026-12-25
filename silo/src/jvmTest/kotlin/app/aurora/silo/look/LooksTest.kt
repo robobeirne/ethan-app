@@ -71,6 +71,18 @@ class LooksTest {
         assertNotNull(Scenery)
     }
 
+    /** A phone paints a scene in two layers, so that its moon or its parrot can step aside for a list. Together they are the whole scene. */
+    @Test fun aSceneInTwoLayersIsTheSameScene() {
+        for (s in Scene.entries) for ((w, h) in listOf(411f to 914f, 1280f to 800f)) {
+            val all = Scenery.of(s, w, h).size
+            val ground = Scenery.of(s, w, h, Scenery.Part.Ground).size; val sign = Scenery.of(s, w, h, Scenery.Part.Sign).size
+            assertEquals("$s at $w", all, ground + sign)
+            assertEquals("$s has a sign and says how wide", sign > 0, Scenery.sign(s) != null)
+            val hem = Scenery.of(s, w, h, Scenery.Part.Hem)
+            assertEquals("$s has a hem and says how deep", hem.isNotEmpty(), Scenery.hem(s) > 0f)
+        }
+    }
+
     /** The light round the focus is the look's own, in every look with a scene. The bright ones let the big picture melt into the page. */
     @Test fun everyLookWithASceneLightsItsOwnFocus() {
         for (l in Looks.adults + Looks.children) if (l.scene != Scene.Plain && l.scene != Scene.Aurora) assertTrue(l.id, l.haloOwn)

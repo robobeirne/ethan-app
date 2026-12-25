@@ -89,6 +89,7 @@ object Icons {
     val download = icon("download", stroke = "M12 4v11M7 10.5l5 5 5-5M5 20h14")
     val downloaded = icon("downloaded", stroke = "M7 9.5l3.6 3.6L17 6M5 20h14", width = 2.2f)
     val moreUp = icon("moreUp", fill = "M12 3.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM12 10.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM12 17.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z")
+    val cloudOff = icon("cloudOff", stroke = "M9 5.6A6 6 0 0 1 17.6 10a4 4 0 0 1 2.6 6.7M16 18H7a4.5 4.5 0 0 1-.8-8.9M4 3.5L20.5 20", width = 1.9f)
     val folderPlus = icon("folderPlus", stroke = "M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18zM12 11v5M9.5 13.5h5", width = 1.9f)
     val block = icon("block", stroke = "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM5.8 5.8l12.4 12.4")
     val sofa = icon("sofa", stroke = "M5 11V8a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v3M5 18.5h14v-3M3.2 11a1.8 1.8 0 0 0-1.2 3.2v4.3h3v-3h14v3h3v-4.3a1.8 1.8 0 1 0-3-1.2v2H5v-2A1.8 1.8 0 0 0 3.2 11z", width = 1.8f)

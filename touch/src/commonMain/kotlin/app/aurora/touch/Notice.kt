@@ -46,10 +46,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 /**
- * A short line after an action: "Added to My List". It stands low on the screen, or high when the
- * finger was low, so it never covers what the person just touched.
+ * A short line after an action: "Added to My List". It stands low on the screen, over the bar and
+ * near the thumb.
  *
- * An action that takes something away shows its line with Undo for five seconds. What it does on
+ * An action that takes something away shows its line with Undo for five seconds, longer for who
+ * asked their device for more time to act. What it does on
  * the server waits those seconds, so Undo is certain and needs no second call.
  */
 object Notice {
@@ -62,9 +63,6 @@ object Notice {
         private set
     val text: String? get() = line?.text
 
-    /** Where the last finger came down, as a share of the screen's height. The app's root writes it. */
-    var touched = 0f
-    private var high by mutableStateOf(false)
     /** Outlives the page the tap was on. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -79,7 +77,6 @@ object Notice {
 
     private fun put(l: Line) {
         settle()
-        high = touched > 0.6f
         line = l
     }
 
@@ -100,12 +97,15 @@ object Notice {
         // Kept while the line fades, so it does not empty as it goes.
         var last by remember { mutableStateOf<Line?>(null) }
         if (now != null) last = now
-        LaunchedEffect(now) { if (now != null) { kotlinx.coroutines.delay(if (now.undo != null) UNDO_MS else SHOW_MS); if (line === now) settle() } }
+        val patience = androidx.compose.ui.platform.LocalAccessibilityManager.current
+        LaunchedEffect(now) { if (now != null) {
+            val time = if (now.undo != null) UNDO_MS else SHOW_MS
+            kotlinx.coroutines.delay(patience?.calculateRecommendedTimeoutMillis(time, containsText = true, containsControls = now.undo != null) ?: time)
+            if (line === now) settle()
+        } }
         OnLeave { settle() }
-        val place = if (high) Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.statusBars).padding(top = 12.dp)
-        else Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = (foot + 12).dp)
-        val side = if (high) -1 else 1
-        AnimatedVisibility(now != null, place.padding(horizontal = 24.dp), enter = fadeIn(tween(160)) + slideInVertically(tween(220)) { it / 2 * side }, exit = fadeOut(tween(140))) {
+        val place = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = (foot + 12).dp)
+        AnimatedVisibility(now != null, place.padding(horizontal = 24.dp), enter = fadeIn(tween(160)) + slideInVertically(tween(220)) { it / 2 }, exit = fadeOut(tween(140))) {
             val l = last ?: return@AnimatedVisibility
             val shape = RoundedCornerShape(G.rPanel)
             Row(

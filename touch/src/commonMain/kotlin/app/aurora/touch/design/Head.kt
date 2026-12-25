@@ -1,0 +1,215 @@
+package app.aurora.touch.design
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import app.aurora.silo.look.Scenery
+import app.aurora.touch.LocalAsPage
+import app.aurora.touch.LocalNav
+import kotlin.math.roundToInt
+
+/** What stands at the top of a scene: its hem, and whether the moon or the parrot beside the page's name may show. */
+@Stable
+class HeadPlace {
+    /** 1 while the place beside the page's name is clear, 0 when it is not. Read as it draws. */
+    var sign: () -> Float by mutableStateOf({ 0f })
+}
+
+val LocalHeadPlace = staticCompositionLocalOf<HeadPlace?> { null }
+
+/** The short side of the window in dp: what the scenes are measured by. */
+@Composable
+private fun shortSide(): Float = with(LocalWindowInfo.current.containerSize) { minOf(width, height) } / LocalDensity.current.density
+
+/** The room a look's garland or awning takes along the top edge, under the clock: every page's words start below it. */
+@Composable
+fun hem(): Dp = (Scenery.hem(G.scene) * shortSide()).dp
+
+/** How far down a page's first words stand: the clock's room and the scene's hem. */
+@Composable
+fun topRoom(): Dp = with(LocalDensity.current) { WindowInsets.statusBars.getTop(this).toDp() } + hem()
+
+/** The size of what hangs beside a page's name in this look, or nothing. */
+@Composable
+fun signRoom(): Pair<Dp, Dp>? { val s = shortSide(); return Scenery.sign(G.scene)?.let { (w, h) -> (w * s).dp to (h * s).dp } }
+
+/** Tells the sky behind this page how clear the place beside its name is. */
+@Composable
+fun SignClear(clear: () -> Float) {
+    val place = LocalHeadPlace.current ?: return
+    DisposableEffect(place, clear) { place.sign = clear; onDispose { place.sign = { 0f } } }
+}
+
+private const val LOW = 56
+
+/**
+ * The one head of every page: its name set large, which shrinks into a small bar as the page scrolls,
+ * and what lies under it melts away before it reaches the words. [back] puts the arrow before it.
+ * [end] holds the page's own buttons, and [column] caps the head to the column the page stands in.
+ */
+@Composable
+fun Headed(name: String, modifier: Modifier = Modifier, back: Boolean = true, column: Dp = Dp.Unspecified, end: (@Composable RowScope.() -> Unit)? = null, foot: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) {
+    val nav = LocalNav.current
+    val arrow = back || LocalAsPage.current
+    val d = LocalDensity.current
+    val roomy = LocalRoomy.current
+    val short = with(d) { LocalWindowInfo.current.containerSize.height.toDp() } < 480.dp
+    // A long name starts at the size of a page's, so it stays on one line.
+    val long = name.length > (if (roomy) 34 else if (arrow) 15 else 17) || d.fontScale > 1.3f
+    val style = if (long) Type.page else Type.display
+    val sign = signRoom()
+    val showsSign = sign != null && end == null && !short
+    val low = with(d) { LOW.dp.toPx() }
+    val high = with(d) { maxOf(if (short) LOW.dp else if (roomy) 96.dp else 72.dp, if (showsSign) sign!!.second else 0.dp).toPx() }
+    val range = high - low
+    var gone by remember(range) { mutableFloatStateOf(0f) }
+    // A low page has its small head from the start: what lies under it melts only once it has moved.
+    val edge = with(d) { 20.dp.toPx() }
+    var moved by remember(range) { mutableFloatStateOf(0f) }
+    val shrunk = { if (range <= 0f) 1f else (gone / range).coerceIn(0f, 1f) }
+    if (showsSign) SignClear(remember(range) { { 1f - shrunk() * 1.6f } })
+    // A page brought to its top by a tap on its tab stands with its whole head.
+    LaunchedEffect(nav.again) { gone = 0f; moved = 0f }
+    val scroll = remember(range) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y >= 0f || range <= 0f) return Offset.Zero
+                val was = gone; gone = (gone - available.y).coerceAtMost(range)
+                return Offset(0f, was - gone)
+            }
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                moved = if (available.y > 0f) 0f else (moved - consumed.y).coerceIn(0f, edge * 40)
+                if (available.y <= 0f || range <= 0f) return Offset.Zero
+                val was = gone; gone = (gone - available.y).coerceAtLeast(0f)
+                return Offset(0f, was - gone)
+            }
+        }
+    }
+    val roof = topRoom()
+    Layout(
+        contents = listOf(
+            {
+                Row(Modifier.fillMaxSize().padding(start = if (arrow) 4.dp else G.gutter, end = if (end != null) 8.dp else if (showsSign) sign!!.first else G.gutter), verticalAlignment = Alignment.CenterVertically) {
+                    if (arrow) Box(Modifier.size(48.dp).clickable(role = Role.Button) { nav.back() }.semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) { Icon(Icons.back, null, Modifier.size(24.dp), tint = G.ink) }
+                    if (arrow) Gap(w = 4.dp)
+                    val small = Type.lead.fontSize.value / style.fontSize.value
+                    // The letters keep their own height while the head closes over them, or their feet are cut off.
+                    T(name, style, Modifier.weight(1f).wrapContentHeight(unbounded = true).semantics { heading() }.graphicsLayer { val z = 1f - (1f - small) * if (range <= 0f) 1f else shrunk(); scaleX = z; scaleY = z; transformOrigin = TransformOrigin(0f, 0.5f) }, maxLines = if (d.fontScale > 1.3f) 2 else 1)
+                    if (end != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp), content = end)
+                }
+            },
+            { Box(Modifier.fillMaxSize().melts { if (range <= 0f) (moved / edge).coerceAtMost(1f) else shrunk() }) { content() } },
+            // Buttons that stay at the foot of the page however far its head has shrunk.
+            { foot?.invoke() },
+        ),
+        modifier = modifier.fillMaxSize().padding(top = roof).nestedScroll(scroll),
+    ) { (head, body, sole), c ->
+        val now = (high - gone).roundToInt()
+        val wide = if (column == Dp.Unspecified) c.maxWidth else minOf(c.maxWidth, column.roundToPx())
+        // The list keeps one size, so shrinking the head only moves it.
+        val soles = sole.map { it.measure(Constraints(minWidth = c.maxWidth, maxWidth = c.maxWidth, maxHeight = c.maxHeight)) }
+        val under = soles.maxOfOrNull { it.height } ?: 0
+        val lists = body.map { it.measure(Constraints.fixed(c.maxWidth, (c.maxHeight - under - (if (range <= 0f) high else low).roundToInt()).coerceAtLeast(0))) }
+        val heads = head.map { it.measure(Constraints.fixed(wide, now)) }
+        layout(c.maxWidth, c.maxHeight) { lists.forEach { it.place(0, now) }; soles.forEach { it.place(0, c.maxHeight - under) }; heads.forEach { it.place((c.maxWidth - wide) / 2 * (if (column == Dp.Unspecified) 0 else 1), 0) } }
+    }
+}
+
+/** What scrolls out at the top goes softly: 20 dp that run from nothing to all, as far as [much] says. */
+fun Modifier.melts(much: () -> Float): Modifier = graphicsLayer { compositingStrategy = if (much() > 0f) CompositingStrategy.Offscreen else CompositingStrategy.Auto }.drawWithContent {
+    drawContent()
+    val k = much()
+    if (k > 0f) drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = 1f - k), 1f to Color.Black, startY = 0f, endY = 20.dp.toPx()), blendMode = BlendMode.DstIn)
+}
+
+/** How far a list has left its top, up to one: what goes under a row of tabs that stays melts away there too. */
+fun androidx.compose.foundation.lazy.LazyListState.left(): Float = if (firstVisibleItemIndex > 0) 1f else (firstVisibleItemScrollOffset / 60f).coerceIn(0f, 1f)
+fun androidx.compose.foundation.lazy.grid.LazyGridState.left(): Float = if (firstVisibleItemIndex > 0) 1f else (firstVisibleItemScrollOffset / 60f).coerceIn(0f, 1f)
+
+/** The head of a page that opens on a picture: its name set large and its parts under it, lying on the picture and leaving with it. */
+@Composable
+fun OverHead(name: String, tabs: @Composable () -> Unit) {
+    val nav = LocalNav.current
+    val arrow = LocalAsPage.current
+    Column(Modifier.padding(top = topRoom() + 8.dp, bottom = 8.dp)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = if (arrow) 4.dp else G.gutter, end = G.gutter), verticalAlignment = Alignment.CenterVertically) {
+            if (arrow) { Box(Modifier.size(48.dp).clickable(role = Role.Button) { nav.back() }.semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) { Icon(Icons.back, null, Modifier.size(24.dp), tint = G.ink) }; Gap(w = 4.dp) }
+            T(name, Type.display, Modifier.semantics { heading() }, maxLines = 1)
+        }
+        tabs()
+    }
+}
+
+/** A page that opens on a picture. When the picture has gone, a low frosted bar with the page's [name] takes the place of the big head. */
+@Composable
+fun PicturePage(name: String, list: LazyListState, content: @Composable (Modifier) -> Unit) {
+    val nav = LocalNav.current
+    val arrow = LocalAsPage.current
+    val low = with(LocalDensity.current) { 220.dp.toPx() }
+    val past by remember(list, low) { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > low } }
+    val shown by animateFloatAsState(if (past) 1f else 0f, tween(if (LocalStill.current) 0 else Motion.QUICK), label = "bar")
+    val frost = rememberFrost()
+    Box(Modifier.fillMaxSize()) {
+        content(Modifier.fillMaxSize().behindFrost(frost.takeIf { shown > 0f }))
+        if (shown > 0f) Box(Modifier.fillMaxWidth().graphicsLayer { alpha = shown }) {
+            Frosted(frost, RectangleShape)
+            Row(Modifier.padding(top = topRoom()).fillMaxWidth().height(48.dp).padding(start = if (arrow) 4.dp else G.gutter), verticalAlignment = Alignment.CenterVertically) {
+                if (arrow) { Box(Modifier.size(48.dp).clickable(role = Role.Button) { nav.back() }.semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) { Icon(Icons.back, null, Modifier.size(24.dp), tint = G.ink) }; Gap(w = 4.dp) }
+                T(name, Type.lead, Modifier.clearAndSetSemantics {}, maxLines = 1)
+            }
+        }
+    }
+}

@@ -45,6 +45,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import app.aurora.silo.look.Scene
+import app.aurora.touch.design.HeroArt
+import app.aurora.touch.design.Lifted
+import app.aurora.touch.design.LocalRail
+import app.aurora.touch.design.Melt
+import app.aurora.touch.design.lifts
+import app.aurora.touch.design.rememberLift
+import app.aurora.touch.design.underRail
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
@@ -95,26 +112,35 @@ fun HomeScreen(width: Int) {
         value = runCatching { env.catalog.forYouRows() }.getOrDefault(emptyList())
     }
     val list = rememberLazyListState()
+    ToTop { list.animateScrollToItem(0) }
     SkyBox(follow = true) {
         when (val s = load.state) {
-            Load.Waiting -> Waiting()
+            Load.Waiting -> Waiting(bones = app.aurora.touch.design.Bones.Home)
             is Load.Failed -> Problem(s.message, onRetry = load::retry, more = if (rememberOffline()?.mine?.isNotEmpty() == true) "Watch your downloads" to { nav.open(Page.Place(Tab.Downloads)) } else null)
             is Load.Done -> {
                 val sections = remember(s.value, forYou) { withoutForeign(withServerRows(tidyHome(s.value), forYou)).filter { it.items.isNotEmpty() } }
                 if (sections.isEmpty()) { EmptyNote("Nothing here yet", "Add films and series to Silo and they will show up here."); return@SkyBox }
-                val featured = remember(sections) { resumeLead(sections) ?: featuredOf(sections) }
+                // What was taken out of the rows leaves the big picture too, and comes back to it with Undo.
+                val featured = remember(sections, Changed.mark) { sections.map { it.copy(items = Changed.left(it.items, it.isResumeRow || it.isNextUpRow || it.id == CW_FILMS || it.id == CW_SERIES)) }.filter { it.items.isNotEmpty() }.let { resumeLead(it) ?: featuredOf(it) } }
                 val topTen = remember(sections) { topTenOf(sections) }
                 val shelf = remember(sections) { shelfRow(sections) }
                 val card = cardWidthDp(width).dp
                 CompositionLocalProvider(LocalTopTen provides topTen) {
                     LazyColumn(Modifier.fillMaxSize(), state = list) {
-                        if (featured != null) item(key = "billboard") { Box { Billboard(featured, width); if (!isWide(width) && !G.spec.framed) TopDoors(Modifier) } }
+                        if (featured != null) item(key = "billboard") { Box {
+                            AnimatedContent(featured, transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(200)) }, contentKey = { it.id }, label = "billboard") { Billboard(it, width) }
+                            if (!isWide(width)) TopDoors(Modifier)
+                        } }
                         else item(key = "top") { Spacer(Modifier.windowInsetsPadding(WindowInsets.statusBars).height(12.dp)) }
                         // What was begun stands right under the picture; the way to everything comes after it.
                         val (begun, rest) = sections.partition { it.isResumeRow || it.isNextUpRow }
-                        items(begun, key = { it.id }) { sec -> SectionRow(sec, false, card) }
+                        // On a wide page two rows, one of them short, share a line: films at the left, series at the right.
+                        if (begun.size == 2 && begun.any { it.items.size <= 2 } && width >= 840) item(key = "begun") {
+                            val half = (width / 2).dp
+                            Row(Modifier.fillMaxWidth()) { begun.forEach { sec -> Box(Modifier.weight(1f)) { SectionRow(sec, false, card, half) } } }
+                        } else items(begun, key = { it.id }) { sec -> SectionRow(sec, false, card) }
                         item(key = "pills") {
-                            Row(Modifier.padding(top = 24.dp).fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            app.aurora.touch.design.ChipRow(Modifier.padding(top = 24.dp)) {
                                 PillButton("All films", Icons.grid, onClick = { nav.openLibrary(Tab.Films, app.aurora.silo.discover.LibraryTabs.ALL) })
                                 PillButton("All series", Icons.grid, onClick = { nav.openLibrary(Tab.Series, app.aurora.silo.discover.LibraryTabs.ALL) })
                             }
@@ -129,7 +155,7 @@ fun HomeScreen(width: Int) {
 }
 
 @Composable
-internal fun SectionRow(sec: HomeSection, shelf: Boolean, card: Dp) {
+internal fun SectionRow(sec: HomeSection, shelf: Boolean, card: Dp, half: Dp? = null) {
     val env = LocalEnv.current
     val nav = LocalNav.current
     val resume = sec.isResumeRow || sec.isNextUpRow || sec.id == CW_FILMS || sec.id == CW_SERIES
@@ -139,7 +165,7 @@ internal fun SectionRow(sec: HomeSection, shelf: Boolean, card: Dp) {
         else -> RowKind.Wide
     }
     CompositionLocalProvider(LocalResumeRow provides resume) { ShelfRow(
-        sec.title, if (kind == RowKind.TopTen) sec.items.take(10) else sec.items, env.catalog, wide = kind == RowKind.Wide, cardWidth = card, kind = kind,
+        sec.title, if (kind == RowKind.TopTen) sec.items.take(10) else sec.items, env.catalog, wide = kind == RowKind.Wide, cardWidth = card, kind = kind, half = half,
         onSeeAll = if (sec.hasMore || sec.totalCount > sec.items.size) ({
             // A row that is the first page of a grid opens that grid; a server row opens the server's section.
             nav.open(app.aurora.touch.library.RowFilters.filter(sec.id)?.let { Page.Browse(it) } ?: Page.Row(sec.id, sec.title))
@@ -152,81 +178,62 @@ internal fun SectionRow(sec: HomeSection, shelf: Boolean, card: Dp) {
 
 /**
  * The billboard. On a phone: the art over the top half, the name, one line and one button, so the
- * first row shows without a scroll. The whole picture opens the title's page; a hold opens its
- * menu. On a tablet the words sit over the art's faded left side, as on the TV. [head] is the room
- * a page's own name and tabs take over it: a framed picture hangs under them.
+ * first row shows without a scroll. The whole picture opens the title's page, and grows into it; a hold
+ * opens its menu. On a tablet the words sit over the art's faded left side, as on the TV. The picture
+ * is moved so that its subject stands clear of the words, and melts into the look's own ground: into
+ * paper in a bright look, where the name then stands under it in ink. [head] is the room a page's own
+ * name and tabs take over it.
  */
 @Composable
 fun Billboard(item: Item, width: Int, head: Dp = 0.dp) {
     val env = LocalEnv.current
     val nav = LocalNav.current
     val wide = isWide(width)
-    val art = if (item.isEpisode) item.seriesBackdropUrl ?: item.backdropUrl else item.backdropUrl ?: item.posterUrl
+    val art = env.catalog.imageUrl(if (item.isEpisode) item.seriesBackdropUrl ?: item.backdropUrl else item.backdropUrl ?: item.posterUrl)
     val name = item.seriesTitle?.takeIf { item.isEpisode } ?: item.title
     val play = { if (env.demo) nav.open(Page.Title(item.detailTarget, item.title)) else env.play(item, PlayRequest(item.playTarget)) }
     val info = { nav.open(Page.Title(item.detailTarget, item.title)) }
     val word = if (item.progress != null) "Resume" else "Play"
+    val lift = rememberLift(item)
+    val take: (Seen) -> Unit = { s -> s.mood?.let(Aura::take) }
+    val blind = G.scene == Scene.Blinds
+    val light = G.light
+    val roof = G.ground
     if (wide) {
         val inList = Listed.of(item.detailTarget, item.userState?.inWatchlist)
-        val shape = RoundedCornerShape(G.rPanel)
-        val edge = G.frame
-        if (G.spec.framed) { OnStage { Column {
-            Box(Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(start = G.gutter, end = G.gutter, top = 16.dp + head).fillMaxWidth().heightIn(min = 340.dp).aspectRatio(2.3f)
-                .clip(shape).background(G.surface).then(if (edge != null) Modifier.border(2.dp, edge, shape) else Modifier)) {
-                Art(env.catalog.imageUrl(art), name, Modifier.fillMaxSize(), alignment = Alignment.TopCenter, onMood = Aura::take)
-                Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to G.artShade.copy(alpha = 0.94f), 0.3f to G.artShade.copy(alpha = 0.72f), 0.72f to Color.Transparent)))
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to G.artShade.copy(alpha = 0.6f))))
-                WideWords(item, word, inList, play, info, Modifier.align(Alignment.BottomStart).padding(24.dp))
-            }
-            if (head > 0.dp) Gap(h = 12.dp)
-        } }; return }
         // A phone on its side is wide and low: the picture stops short of the foot, so the next row shows.
         val seen = windowHigh()
         val low = seen < 480
         val tall = if (low) maxOf(seen - 88, head.value.toInt() + 230, 300) else 0
-        Box(Modifier.fillMaxWidth().wideHero(if (low) tall.dp else 380.dp, if (low) tall.dp else 640.dp)) {
+        val rail = LocalRail.current
+        Box(Modifier.fillMaxWidth().wideHero(if (low) tall.dp else 380.dp, if (low) tall.dp else (seen * 0.62f).dp.coerceIn(380.dp, 640.dp))) {
             // The art fades out to its left and below, so the sky behind runs on under it with no edge.
-            Box(Modifier.align(Alignment.TopEnd).fillMaxWidth(0.72f).fillMaxSize()
-                .fade(Brush.horizontalGradient(0f to Color.Transparent, 0.38f to Color.Black.copy(alpha = 0.6f), 0.7f to Color.Black))
-                .fade(Brush.verticalGradient(0.5f to Color.Black, 1f to Color.Transparent))) {
-                Art(env.catalog.imageUrl(art), name, Modifier.fillMaxSize().ink(item), alignment = Alignment.TopCenter, placeholder = Color.Transparent, onMood = Aura::take)
-                if (G.scene == app.aurora.silo.look.Scene.Blinds) app.aurora.touch.design.BlindShadow()
+            Lifted(lift, Modifier.underRail(rail).fillMaxSize(), RectangleShape) {
+                HeroArt(art, name, Modifier.fillMaxSize().filmPicture(item.id, art), tabletFree(460), Melt(left = if (light) 0.52f else 0.42f, foot = if (light) 0.66f else 0.5f), grey = G.mono, onSeen = take)
+                if (blind) app.aurora.touch.design.BlindShadow()
             }
-            WideWords(item, word, inList, play, info, Modifier.align(Alignment.BottomStart).padding(start = G.gutter, bottom = 12.dp), brief = low)
+            // Paper is bright and a picture dark: the page's name and its tabs keep the paper under them.
+            if (light && head > 0.dp) Box(Modifier.fillMaxWidth().height(head + 120.dp).background(Brush.verticalGradient(0f to roof.copy(alpha = 0.94f), 0.44f to roof.copy(alpha = 0.86f), 0.72f to roof.copy(alpha = 0.34f), 1f to roof.copy(alpha = 0f))))
+            // So do the film's own words at the left, to the end of their column.
+            if (light) Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to roof.copy(alpha = 0.9f), 0.34f to roof.copy(alpha = 0.72f), 0.6f to roof.copy(alpha = 0f))))
+            WideWords(item, word, inList, play, info, Modifier.lifts(lift).align(Alignment.BottomStart).padding(start = G.gutter, bottom = 12.dp), brief = low)
         }
         return
     }
     val high = screenHigh()
-    val framed = G.spec.framed
-    val frame = RoundedCornerShape(G.rPanel)
-    val line = G.frame
+    val hold = { CardMenu.open(item, resume = item.progress != null) }
     // The button and the line keep their size at any text size; the picture takes what is left of two thirds.
     Column(Modifier.fillMaxWidth()) {
-        if (framed) {
-            // A look with walls of its own hangs the picture in a frame and shows its room around it.
-            if (head == 0.dp) TopDoors(Modifier, name = env.brandName) else Spacer(Modifier.windowInsetsPadding(WindowInsets.statusBars).height(head))
-            OnStage {
-                Box(Modifier.padding(horizontal = G.gutter).fillMaxWidth().heightIn(min = (high * if (head == 0.dp) 0.44f else 0.36f).dp).origin().tap("More info", { CardMenu.open(item, resume = item.progress != null) }, info)
-                    .clip(frame).background(G.surface).then(if (line != null) Modifier.border(2.dp, line, frame) else Modifier), contentAlignment = Alignment.BottomCenter) {
-                    Art(env.catalog.imageUrl(art), name, Modifier.matchParentSize(), alignment = Alignment.TopCenter, onMood = Aura::take)
-                    Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to G.artShade.copy(alpha = 0.92f))))
-                    Column(Modifier.padding(top = 140.dp, start = 16.dp, end = 16.dp, bottom = 16.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        TitleArt(item, env.catalog::imageUrl, height = 84.dp, maxWidth = 280.dp, center = true)
-                        Gap(h = 12.dp)
-                        BillboardLine(item, center = true)
-                    }
-                }
+        Box(Modifier.lifts(lift).fillMaxWidth().heightIn(min = (high * if (G.bare) 0.68f else 0.6f).dp).tap("More info", hold, onTap = info), contentAlignment = Alignment.BottomCenter) {
+            // The picture ends where the name stands: the subject is whole above it, and the name lies on its melted foot.
+            Lifted(lift, Modifier.matchParentSize().padding(bottom = if (light) 96.dp else 64.dp), RectangleShape) {
+                HeroArt(art, name, Modifier.fillMaxSize().filmPicture(item.id, art), PHONE_FREE, Melt(foot = if (light) 0.72f else 0.62f), grey = G.mono, onSeen = take)
+                if (blind) app.aurora.touch.design.BlindShadow()
             }
-        } else Box(Modifier.fillMaxWidth().heightIn(min = (high * 0.565f).dp).origin().tap("More info", { CardMenu.open(item, resume = item.progress != null) }, info), contentAlignment = Alignment.BottomCenter) {
-            Box(Modifier.matchParentSize().fade(Brush.verticalGradient(0.52f to Color.Black, 0.82f to Color.Black.copy(alpha = 0.3f), 1f to Color.Transparent))) {
-                Art(env.catalog.imageUrl(art), name, Modifier.fillMaxSize().ink(item), alignment = Alignment.TopCenter, placeholder = Color.Transparent, onMood = Aura::take)
-                if (G.scene == app.aurora.silo.look.Scene.Blinds) app.aurora.touch.design.BlindShadow()
-            }
-            // A shade under the status bar, so the clock and the buttons read on a bright picture; the northern light runs through it.
-            Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color(0xA6060A12), 0.3f to Color.Transparent)))
-            Box(Modifier.matchParentSize()) { app.aurora.touch.design.LightOver() }
-            Column(Modifier.padding(top = 140.dp, start = G.gutter, end = G.gutter).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                TitleArt(item, env.catalog::imageUrl, height = 92.dp, maxWidth = 300.dp, center = true)
+            // A shade under the status bar, so the clock and the buttons read on any picture.
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to if (light) roof.copy(alpha = 0.72f) else Color(0xA6060A12), 0.24f to Color.Transparent)))
+            Column(Modifier.padding(top = 200.dp, start = G.gutter, end = G.gutter).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                TitleArt(item, env.catalog::imageUrl, height = 84.dp, maxWidth = 300.dp, center = true)
                 Gap(h = 12.dp)
                 BillboardLine(item, center = true)
             }
@@ -237,6 +244,17 @@ fun Billboard(item: Item, width: Int, head: Dp = 0.dp) {
     }
 }
 
+/** The part of a full-width picture no word covers, in shares of it: on a phone its upper half, on a tablet its right side. */
+internal val PHONE_FREE = Rect(0.3f, 0.2f, 0.7f, 0.5f)
+private val TABLET_FREE = Rect(0.62f, 0.24f, 0.9f, 0.62f)
+
+/** The same beside a column of words [words] dp wide, for a low or narrow window where that column takes more of the width. */
+@Composable
+internal fun tabletFree(words: Int): Rect {
+    val left = ((LocalRail.current + G.gutter.value + words) / windowWide().coerceAtLeast(1) + 0.05f).coerceIn(TABLET_FREE.left, 0.88f)
+    return Rect(left, TABLET_FREE.top, maxOf(TABLET_FREE.right, left + 0.04f), TABLET_FREE.bottom)
+}
+
 /** The billboard's words on a tablet: the name, one line, the story and three buttons. */
 @Composable
 private fun WideWords(item: Item, word: String, inList: Boolean, play: () -> Unit, info: () -> Unit, modifier: Modifier, brief: Boolean = false) {
@@ -244,7 +262,7 @@ private fun WideWords(item: Item, word: String, inList: Boolean, play: () -> Uni
     Column(modifier.widthIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         TitleArt(item, env.catalog::imageUrl, height = 88.dp, maxWidth = 340.dp)
         BillboardLine(item, center = false)
-        (item.overview ?: item.tagline)?.takeIf { it.isNotBlank() && !brief }?.let { T(it, Type.body, maxLines = 2) }
+        (item.overview ?: item.tagline)?.takeIf { it.isNotBlank() && !brief }?.let { T(shortOf(it, 120), Type.body, maxLines = 2) }
         Spacer(Modifier.height(4.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             PillButton(word, Icons.play, onClick = play, primary = true)
@@ -255,7 +273,10 @@ private fun WideWords(item: Item, word: String, inList: Boolean, play: () -> Uni
     }
 }
 
-/** The height of the window in dp, as it is. */
+/** The width and the height of the window in dp, as they are. */
+@Composable
+internal fun windowWide(): Int = with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toDp().value.toInt() }
+
 @Composable
 internal fun windowHigh(): Int = with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp().value.toInt() }
 
@@ -293,16 +314,16 @@ private fun BillboardLine(item: Item, center: Boolean) {
     }
 }
 
-/** At the top of Home: one tap to what is on this device, and one to You. With [name], the app's name stands at the left. */
+/** At the top of a phone's Home: one tap to what is on this device, and one to You. On a tablet the rail holds both. */
 @Composable
-private fun TopDoors(modifier: Modifier, name: String? = null) {
+private fun TopDoors(modifier: Modifier) {
     val env = LocalEnv.current
     val nav = LocalNav.current
     val going = rememberOffline()?.mine?.count { it.active } ?: 0
-    Row(modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(start = G.gutter, end = 12.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (name != null) T(name, Type.page, Modifier.weight(1f), maxLines = 1) else Spacer(Modifier.weight(1f))
+    Row(modifier.fillMaxWidth().padding(start = G.gutter, end = 12.dp, top = app.aurora.touch.design.topRoom() + 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Spacer(Modifier.weight(1f))
         if (rememberOffline()?.shown == true) Box(Modifier.size(48.dp).tap(if (going > 0) "Downloads, $going on the way" else "Downloads", null) { nav.open(Page.Place(Tab.Downloads)) }, contentAlignment = Alignment.Center) {
-            Box(Modifier.size(40.dp).clip(CircleShape).background(G.veil), contentAlignment = Alignment.Center) { Icon(Icons.download, null, Modifier.size(20.dp), tint = G.ink) }
+            Box(Modifier.size(40.dp).clip(G.pill).background(G.veil), contentAlignment = Alignment.Center) { Icon(Icons.download, null, Modifier.size(20.dp), tint = G.ink) }
             if (going > 0) Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(10.dp).clip(CircleShape).background(G.accent))
         }
         Box(Modifier.size(48.dp).tap("Profile, ${env.store.profile?.name.orEmpty()}", null) { nav.to(Tab.More) }, contentAlignment = Alignment.Center) {

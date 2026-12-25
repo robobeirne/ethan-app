@@ -43,6 +43,13 @@ abstract class ScreensBase(private val device: String) {
     /** Scrolls the thing into view and, where the floating bar lies over it, a little further, as a thumb does. */
     private fun androidx.compose.ui.test.SemanticsNodeInteraction.reach(): androidx.compose.ui.test.SemanticsNodeInteraction = rule.reach(this)
 
+    /** Two thirds of a window down the page, so that a picture shows what stands below. */
+    private fun further() {
+        val page = rule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction() and androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)).onFirst()
+        val high = page.fetchSemanticsNode().size.height
+        page.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.ScrollBy) { it(0f, high * 0.66f) }
+        rule.mainClock.advanceTimeBy(1_000)
+    }
     private fun snap(name: String) {
         rule.waitForIdle()
         // The demo's pictures are drawn on another thread: let them arrive and fade in.
@@ -85,7 +92,7 @@ abstract class ScreensBase(private val device: String) {
         waitFor("Saga ·")
         rule.mainClock.advanceTimeBy(1_000)
         snap("9-road")
-        rule.onAllNodesWithText("You").onFirst().performClick()
+        rule.place("You", "Switch profile")
         waitFor("Switch profile")
         rule.onAllNodesWithText("Kids").onFirst().reach().performClick()
         waitFor("Animated")
@@ -93,11 +100,14 @@ abstract class ScreensBase(private val device: String) {
         snap("10-kids")
         rule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction() and androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)).onFirst().performScrollToNode(androidx.compose.ui.test.hasText("Studios and channels"))
         rule.mainClock.advanceTimeBy(1_000)
+        further()
         snap("11-kids-makers")
-        // The Kids page has a Films chip of its own: Home first, then the Films tab, twice, back to its Home tab.
-        rule.onAllNodesWithText("Home").onFirst().performClick()
+        // Films stands as it was left, on the road; a tap closes it, one more brings back its first part.
+        rule.place("Home", "Continue watching")
         waitFor("Continue watching")
         rule.onAllNodesWithText("Films").onFirst().performClick()
+        waitFor("Saga ·")
+        rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Films") and androidx.compose.ui.test.hasClickAction()).onFirst().performClick()
         waitFor("Best of")
         rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Films") and androidx.compose.ui.test.hasClickAction()).onFirst().performClick()
         waitFor("Genres")
@@ -108,31 +118,32 @@ abstract class ScreensBase(private val device: String) {
         snap("12-categories")
         rule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction()).onFirst().performScrollToNode(androidx.compose.ui.test.hasText("Awards"))
         rule.mainClock.advanceTimeBy(1_500)
+        further()
         snap("13-categories-awards")
         // The You page and the doors on it.
-        rule.onAllNodesWithText("You").onFirst().performClick()
+        rule.place("You", "Switch profile")
         waitFor("Coming up")
         rule.waitUntilAtLeastOneExists(hasText("unread", substring = true), 10_000)
         rule.mainClock.advanceTimeBy(1_000)
         snap("14-you")
-        rule.onAllNodesWithText("Coming up").onFirst().performClick()
+        rule.onAllNodesWithText("Coming up").onFirst().reach().performClick()
         waitFor("Shows you watch")
         rule.onNodeWithText("Everything").performClick()
         waitFor("Today")
         rule.mainClock.advanceTimeBy(1_000)
         snap("15-coming-up")
         rule.onNode(androidx.compose.ui.test.hasContentDescription("Back")).performClick()
-        rule.onAllNodesWithText("Notifications").onFirst().performClick()
+        rule.onAllNodesWithText("Notifications").onFirst().reach().performClick()
         waitFor("Mark all as read")
         rule.mainClock.advanceTimeBy(1_000)
         snap("16-notifications")
         rule.onNode(androidx.compose.ui.test.hasContentDescription("Back")).performClick()
-        rule.onAllNodesWithText("History").onFirst().performClick()
+        rule.onAllNodesWithText("History").onFirst().reach().performClick()
         waitFor("Dec")
         rule.mainClock.advanceTimeBy(1_000)
         snap("17-history")
         // A title page's sections, then a person.
-        rule.onAllNodesWithText("Home").onFirst().performClick()
+        rule.place("Home", "Continue watching")
         waitFor("Continue watching")
         rule.onAllNodesWithContentDescription("More info").onFirst().performClick()
         waitFor("Rate")
@@ -140,6 +151,7 @@ abstract class ScreensBase(private val device: String) {
         scrollTo("Cast and crew")
         snap("18-title-cast")
         scrollTo("Details")
+        further()
         snap("19-title-details")
         scrollTo("Cast and crew")
         rule.onAllNodes(androidx.compose.ui.test.hasClickAction() and androidx.compose.ui.test.hasContentDescription(" as ", substring = true)).onFirst().performClick()
@@ -147,7 +159,7 @@ abstract class ScreensBase(private val device: String) {
         rule.mainClock.advanceTimeBy(1_000)
         snap("20-person")
         // The Lounge and three of its pages.
-        rule.onAllNodesWithText("You").onFirst().performClick()
+        rule.place("You", "Switch profile")
         rule.onNodeWithText("The Lounge").performScrollTo().performClick()
         rule.waitUntilAtLeastOneExists(androidx.compose.ui.test.hasContentDescription("Badges.", substring = true), 10_000)
         rule.mainClock.advanceTimeBy(1_000)
@@ -168,7 +180,7 @@ abstract class ScreensBase(private val device: String) {
         snap("24-your-year")
         repeat(2) { rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Back")).onFirst().performClick(); rule.waitForIdle() }
         // Settings: the sections, then Playback.
-        rule.onAllNodesWithText("You").onFirst().performClick()
+        rule.place("You", "Switch profile")
         rule.onNodeWithText("Settings").performScrollTo().performClick()
         waitFor("Search settings")
         rule.mainClock.advanceTimeBy(1_000)
@@ -178,7 +190,7 @@ abstract class ScreensBase(private val device: String) {
         rule.mainClock.advanceTimeBy(1_000)
         snap("29-settings-playback")
         // My List's requests, then Search and a title the server can fetch.
-        rule.onAllNodesWithText("You").onFirst().performClick()
+        rule.place("You", "Switch profile")
         rule.onAllNodesWithText("My List").onFirst().reach().performClick()
         waitFor("Requests")
         rule.onNodeWithText("Requests").performScrollTo().performClick()

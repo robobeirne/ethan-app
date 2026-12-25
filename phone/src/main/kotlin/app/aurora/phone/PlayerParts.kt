@@ -27,11 +27,9 @@ import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -98,7 +96,7 @@ import kotlinx.coroutines.launch
 class PlayerDesk(
     /** What plays now. */
     val item: Item? = null,
-    /** Louder voices, on or off. Null where the phone has no such effect. */
+    /** Louder voices, on or off. Null where the device has no such effect. */
     val louder: Boolean? = null,
     val setLouder: (Boolean) -> Unit = {},
     /** How much later the subtitles show than their file says. Negative is earlier. */
@@ -117,6 +115,12 @@ class PlayerDesk(
     /** The other titles of a person on the server. */
     val titlesOf: suspend (String) -> List<Item> = { emptyList() },
     val image: (String?) -> String? = { it },
+    /** What plays now and the other sizes. Null for a title kept on this device. */
+    val quality: QualityDesk? = null,
+    /** Everything about a title, for its page inside the player. */
+    val about: suspend (Item) -> Item = { it },
+    val listed: (Item) -> Boolean = { it.userState?.inWatchlist == true },
+    val list: suspend (Item, Boolean) -> Unit = { _, _ -> },
 )
 
 /** A list still on its way, arrived, or failed with its words. */
@@ -166,7 +170,8 @@ internal fun EpisodesPanel(desk: PlayerDesk, onDone: () -> Unit) {
                 else Reading(at, { desk.episodes(at) }) { list ->
                     val here = list.indexOfFirst { it.id == now?.id }
                     if (list.isEmpty()) T("No episodes on your server in this season.", Type.body, Modifier.padding(8.dp))
-                    LazyColumn(state = rememberLazyListState(initialFirstVisibleItemIndex = here.coerceAtLeast(0)), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    val rows = rememberLazyListState(initialFirstVisibleItemIndex = here.coerceAtLeast(0))
+                    LazyColumn(Modifier.footFades(rows), state = rows, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         itemsIndexed(list, key = { _, e -> e.id }) { i, e -> StillRow(e, desk, here = i == here, veiled = app.aurora.touch.Roaming.hideEpisodeImages && i != here && !e.played && e.progress == null, name = e.title, under = listOfNotNull(e.episodeLabel, (e.totalSeconds / 60).toInt().takeIf { it > 0 }?.let { "$it min" }).joinToString("  ·  ")) { if (i != here) desk.play(e); onDone() } }
                     }
                 }
@@ -181,7 +186,8 @@ private const val OTHERS = Int.MIN_VALUE
 @Composable
 internal fun OthersPanel(desk: PlayerDesk, onDone: () -> Unit) = Reading("others", desk.others) { list ->
     if (list.isEmpty()) T("Nothing else begun. Films and series you start show here.", Type.body, Modifier.padding(8.dp))
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    val rows = rememberLazyListState()
+    LazyColumn(Modifier.footFades(rows), state = rows, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         itemsIndexed(list, key = { _, e -> e.id }) { _, e ->
             StillRow(e, desk, false, name = if (e.isEpisode) e.seriesTitle ?: e.title else e.title, under = e.episodeLabel?.takeIf { e.isEpisode } ?: listOfNotNull(e.year?.toString(), if (e.isSeries) "Series" else "Film").joinToString("  ·  ")) { desk.play(e); onDone() }
         }
@@ -223,7 +229,7 @@ private fun Pick(text: String, on: Boolean, onClick: () -> Unit) {
 /** Off, the minutes, or the end of what plays. */
 @Composable
 internal fun SleepPanel(desk: PlayerDesk, onDone: () -> Unit) {
-    Column(Modifier.verticalScroll(rememberScrollState())) {
+    Column(Modifier.rolls()) {
         T("The picture dims, then playback stops. Your place is saved.", Type.caption, Modifier.padding(horizontal = 8.dp, vertical = 8.dp), color = G.muted)
         fun set(v: Int?) { desk.setSleep(v); onDone() }
         ChoiceRow("Off", desk.sleep == null, "Sleep timer") { set(null) }
@@ -235,16 +241,16 @@ internal fun SleepPanel(desk: PlayerDesk, onDone: () -> Unit) {
 /** Size, colour, ground and height, each a row of choices. The film shows every change at once. */
 @Composable
 internal fun LookPanel() {
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
-        Head("Size")
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+    Column(Modifier.rolls()) {
+        Head("Size", first = true)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             val at = SUB_SIZES.indexOf(Prefs.subSize).coerceAtLeast(0)
             StepButton("A", 15, "Smaller", at > 0) { Prefs.chooseSubSize(SUB_SIZES[at - 1]) }
             T(subSizeWord(Prefs.subSize), Type.title, color = G.ink)
             StepButton("A", 25, "Larger", at < SUB_SIZES.lastIndex) { Prefs.chooseSubSize(SUB_SIZES[at + 1]) }
         }
         Head("Colour")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SUB_COLOURS.forEach { (k, word) ->
                 val on = Prefs.subColor == k
                 Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.RadioButton) { Prefs.chooseSubColor(k) }.semantics { contentDescription = "Colour: $word"; selected = on }, contentAlignment = Alignment.Center) {
@@ -260,9 +266,6 @@ internal fun LookPanel() {
         Spacer(Modifier.height(12.dp))
     }
 }
-
-@Composable
-private fun Head(text: String) = T(text, Type.meta, Modifier.padding(top = 16.dp, bottom = 8.dp).semantics { heading() }, color = G.muted)
 
 @Composable
 private fun Choices(options: List<Pair<String, String>>, now: String, group: String, onPick: (String) -> Unit) {
@@ -292,7 +295,7 @@ private fun StepButton(text: String, size: Int, name: String, on: Boolean, onCli
 @Composable
 internal fun TimingPanel(desk: PlayerDesk) {
     val haptic = LocalHapticFeedback.current
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.rolls().padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         T(SubtitleDelay.text(desk.delayMs), Type.headline, color = G.ink)
         T("Words before the speech? Move them later. Words after the speech? Move them earlier.", Type.caption, color = G.inkDim)
         SubtitleDelay.steps.chunked(2).forEach { pair ->
@@ -319,13 +322,13 @@ internal fun FindPanel(desk: PlayerDesk, onDone: () -> Unit) {
     var fault by remember { mutableStateOf<String?>(null) }
     val first = remember { SubtitleLanguages.first(java.util.Locale.getDefault().language.ifBlank { null }, desk.item?.originalLanguage) }
     val l = language
-    if (l == null) Column(Modifier.verticalScroll(rememberScrollState())) {
+    if (l == null) Column(Modifier.rolls()) {
         T("Which language?", Type.meta, Modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp), color = G.muted)
         first.forEach { c -> LeadRow(languageName(c).ifBlank { c }, null) { language = c } }
         if (!all) LeadRow("More languages", null) { all = true }
         else SubtitleLanguages.rest(first) { languageName(it) }.forEach { c -> LeadRow(languageName(c).ifBlank { c }, null) { language = c } }
     } else Column {
-        LeadRow("${languageName(l)}. Change language", null) { language = null; fault = null }
+        LeadRow("${languageName(l)}. Change language", null, back = true) { language = null; fault = null }
         fault?.let { T(it, Type.caption, Modifier.padding(horizontal = 8.dp, vertical = 4.dp), color = G.alert) }
         Reading(l, { desk.find(l) }) { found ->
             if (found.results.isEmpty()) T(found.warnings.firstOrNull() ?: "Nothing found in this language. Try another one.", Type.body, Modifier.padding(8.dp))
@@ -345,12 +348,15 @@ internal fun FindPanel(desk: PlayerDesk, onDone: () -> Unit) {
     }
 }
 
-/** The people in this title. A tap lists what else of theirs is on the server. */
+/** The people in this title. A tap lists what else of theirs is on the server; a title there opens a short page of its own. */
 @Composable
-internal fun CastPanel(faces: List<CastMember>, desk: PlayerDesk) {
+internal fun CastPanel(faces: List<CastMember>, desk: PlayerDesk, onDone: () -> Unit) {
     var who by remember { mutableStateOf<CastMember?>(null) }
+    var what by remember { mutableStateOf<Item?>(null) }
     val w = who
-    if (w == null) LazyColumn {
+    val t = what
+    if (t != null && w != null) AboutTitle(t, w.name, desk, onBack = { what = null }, onDone = onDone)
+    else if (w == null) LazyColumn {
         itemsIndexed(faces) { _, f ->
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(G.rCard)).clickable(enabled = f.personId != null, role = Role.Button) { who = f }.semantics(mergeDescendants = true) {}.padding(horizontal = 8.dp, vertical = 8.dp),
@@ -365,35 +371,74 @@ internal fun CastPanel(faces: List<CastMember>, desk: PlayerDesk) {
             }
         }
     } else Column {
-        LeadRow("Everyone in it", null) { who = null }
+        LeadRow("Everyone in it", null, back = true) { who = null }
         Row(Modifier.padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Avatar(w.name, desk.image(w.photoUrl), 64)
             Column { T(w.name, Type.lead, color = G.ink, maxLines = 1); if (w.character.isNotBlank()) T("Here as ${w.character}", Type.meta, color = G.inkDim, maxLines = 2) }
         }
         Reading(w.personId, { desk.titlesOf(w.personId.orEmpty()).filter { it.id != desk.item?.id && it.id != desk.item?.seriesId } }) { list ->
-            T(if (list.isEmpty()) "Nothing else of theirs is on your server." else "Also on your server", Type.meta, Modifier.padding(start = 8.dp, top = 8.dp, bottom = 4.dp), color = G.muted)
-            LazyColumn { itemsIndexed(list, key = { _, t -> t.id }) { _, t ->
-                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Art(desk.image(t.posterUrl), t.title, Modifier.size(40.dp, 60.dp).clip(RoundedCornerShape(G.rSmall)))
-                    Column { T(t.title, Type.label, color = G.ink, maxLines = 2); T(listOfNotNull(t.year?.toString(), if (t.isSeries) "Series" else "Film").joinToString("  ·  "), Type.caption, maxLines = 1) }
-                }
-            } }
+            Column {
+                T(if (list.isEmpty()) "Nothing else of theirs is on your server." else "Also on your server", Type.meta, Modifier.padding(start = 8.dp, top = 8.dp, bottom = 4.dp), color = G.muted)
+                LazyColumn { itemsIndexed(list, key = { _, i -> i.id }) { _, i ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(G.rCard)).clickable(role = Role.Button) { what = i }.padding(horizontal = 8.dp, vertical = 8.dp).semantics(mergeDescendants = true) {},
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Art(desk.image(i.posterUrl), i.title, Modifier.size(40.dp, 60.dp).clip(RoundedCornerShape(G.rSmall)))
+                        Column(Modifier.weight(1f)) { T(i.title, Type.label, color = G.ink, maxLines = 2); T(kindLine(i), Type.caption, maxLines = 1) }
+                        Icon(Icons.chevronRight, null, Modifier.size(22.dp), tint = G.muted)
+                    }
+                } }
+            }
         }
     }
 }
 
+private fun kindLine(i: Item) = listOfNotNull(i.year?.toString(), if (i.isSeries) "Series" else "Film").joinToString("  ·  ")
+
+/** A title met in the player: what it is, and Play. The film that runs goes on until then. */
+@Composable
+private fun AboutTitle(first: Item, from: String, desk: PlayerDesk, onBack: () -> Unit, onDone: () -> Unit) = Column(Modifier.rolls()) {
+    // The words in the list are on screen at once; the plot and the length follow.
+    var i by remember(first.id) { mutableStateOf(first) }
+    var listed by remember(first.id) { mutableStateOf(desk.listed(first)) }
+    var fault by remember(first.id) { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(first.id) { try { i = desk.about(first); listed = desk.listed(i) } catch (c: CancellationException) { throw c } catch (_: Throwable) { } }
+    LeadRow(from, null, back = true, onClick = onBack)
+    Row(Modifier.padding(horizontal = 8.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Art(desk.image(i.posterUrl), i.title, Modifier.size(96.dp, 144.dp).clip(RoundedCornerShape(G.rCard)))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            T(i.title, Type.lead, color = G.ink, maxLines = 2)
+            app.aurora.touch.design.FactsLine(i)
+            if (i.genres.isNotEmpty()) T(i.genres.take(3).joinToString(", "), Type.caption, color = G.inkDim, maxLines = 1)
+        }
+    }
+    fault?.let { T(it, Type.caption, Modifier.padding(horizontal = 8.dp, vertical = 4.dp), color = G.alert) }
+    Row(Modifier.padding(horizontal = 8.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        PillButton("Play", Icons.play, primary = true, label = "Play ${i.title}", onClick = { desk.play(i); onDone() })
+        PillButton("My List", if (listed) Icons.check else Icons.plus, label = if (listed) "Take out of My List" else "Add to My List", onClick = {
+            val to = !listed
+            listed = to; fault = null
+            scope.launch { try { desk.list(i, to) } catch (c: CancellationException) { throw c } catch (e: Throwable) { listed = !to; fault = failureText(e) } }
+        })
+    }
+    i.overview?.takeIf { it.isNotBlank() }?.let { T(it, Type.body, Modifier.padding(horizontal = 8.dp, vertical = 4.dp), maxLines = 4) }
+}
+
 /** A line that leads somewhere, with an optional second line. */
 @Composable
-internal fun LeadRow(text: String, under: String?, arrow: Boolean = true, onClick: () -> Unit) {
+internal fun LeadRow(text: String, under: String?, arrow: Boolean = true, back: Boolean = false, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(G.rCard)).clickable(role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) {}.heightIn(min = 48.dp).padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        if (back) Icon(Icons.back, null, Modifier.size(22.dp), tint = G.ink)
         Column(Modifier.weight(1f)) {
             T(text, Type.label, color = G.ink, maxLines = 2)
             if (!under.isNullOrBlank()) T(under, Type.caption, color = G.muted, maxLines = 2)
         }
-        if (arrow) Icon(Icons.chevronRight, null, Modifier.size(22.dp), tint = G.muted)
+        if (arrow && !back) Icon(Icons.chevronRight, null, Modifier.size(22.dp), tint = G.muted)
     }
 }
 

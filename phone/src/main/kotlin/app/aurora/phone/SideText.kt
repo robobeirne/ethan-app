@@ -98,7 +98,7 @@ object SubtitleLook {
 
     fun bottom(height: String): Float = when (height) { "high" -> 0.26f; "middle" -> 0.16f; else -> 0.07f }
 
-    fun dress(v: androidx.media3.ui.SubtitleView, small: Boolean) {
+    fun dress(v: androidx.media3.ui.SubtitleView, small: Boolean, upright: Boolean = false) {
         val ink = app.aurora.touch.subColour(app.aurora.touch.Prefs.subColor).let { android.graphics.Color.rgb((it.red * 255).toInt(), (it.green * 255).toInt(), (it.blue * 255).toInt()) }
         val box = app.aurora.touch.Prefs.subGround == "box"
         val edge = when (app.aurora.touch.Prefs.subGround) {
@@ -110,6 +110,7 @@ object SubtitleLook {
         // The size the viewer set wins over sizes a file carries; its italics and colours of speakers stay with the plain look only.
         v.setApplyEmbeddedFontSizes(false)
         v.setApplyEmbeddedStyles(app.aurora.touch.Prefs.subColor == "white" && !box)
-        v.setFractionalTextSize((if (small) 0.075f else androidx.media3.ui.SubtitleView.DEFAULT_TEXT_SIZE_FRACTION) * app.aurora.touch.Prefs.subSize / 100f)
+        // An upright phone's picture is half as high as one across the screen: the letters keep their size, not their share.
+        v.setFractionalTextSize((if (small) 0.075f else if (upright) 0.084f else androidx.media3.ui.SubtitleView.DEFAULT_TEXT_SIZE_FRACTION) * app.aurora.touch.Prefs.subSize / 100f)
     }
 }

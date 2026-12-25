@@ -20,9 +20,12 @@ class DesignRulesTest {
     }
 
     @Test fun sixSizesAndNoTwoAreNeighbours() {
-        assertEquals(6, Scale.SIZES.size)
-        assertEquals("the smallest a hand-held screen reads well", 14, Scale.SIZES.min())
-        Scale.SIZES.sorted().zipWithNext().forEach { (a, b) -> assertTrue("$a and $b nearly match", b >= a * 1.14f) }
+        // A phone has six, a tablet its own six: read from further away, on more paper.
+        for (scale in listOf(Scale.SIZES, Scale.ROOMY)) {
+            assertEquals(6, scale.size)
+            assertEquals("the smallest a hand-held screen reads well", 14, scale.min())
+            scale.sorted().zipWithNext().forEach { (a, b) -> assertTrue("$a and $b nearly match", b >= a * 1.14f) }
+        }
     }
 
     @Test fun everyTextSizeIsOnTheScale() {
@@ -30,10 +33,13 @@ class DesignRulesTest {
         val size = Regex("""(?<![\w.])(\d+(?:\.\d+)?)\.sp\b""")
         lines { f, n, l ->
             size.findAll(l).forEach { m ->
-                val before = l.substring(maxOf(0, m.range.first - 16), m.range.first)
-                if ("letterSpacing" in before || "lineHeight" in before) return@forEach
+                // The name the number is given to: the space between lines and letters is no text size.
+                val given = Regex("""(\w+)\s*=(?!=)""").findAll(l.substring(0, m.range.first)).lastOrNull()?.groupValues?.get(1)
+                if (given == "letterSpacing" || given == "lineHeight") return@forEach
                 seen++
-                if (m.groupValues[1].toDoubleOrNull() !in Scale.SIZES.map { it.toDouble() }) off += "${f.name}:$n ${m.value} ${l.trim().take(120)}"
+                // A size only tablets have stands where the tablet is asked for.
+                val on = if ("roomy" in l) Scale.SIZES + Scale.ROOMY else Scale.SIZES
+                if (m.groupValues[1].toDoubleOrNull() !in on.map { it.toDouble() }) off += "${f.name}:$n ${m.value} ${l.trim().take(120)}"
             }
         }
         assertTrue("the scan found the app's text: $seen", seen > 30)

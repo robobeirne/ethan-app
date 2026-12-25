@@ -1,6 +1,12 @@
 package app.aurora.touch
 
+import app.aurora.touch.design.left
+import app.aurora.touch.design.melts
+import app.aurora.touch.design.Headed
+import app.aurora.touch.design.ChipRow
+import app.aurora.touch.design.SectionTab
 import androidx.compose.foundation.background
+import app.aurora.touch.design.Chip
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -102,14 +108,14 @@ fun CategoriesScreen(start: String, width: Int) {
             add(Tile("Animation", word, BrowseFilter(type = type, genre = "Animation", title = "Animation")))
         }
     }
-    SkyBox { Column(Modifier.fillMaxSize()) {
-        BackBar("Categories")
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = G.gutter, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Chip("Films", selected = films) { kind = MOVIES }
-            Chip("Series", selected = !films) { kind = SERIES }
+    SkyBox { Headed("Categories") { Column(Modifier.fillMaxSize()) {
+        ChipRow {
+            SectionTab("Films", films) { kind = MOVIES }
+            SectionTab("Series", !films) { kind = SERIES }
             Chip("Filter everything") { nav.open(Page.Browse(BrowseFilter(type = type, title = "All ${word.lowercase()}"))) }
         }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+        val list = androidx.compose.foundation.lazy.rememberLazyListState()
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().melts { list.left() }, list) {
             // Drawn once the server's libraries are in: tiles added in front later would leave the row scrolled past them.
             item(key = "libraries") { if (libraries == null) Spacer(Modifier.height(170.dp)) else TileRow("Libraries", libraryTiles) }
             if (makers.isNotEmpty()) item(key = "makers-$kind") {
@@ -134,7 +140,7 @@ fun CategoriesScreen(start: String, width: Int) {
             }
             item(key = "end") { Spacer(Modifier.height(foot(32))) }
         }
-    } }
+    } } }
 }
 
 /** Rows Silo answers for the whole library, whatever its size: genres, decades and original languages. */
@@ -246,14 +252,15 @@ fun ListScreen(kind: String, id: String, width: Int) {
     val load = rememberLoad(kind, id, env.demo, profile) { Shelves.discovery(env.catalog, profile, true) }
     var sort by rememberSaveable(id) { mutableStateOf("foryou") }
     var choosing by remember { mutableStateOf(false) }
-    SkyBox { Column(Modifier.fillMaxSize()) {
+    val title = (load.state as? Load.Done)?.value?.list(kind, id)?.title?.let(app.aurora.silo.look.RowNames::plain).orEmpty()
+    SkyBox { Headed(title) { Column(Modifier.fillMaxSize()) {
         when (val s = load.state) {
-            Load.Waiting -> { BackBar(""); Waiting() }
-            is Load.Failed -> { BackBar(""); Problem(s.message, onRetry = load::retry) }
+            Load.Waiting -> Waiting(bones = app.aurora.touch.design.Bones.Grid)
+            is Load.Failed -> Problem(s.message, onRetry = load::retry)
             is Load.Done -> {
                 val d = s.value
                 val list = d.list(kind, id)
-                if (list == null) { BackBar(""); EmptyNote("This list is empty now", "Its titles may have left the server."); return@Column }
+                if (list == null) { EmptyNote("This list is empty now", "Its titles may have left the server."); return@Column }
                 val sorts = listOf("foryou" to "Best for you", "new" to if (kind == MOVIES) "Newest" else "Latest episode", "added" to "Recently added",
                     "title" to "A to Z", "imdb" to "IMDb score", "tmdb" to "TMDB score")
                 val asked = remember(id, d) { ListQueries.of(id, d.library, true) }
@@ -275,7 +282,6 @@ fun ListScreen(kind: String, id: String, width: Int) {
                         else -> list.items
                     })
                 }
-                BackBar(app.aurora.silo.look.RowNames.plain(list.title))
                 Column(Modifier.padding(horizontal = G.gutter)) {
                     listOfNotNull(if (asked != null) "Whole server" else titlesLabel(list.items.size), list.blurb).joinToString("  ·  ").let { T(it, Type.meta, color = G.inkDim, maxLines = 2) }
                 }
@@ -286,7 +292,7 @@ fun ListScreen(kind: String, id: String, width: Int) {
                 ChoiceSheet(if (choosing) "Sort by" else null, sorts, sort, { sort = it }) { choosing = false }
             }
         }
-    } }
+    } } }
 }
 
 private fun listCaption(item: Item, sort: String, d: app.aurora.touch.library.Discovery): String? = when (sort) {

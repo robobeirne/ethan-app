@@ -1,34 +1,33 @@
 package app.aurora.touch
 
-import app.aurora.touch.design.WordButton
-import app.aurora.touch.design.Icons
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -43,8 +42,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -64,12 +61,17 @@ import app.aurora.silo.offline.OfflineLibrary
 import app.aurora.silo.offline.OfflineRules
 import app.aurora.silo.offline.Stage
 import app.aurora.touch.design.G
+import app.aurora.touch.design.LocalRoomy
 import app.aurora.touch.design.Gap
+import app.aurora.touch.design.Headed
+import app.aurora.touch.design.Icons
 import app.aurora.touch.design.PillButton
 import app.aurora.touch.design.ProgressLine
 import app.aurora.touch.design.SkyBox
 import app.aurora.touch.design.T
 import app.aurora.touch.design.Type
+import app.aurora.touch.design.WordButton
+import app.aurora.touch.design.choice
 import app.aurora.touch.design.tap
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -103,7 +105,7 @@ private fun away(o: Offline, keys: List<String>, said: String) {
  * Why a file does not play here, in words anyone knows. The shared core names the codec ("AV1
  * video"), which helps nobody hold a phone. [ways] are what the person can do about it.
  */
-internal fun plainReason(text: String, device: String, episode: Boolean, smaller: Boolean, others: Boolean): String {
+internal fun plainReason(text: String, device: String, episode: Boolean, smaller: Boolean, others: Boolean, way: Boolean = true): String {
     val it = if (episode) "this episode's" else "this film's"
     val why = when {
         "sound" in text -> "This $device cannot play $it sound format."
@@ -111,7 +113,7 @@ internal fun plainReason(text: String, device: String, episode: Boolean, smaller
         "cannot play" in text -> "This $device cannot play $it picture format."
         else -> return text
     }
-    return why + " " + when {
+    return if (!way) why else why + " " + when {
         smaller && others -> "Pick a smaller size or another version."
         smaller -> "Pick a smaller size."
         others -> "Pick another version."
@@ -119,10 +121,31 @@ internal fun plainReason(text: String, device: String, episode: Boolean, smaller
     }
 }
 
-/** A download's line on the page, with a failure in plain words. */
-private fun lineOf(d: LocalDownload, o: Offline): String {
+/** A download's line on the page, with a failure in plain words. [way] says what to do about it, where no button does. */
+private fun lineOf(d: LocalDownload, o: Offline, way: Boolean = true): String {
     val line = OfflineRules.line(d, o.live[d.key])
-    return if (d.stage == Stage.Failed && "This device cannot" in line) plainReason(line, o.device, d.isEpisode, o.capability?.converts == true, false) else line
+    return if (d.stage == Stage.Failed && "This device cannot" in line) plainReason(line, o.device, d.isEpisode, o.capability?.converts == true, false, way) else line
+}
+
+/** The smaller copies a failed download can be asked for instead: none when the server makes none, or this was the smallest. */
+private fun smallerThan(d: LocalDownload, cap: DownloadCapability?): List<String> {
+    if (cap?.converts != true) return emptyList()
+    val made = OfflineRules.offered(cap).filter { it != DownloadCapability.ORIGINAL }
+    return if (d.quality == DownloadCapability.ORIGINAL) made else made.drop(made.indexOf(d.quality) + 1)
+}
+
+private val SIZES = listOf("Very high", "High", "Good", "Small", "Smallest")
+
+/**
+ * What a quality is called: "Best" is the file as it is, and the copies the server makes are "High",
+ * "Good" and "Small". Their numbers stand under them in small print.
+ */
+internal fun qualityWord(preset: String, cap: DownloadCapability): String {
+    if (preset == app.aurora.silo.offline.OfflineSettings.AUTO) return "Automatic"
+    if (preset == DownloadCapability.ORIGINAL) return "Best"
+    val made = OfflineRules.offered(cap).filter { it != DownloadCapability.ORIGINAL }.sortedByDescending { p -> cap.options.firstOrNull { it.preset == p }?.kbps ?: p.removeSuffix("mbps").toIntOrNull()?.times(1000) ?: 0 }
+    val names = when (made.size) { 0, 1, 2 -> SIZES.drop(2); 3 -> SIZES.drop(1); else -> SIZES }
+    return names.getOrNull(made.indexOf(preset)) ?: OfflineRules.presetName(preset, cap)
 }
 
 /** The downloads of this app, or null in the demo library and where the app has none. */
@@ -182,7 +205,8 @@ fun DownloadSheet(d: LocalDownload?, o: Offline, onPlay: ((LocalDownload) -> Uni
         if (d.active) add("pause" to "Pause")
         if (d.stage == Stage.Paused) add("resume" to "Resume the download")
         if (d.stage == Stage.Failed || d.active && d.why != app.aurora.silo.offline.Why.None) add("resume" to "Try again")
-        add("delete" to if (d.stage == Stage.Done) "Delete from this ${o.device}  ·  ${OfflineRules.size(d.bytes)}" else "Cancel the download")
+        if (d.stage == Stage.Failed) smallerThan(d, o.capability).forEach { p -> add("size:$p" to "Ask for a smaller size: " + qualityWord(p, o.capability!!) + "\n" + sizeLine(p, d, o.capability!!)) }
+        add("delete" to if (d.stage == Stage.Done) "Delete from this ${o.device}\n${OfflineRules.size(d.bytes)}" else "Cancel the download")
     }
     ChoiceSheet(nameOf(d) + "\n" + lineOf(d, o), options, null, { pick ->
         when (pick) {
@@ -190,29 +214,45 @@ fun DownloadSheet(d: LocalDownload?, o: Offline, onPlay: ((LocalDownload) -> Uni
             "pause" -> scope.launch { o.library.pause(listOf(d.key)) }
             "resume" -> scope.launch { o.library.resume(listOf(d.key)) }
             "delete" -> away(o, listOf(d.key), if (d.stage == Stage.Done) "Deleted from this ${o.device}" else "Download cancelled")
+            else -> askSmaller(o, d, pick.removePrefix("size:"))
         }
     }, onClose)
 }
 
+private fun sizeLine(preset: String, d: LocalDownload, cap: DownloadCapability): String {
+    val kbps = cap.options.firstOrNull { it.preset == preset }?.kbps
+    return listOfNotNull(if (kbps != null && d.duration > 0) "about " + OfflineRules.size(OfflineRules.estimate(kbps, d.duration).let { if (d.bytes > 0) minOf(it, d.bytes) else it }) else null, OfflineRules.presetName(preset, cap)).joinToString(" · ")
+}
+
+/** Takes the failed file's place with a smaller copy of the same title. */
+private fun askSmaller(o: Offline, d: LocalDownload, preset: String) {
+    Notice.scope.launch {
+        runCatching { o.library.add(itemOf(d), null, preset) }.onSuccess { Notice.show(started(o)) }.onFailure { Notice.show(said(it)) }
+    }
+}
+
+private fun itemOf(d: LocalDownload) = Item(d.itemId, type = if (d.isEpisode) "episode" else "movie", title = d.title, seriesTitle = d.seriesTitle, seriesId = d.contentId.takeIf { d.isEpisode }, seasonNumber = d.season, episodeNumber = d.episode, year = d.year)
+
 private fun nameOf(d: LocalDownload): String =
     if (d.isEpisode) listOfNotNull(d.episodeLabel, d.title.takeIf { it.isNotBlank() }).joinToString("  ").ifBlank { d.seriesTitle ?: "Episode" } else d.title.ifBlank { "Film" }
 
-/** The qualities to choose from, each with its size where one is known. */
+/** The qualities to choose from: a plain name, then what it is and its size in small print. */
 private fun choices(cap: DownloadCapability, original: Version?, seconds: Double, presets: List<String> = OfflineRules.offered(cap)): List<Pair<String, String>> = presets.map { p ->
     val kbps = cap.options.firstOrNull { it.preset == p }?.kbps
+    val whole = original?.fileSize?.takeIf { it > 0 }
     val size = when {
-        p == DownloadCapability.ORIGINAL -> original?.fileSize?.takeIf { it > 0 }?.let { OfflineRules.size(it) }
+        p == DownloadCapability.ORIGINAL -> whole?.let { OfflineRules.size(it) }
         // Never larger than the file it is made from.
-        kbps != null && seconds > 0 -> "about " + OfflineRules.size(OfflineRules.estimate(kbps, seconds).let { s -> original?.fileSize?.takeIf { it > 0 }?.let { minOf(it, s) } ?: s })
+        kbps != null && seconds > 0 -> "about " + OfflineRules.size(OfflineRules.estimate(kbps, seconds).let { s -> whole?.let { minOf(it, s) } ?: s })
         else -> null
     }
     val what = if (p == DownloadCapability.ORIGINAL) original?.resolution?.takeIf { it.isNotBlank() } else null
-    p to listOfNotNull(OfflineRules.presetName(p, cap), what, size).joinToString("  ·  ")
+    p to qualityWord(p, cap) + "\n" + listOfNotNull(size, OfflineRules.presetName(p, cap), what).joinToString(" · ")
 }
 
 /** The Download button on a film's page. It asks for the quality first, then shows how far the film is. */
 @Composable
-fun FilmDownload(item: Item, picked: String?) {
+fun FilmDownload(item: Item, picked: String?, modifier: Modifier = Modifier) {
     val o = rememberOffline() ?: return
     val scope = rememberCoroutineScope()
     val env = LocalEnv.current
@@ -224,12 +264,12 @@ fun FilmDownload(item: Item, picked: String?) {
     val version = item.versions.firstOrNull { it.fileId == picked } ?: item.versions.firstOrNull()
     if (d != null) {
         val live = o.live[d.key]
-        WordButton(when (d.stage) { Stage.Done -> "Downloaded"; Stage.Failed -> "Failed"; Stage.Paused -> "Paused"; else -> "On its way" }, label = spoken(d, live), onClick = { open = true }) { StageMark(d, live, 24.dp) }
+        WordButton(when (d.stage) { Stage.Done -> "Saved"; Stage.Failed -> "Failed"; Stage.Paused -> "Paused"; else -> "Getting" }, modifier, label = spoken(d, live), onClick = { open = true }) { StageMark(d, live, 24.dp) }
         DownloadSheet(d.takeIf { open }, o, onPlay = { env.start(item, PlayRequest(item.id)) }) { open = false }
         return
     }
     if (cap == null || !cap.usable || item.versions.isEmpty()) return
-    WordButton("Download", Icons.download) { asking = true }
+    WordButton("Download", Icons.download, modifier) { asking = true }
     // The size comes first: a film is anything from 2 to 60 GB.
     ChoiceSheet(if (asking) "Download ${item.title}" else null, choices(cap, version, item.totalSeconds), OfflineRules.preset(cap, o.book.settings.quality), { preset ->
         val no = o.library.misfit(version, preset, cap)
@@ -250,30 +290,70 @@ private fun started(o: Offline): String = when {
     else -> "Downloading. It goes on when you leave the app."
 }
 
-/** The Download line of a card's menu: the title is read first, for its files, then the size is asked. */
+/**
+ * The Download line of a card's menu. The sheet opens at once and says that it asks; then come the
+ * seasons of a series, or the sizes. With no answer it says so and offers to ask again.
+ */
 object DownloadAsk {
     var item by mutableStateOf<Item?>(null)
+
+    private class Found(val item: Item, val cap: DownloadCapability, val seasons: List<Season>)
 
     @Composable
     fun Sheet(of: Item) {
         val env = LocalEnv.current
         val o = rememberOffline() ?: return
-        var full by remember(of.id) { mutableStateOf<Item?>(null) }
-        LaunchedEffect(of.id) {
-            o.library.capability()
-            runCatching { env.catalog.item(of.id) }.onSuccess { full = it }.onFailure { item = null; Notice.show(said(it)) }
+        var found by remember(of.id) { mutableStateOf<Found?>(null) }
+        var problem by remember(of.id) { mutableStateOf<String?>(null) }
+        var round by remember(of.id) { mutableStateOf(0) }
+        var season by remember(of.id) { mutableStateOf<Season?>(null) }
+        var stay by remember { mutableStateOf(false) }
+        LaunchedEffect(of.id, round) {
+            problem = null
+            try {
+                val cap = o.library.capability() ?: throw SiloException(0, "Your server did not answer.")
+                val id = of.detailTarget.takeIf { of.isSeries } ?: of.id
+                val full = env.catalog.item(id)
+                found = Found(full, cap, if (full.isSeries) env.catalog.seasons(id).sortedBy { if (it.isSpecials) 9999 else it.number } else emptyList())
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { problem = said(e) }
         }
-        val it = full ?: return
-        val cap = o.capability ?: return
-        val version = it.versions.firstOrNull()
-        ChoiceSheet("Download ${it.title}", choices(cap, version, it.totalSeconds), OfflineRules.preset(cap, o.book.settings.quality), { preset ->
-            val no = o.library.misfit(version, preset, cap)
-            if (no != null) Notice.show(plainReason(no, o.device, it.isEpisode, cap.converts, it.versions.size > 1))
-            else Notice.scope.launch {
-                runCatching { o.library.add(it, version?.fileId.takeIf { preset == DownloadCapability.ORIGINAL }, preset) }
-                    .onSuccess { Notice.show(started(o)) }.onFailure { e -> Notice.show(said(e)) }
-            }
-        }) { item = null }
+        val f = found
+        val name = f?.item?.title ?: of.seriesTitle?.takeIf { of.isEpisode } ?: of.title
+        val s = season ?: f?.seasons?.singleOrNull()
+        val version = f?.item?.versions?.firstOrNull()
+        // One sheet from first to last: what is in it changes, the sheet stays.
+        ChoiceSheet(
+            "Download $name" + when {
+                f == null -> "\n" + (problem ?: "Asking your server…")
+                f.item.isSeries -> "\n" + (s?.let { seasonName(it) } ?: "Which season?")
+                else -> ""
+            },
+            when {
+                f == null -> if (problem == null) emptyList() else listOf("again" to "Try again")
+                f.item.isSeries && s == null -> f.seasons.map { "s:${it.number}" to seasonName(it) + (if (it.episodeCount > 0) "\n${it.episodeCount} episode${if (it.episodeCount == 1) "" else "s"}" else "") }
+                f.item.isSeries -> choices(f.cap, null, 0.0, OfflineRules.offered(f.cap).filter { f.cap.bulkQuality || it == DownloadCapability.ORIGINAL })
+                else -> choices(f.cap, version, f.item.totalSeconds)
+            },
+            f?.let { OfflineRules.preset(it.cap, o.book.settings.quality) },
+            { pick ->
+                when {
+                    f == null -> { stay = true; round++ }
+                    f.item.isSeries && s == null -> { stay = true; season = f.seasons.firstOrNull { "s:${it.number}" == pick } }
+                    f.item.isSeries -> Notice.scope.launch {
+                        runCatching { o.library.addSeason(f.item, s!!.number, env.catalog.episodes(f.item.id, s.number), pick) }
+                            .onSuccess { Notice.show(it ?: started(o)) }.onFailure { e -> Notice.show(said(e)) }
+                    }
+                    else -> {
+                        val no = o.library.misfit(version, pick, f.cap)
+                        if (no != null) Notice.show(plainReason(no, o.device, f.item.isEpisode, f.cap.converts, f.item.versions.size > 1))
+                        else Notice.scope.launch {
+                            runCatching { o.library.add(f.item, version?.fileId.takeIf { pick == DownloadCapability.ORIGINAL }, pick) }
+                                .onSuccess { Notice.show(started(o)) }.onFailure { e -> Notice.show(said(e)) }
+                        }
+                    }
+                }
+            },
+        ) { if (stay) stay = false else item = null }
     }
 }
 
@@ -311,9 +391,7 @@ fun SeasonDownload(series: Item, season: Season, name: String, episodes: List<It
     val left = episodes.filter { o.find(it.id) == null }
     if (!o.usable || !cap.season || left.isEmpty()) return
     var asking by remember { mutableStateOf(false) }
-    Box(Modifier.height(44.dp).clickable(role = Role.Button) { asking = true }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-        T("Download $name", Type.caption, color = G.inkDim)
-    }
+    PillButton("Download season", Icons.download, label = "Download $name", onClick = { asking = true })
     val presets = OfflineRules.offered(cap).filter { cap.bulkQuality || it == DownloadCapability.ORIGINAL }
     val seconds = left.sumOf { it.totalSeconds }
     val whole = left.map { it.versions.firstOrNull()?.fileSize ?: 0 }.let { l -> if (l.all { it > 0 }) l.sum() else 0L }
@@ -329,11 +407,14 @@ fun SeasonDownload(series: Item, season: Season, name: String, episodes: List<It
 // ---------- the page ----------
 
 /** One line of the page: a film, or a series with its episodes. */
-private class Shelf(val id: String, val title: String, val items: List<LocalDownload>, val series: Boolean)
+private class Shelf(val id: String, val title: String, val items: List<LocalDownload>, val series: Boolean) {
+    val keys = items.map { it.key }
+}
 
 /**
  * Everything of this profile's on the device: films, and series with their episodes behind them,
- * with sizes, what is on its way at the top, and Edit to delete several at once. A tap plays.
+ * with sizes, what is on its way at the top, and Edit to delete several at once. A tap plays, a
+ * hold starts choosing. A tablet keeps the storage and the buttons in a pane of their own.
  */
 @Composable
 fun DownloadsScreen(width: Int, series: String? = null) {
@@ -341,98 +422,144 @@ fun DownloadsScreen(width: Int, series: String? = null) {
     val nav = LocalNav.current
     val o = rememberOffline()
     val scope = rememberCoroutineScope()
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val chosen = remember { mutableStateListOf<String>() }
     var editing by remember { mutableStateOf(false) }
     var sheet by remember { mutableStateOf<String?>(null) }
+    var pile by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(o?.library) { o?.library?.capability() }
     val all = o?.mine.orEmpty()
     val here = if (series == null) all else all.filter { it.isEpisode && it.contentId == series }
     LaunchedEffect(here.isEmpty()) { if (here.isEmpty()) editing = false; if (series != null && here.isEmpty()) nav.back() }
 
-    fun play(d: LocalDownload) {
-        env.start(Item(d.itemId, type = if (d.isEpisode) "episode" else "movie", title = d.title, seriesTitle = d.seriesTitle, seasonNumber = d.season, episodeNumber = d.episode), PlayRequest(d.itemId))
-    }
+    fun play(d: LocalDownload) = env.start(itemOf(d), PlayRequest(d.itemId))
     fun toggle(keys: List<String>) { if (chosen.containsAll(keys)) chosen.removeAll(keys) else keys.filter { it !in chosen }.forEach { chosen += it } }
+    fun choose(keys: List<String>) { haptic.choice(); if (!editing) { editing = true; chosen.clear() }; toggle(keys) }
 
-    SkyBox { Column(Modifier.fillMaxSize()) {
-        if (series != null || LocalAsPage.current) BackBar("") else Spacer(Modifier.windowInsetsPadding(WindowInsets.statusBars).height(12.dp))
-        Row(Modifier.fillMaxWidth().padding(horizontal = G.gutter), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                T(if (series != null) here.firstOrNull()?.seriesTitle ?: "Series" else "Downloads", Type.page, maxLines = 2)
-                if (o != null && here.isNotEmpty()) T("${OfflineRules.size(o.library.used(here))} on this ${o.device}  ·  ${OfflineRules.size(o.library.free())} free", Type.meta)
-            }
-            if (here.isNotEmpty()) TextButton(onClick = { editing = !editing; chosen.clear() }) { T(if (editing) "Cancel" else "Edit", Type.label, color = G.accent) }
+    val name = if (series != null) here.firstOrNull()?.seriesTitle ?: "Series" else "Downloads"
+    val edit: (@Composable RowScope.() -> Unit)? = if (here.isEmpty()) null else ({
+        Box(Modifier.heightIn(min = 48.dp).tap(if (editing) "Cancel" else "Edit", null, "Open") { editing = !editing; chosen.clear() }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) { T(if (editing) "Cancel" else "Edit", Type.label, color = G.lit(G.accent)) }
+    })
+    val every = here.map { it.key }
+    val going = here.filter { it.key in chosen }
+    fun delete() {
+        if (o == null) return
+        val keys = going.map { it.key }
+        val size = OfflineRules.size(o.library.used(going))
+        fun gone() { editing = false; chosen.clear(); away(o, keys, if (keys.size == 1) "Deleted from this ${o.device}" else "${keys.size} downloads deleted") }
+        // One is quickly undone. Many are a decision.
+        if (keys.size == 1) gone() else Ask.put(Ask.Question("Delete ${keys.size} downloads?", "This frees $size on this ${o.device}. The titles stay on your server.",
+            listOf(Ask.Choice("Delete ${keys.size} downloads", danger = true) { gone() })))
+    }
+    // The buttons stand a clear step over the phone's bar.
+    val sole: (@Composable () -> Unit)? = if (!editing || o == null || here.isEmpty()) null else ({
+        Row(Modifier.fillMaxWidth().background(G.surface).padding(start = G.gutter, end = G.gutter, top = 12.dp, bottom = 12.dp + LocalFoot.current.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            PillButton(if (chosen.containsAll(every)) "Select none" else "Select all", onClick = { toggle(every) })
+            Spacer(Modifier.weight(1f))
+            if (going.isNotEmpty()) PillButton("Delete ${going.size} · ${OfflineRules.size(o.library.used(going))}", primary = true, onClick = ::delete)
         }
-        Gap(h = 12.dp)
-        if (o != null && here.isNotEmpty() && rememberNet(o.library) == Net.None) {
-            Box(Modifier.padding(horizontal = G.gutter).fillMaxWidth().clip(RoundedCornerShape(G.rCard)).background(G.surfaceHi).padding(horizontal = 16.dp, vertical = 8.dp)) {
-                T("You are offline. These play without a connection.", Type.label, color = G.ink)
-            }
-            Gap(h = 8.dp)
-        }
+    })
+    SkyBox { Headed(name, back = series != null, end = edit, foot = sole) {
         if (o == null || here.isEmpty()) {
             EmptyNote("No downloads yet", when {
                 o == null -> "The demo library has nothing to download."
                 o.usable -> "Tap the download button on a film or an episode. It then plays on this ${o.device} with no connection."
                 o.capability == null -> "Your server did not answer. Its films and episodes can be kept here once it does."
                 else -> "Your server does not offer downloads to this account. Ask whoever runs it."
-            })
-            return@Column
+            }, icon = Icons.download)
+            return@Headed
         }
         val shelves = if (series != null) here.sortedWith(OfflineLibrary.ORDER).map { Shelf(it.key, nameOf(it), listOf(it), false) } else here.groupBy { if (it.isEpisode) "s:" + it.contentId else it.key }
             .map { (id, l) -> Shelf(id, if (l.first().isEpisode) l.first().seriesTitle ?: "Series" else nameOf(l.first()), l.sortedWith(OfflineLibrary.ORDER), l.first().isEpisode) }
             // What is on its way or needs a hand first, then the newest.
             .sortedWith(compareBy<Shelf> { s -> if (s.items.any { it.stage != Stage.Done }) 0 else 1 }.thenByDescending { s -> s.items.maxOf { it.addedAt } })
-        LazyColumn(Modifier.weight(1f).widthIn(max = 840.dp), contentPadding = PaddingValues(bottom = if (editing) 24.dp else foot())) {
-            items(shelves, key = { it.id }) { s ->
-                val keys = s.items.map { it.key }
-                DownloadRow(s.title, s.items, s.series, o, inSeries = series != null, chosen = if (editing) chosen.containsAll(keys) else null,
-                    onMore = { sheet = keys.single() }) {
-                    val d = s.items.first()
-                    when {
-                        editing -> toggle(keys)
-                        s.series -> nav.open(Page.Downloaded(d.contentId, s.title))
-                        d.stage == Stage.Done -> play(d)
-                        else -> sheet = d.key
-                    }
+        val offline = rememberNet(o.library) == Net.None
+        val moving = here.filter { it.active }
+        val stopped = here.filter { it.stage == Stage.Paused }
+        val sum = "${OfflineRules.size(o.library.used(here))} on this ${o.device} · ${OfflineRules.size(o.library.free())} free"
+        val paned = width >= 840
+        // The words and buttons over the list on a phone, beside it on a tablet.
+        val top: @Composable () -> Unit = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (offline) Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(G.rCard)).background(G.surfaceHi).padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    T("You are offline. These play without a connection.", Type.label, color = G.ink)
+                }
+                if (!paned) T(sum, Type.meta)
+                if (!editing && (moving.size > 1 || stopped.size > 1)) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (moving.size > 1) PillButton("Pause all", Icons.pause, onClick = { scope.launch { o.library.pause(moving.map { it.key }) } })
+                    if (stopped.size > 1) PillButton("Resume all", Icons.download, onClick = { scope.launch { o.library.resume(stopped.map { it.key }) } })
                 }
             }
         }
-        if (editing) Row(Modifier.fillMaxWidth().background(G.surface).padding(horizontal = G.gutter, vertical = 8.dp).padding(bottom = LocalFoot.current.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            val every = here.map { it.key }
-            PillButton(if (chosen.containsAll(every)) "Select none" else "Select all", onClick = { toggle(every) })
-            Spacer(Modifier.weight(1f))
-            val going = here.filter { it.key in chosen }
-            if (going.isNotEmpty()) PillButton("Delete ${going.size}  ·  ${OfflineRules.size(o.library.used(going))}", primary = true, onClick = {
-                val keys = going.map { it.key }
-                val size = OfflineRules.size(o.library.used(going))
-                fun gone() { editing = false; chosen.clear(); away(o, keys, if (keys.size == 1) "Deleted from this ${o.device}" else "${keys.size} downloads deleted") }
-                // One is quickly undone. Many are a decision.
-                if (keys.size == 1) gone() else Ask.put(Ask.Question("Delete ${keys.size} downloads?", "This frees $size on this ${o.device}. The titles stay on your server.",
-                    listOf(Ask.Choice("Delete ${keys.size} downloads", danger = true) { gone() })))
-            })
+        Column(Modifier.fillMaxSize()) {
+            Row(Modifier.weight(1f)) {
+                if (paned) Column(Modifier.width(320.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = G.gutter, top = 8.dp, bottom = foot(24)), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    StorageBar(o)
+                    top()
+                }
+                val room = if (paned) width - 320 else width
+                val cols = if (room >= 720) 2 else 1
+                LazyVerticalGrid(GridCells.Fixed(cols), Modifier.weight(1f).fillMaxHeight(), contentPadding = PaddingValues(start = G.gutter - 8.dp, end = G.gutter - 8.dp, top = 4.dp, bottom = if (editing) 24.dp else foot(24)), verticalArrangement = Arrangement.spacedBy(4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (!paned) item(key = "top", span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) { top() } }
+                    items(shelves, key = { it.id }) { s ->
+                        DownloadRow(s.title, s.items, s.series, o, inSeries = series != null, chosen = if (editing) chosen.containsAll(s.keys) else null,
+                            onMore = { if (s.series) pile = s.id else sheet = s.keys.single() }, onHold = { choose(s.keys) }) {
+                            val d = s.items.first()
+                            when {
+                                editing -> toggle(s.keys)
+                                s.series -> nav.open(Page.Downloaded(d.contentId, s.title))
+                                d.stage == Stage.Done -> play(d)
+                                else -> sheet = d.key
+                            }
+                        }
+                    }
+                    if (!paned && !editing) item(key = "storage", span = { GridItemSpan(maxLineSpan) }) { Box(Modifier.padding(start = 8.dp, end = 8.dp, top = 16.dp)) { StorageBar(o) } }
+                }
+            }
+        }
+        val open = pile?.let { id -> shelves.firstOrNull { it.id == id } }
+        if (open != null) {
+            val run = open.items.filter { it.active }
+            val rest = open.items.filter { it.stage == Stage.Paused || it.stage == Stage.Failed }
+            val n = "${open.items.size} episode${if (open.items.size == 1) "" else "s"}"
+            ChoiceSheet(open.title + "\n" + n, buildList<Pair<String, String>> {
+                add("open" to "See the episodes")
+                if (run.isNotEmpty()) add("pause" to "Pause " + if (run.size == 1) "the download" else "${run.size} downloads")
+                if (rest.isNotEmpty()) add("resume" to "Go on with " + if (rest.size == 1) "the download" else "${rest.size} downloads")
+                add("delete" to "Delete $n\n${OfflineRules.size(o.library.used(open.items))}")
+            }, null, { pick ->
+                when (pick) {
+                    "open" -> nav.open(Page.Downloaded(open.items.first().contentId, open.title))
+                    "pause" -> scope.launch { o.library.pause(run.map { it.key }) }
+                    "resume" -> scope.launch { o.library.resume(rest.map { it.key }) }
+                    "delete" -> away(o, open.keys, "$n of ${open.title} deleted")
+                }
+            }) { pile = null }
         }
     } }
     if (o != null) DownloadSheet(sheet?.let { k -> all.firstOrNull { it.key == k } }, o, onPlay = ::play) { sheet = null }
 }
 
 @Composable
-private fun DownloadRow(title: String, items: List<LocalDownload>, series: Boolean, o: Offline, inSeries: Boolean, chosen: Boolean?, onMore: () -> Unit, onTap: () -> Unit) {
+private fun DownloadRow(title: String, items: List<LocalDownload>, series: Boolean, o: Offline, inSeries: Boolean, chosen: Boolean?, onMore: () -> Unit, onHold: () -> Unit, onTap: () -> Unit) {
     val d = items.first()
     val live = o.live[d.key]
     val busy = items.count { it.stage != Stage.Done }
-    val line = if (!series) lineOf(d, o) else listOfNotNull(
+    val smaller = if (!series && d.stage == Stage.Failed) smallerThan(d, o.capability) else emptyList()
+    val line = if (!series) lineOf(d, o, way = smaller.isEmpty()) else listOfNotNull(
         "${items.size} episode${if (items.size == 1) "" else "s"}", OfflineRules.size(o.library.used(items)), if (busy > 0) "$busy on the way" else null,
     ).joinToString(" · ")
     val label = (if (series) "Open $title" else if (d.stage == Stage.Done) "Play $title" else title) + ". " + line
+    var sizes by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().tap(label, null, onTap).then(if (chosen != null) Modifier.semantics { selected = chosen } else Modifier).padding(horizontal = G.gutter, vertical = 8.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(G.rCard)).then(if (chosen == true) Modifier.background(G.fill(0.12f)) else Modifier)
+            .tap(label, onHold, onTap).then(if (chosen != null) Modifier.semantics { selected = chosen } else Modifier).padding(start = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (chosen != null) { Icon(if (chosen) Icons.checkCircle else Icons.circle, null, Modifier.size(24.dp), tint = if (chosen) G.accent else G.muted); Gap(w = 12.dp) }
         // An episode shows its still, a film and a series their poster.
         val art = remember(d.key, d.assets) { if (inSeries) o.library.picture(d, "backdrop", "poster") else if (d.isEpisode) o.library.picture(d, "series_poster", "poster") else o.library.picture(d, "poster", "backdrop") }
-        Box((if (inSeries) Modifier.width(112.dp).height(63.dp) else Modifier.width(60.dp).height(90.dp)).clip(RoundedCornerShape(G.rSmall))) {
+        Box((if (inSeries) Modifier.width(128.dp).height(72.dp) else if (LocalRoomy.current) Modifier.width(96.dp).height(144.dp) else Modifier.width(72.dp).height(108.dp)).clip(RoundedCornerShape(G.rSmall))) {
             Art(art?.let { "file://$it" }, title, Modifier.fillMaxSize())
             if (chosen == null && !series && d.stage == Stage.Done) Box(Modifier.align(Alignment.Center).size(28.dp).background(Color(0x99000000), CircleShape), contentAlignment = Alignment.Center) {
                 Icon(Icons.play, null, Modifier.size(16.dp), tint = Color.White)
@@ -444,9 +571,11 @@ private fun DownloadRow(title: String, items: List<LocalDownload>, series: Boole
             T(line, Type.caption, color = if (!series && d.stage == Stage.Failed) G.alert else G.inkDim, maxLines = 3)
             if (!series && d.watched) Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.check, null, Modifier.size(12.dp), tint = G.good); Gap(w = 4.dp); T("Watched", Type.caption, color = G.inkDim) }
             if (d.stage != Stage.Done && d.stage != Stage.Failed && !series && d.bytes > 0) ProgressLine((live?.done ?: d.done).toFloat() / d.bytes, Modifier.padding(top = 8.dp).fillMaxWidth(), onArt = false)
+            if (chosen == null && smaller.isNotEmpty()) PillButton("Pick a smaller size", onClick = { sizes = true }, modifier = Modifier.padding(top = 8.dp), label = "Pick a smaller size for $title")
         }
-        if (chosen == null && !series) IconButton(onClick = onMore, Modifier.semantics { contentDescription = "Options for $title" }) { Icon(Icons.moreUp, null, tint = G.inkDim) }
+        if (chosen == null) Box(Modifier.size(48.dp).tap("Options for $title", null, onMore), contentAlignment = Alignment.Center) { Icon(Icons.moreUp, null, Modifier.size(24.dp), tint = G.inkDim) }
     }
+    if (sizes) ChoiceSheet("A smaller size\n$title", smaller.map { it to qualityWord(it, o.capability!!) + "\n" + sizeLine(it, d, o.capability!!) }, null, { askSmaller(o, d, it) }) { sizes = false }
 }
 
 /** How full the device is: this profile's downloads against what is free. */
@@ -463,7 +592,7 @@ fun StorageBar(o: Offline) {
     }
 }
 
-/** Signing out takes the downloads along, so it asks first when there are any. Returns what the button does. */
+/** Signing out needs the Silo password to come back from, and takes the downloads along: it always asks first. Returns what the button does. */
 @Composable
 fun rememberSignOut(): () -> Unit {
     val env = LocalEnv.current
@@ -482,6 +611,7 @@ fun rememberSignOut(): () -> Unit {
             Ask.put(Ask.Question("Sign out and delete the downloads?",
                 "$n download${if (n == 1) "" else "s"} on this ${o.device}, ${OfflineRules.size(o.library.used(o.book.items))} in all, ${if (n == 1) "belongs" else "belong"} to this account and ${if (n == 1) "goes" else "go"} with it.",
                 listOf(Ask.Choice("Sign out", danger = true) { leave() })))
-        } else leave()
+        } else if (!env.demo) Ask.put(Ask.Question("Sign out?", "You need your Silo name and password to come back.", listOf(Ask.Choice("Sign out", danger = true) { leave() })))
+        else leave()
     }
 }

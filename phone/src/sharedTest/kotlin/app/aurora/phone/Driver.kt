@@ -144,6 +144,9 @@ class Driver(private val name: String, scenario: String = "basic") {
     /** A tap on the picture, clear of the play button in the middle and the bars: shows or hides the controls. */
     fun tapPicture() = device.click(device.displayWidth / 2, device.displayHeight / 4)
 
+    /** On a phone held upright the film stands at the top: lays it across the screen. True when it did, and Back then stands it up again. */
+    fun acrossTheScreen(): Boolean = shows("Close the player").let { shows("Full screen") }.also { if (it) { tapControl("Full screen", opens = "Hold upright"); Thread.sleep(1_500) } }
+
     /** Pauses the film and presses Home. A film that still plays goes on in a small window instead, with its stream open. */
     fun leavePaused() {
         device.pressKeyCode(android.view.KeyEvent.KEYCODE_MEDIA_PAUSE)
@@ -176,6 +179,8 @@ class Driver(private val name: String, scenario: String = "basic") {
     fun dismissSystemDialog(): Boolean {
         // The first full-screen video brings Android's "Viewing full screen" notice, which hides the app from the test.
         device.findObject(By.text("Got it"))?.takeIf { device.findObject(By.textContains("full screen")) != null }?.let { it.click(); return true }
+        // The first film shows its touches once and waits for a tap.
+        device.findObject(By.text("Got it"))?.takeIf { device.findObject(By.textContains("Your fingers on the picture")) != null }?.let { try { it.click() } catch (_: StaleObjectException) { }; return true }
         if (device.findObject(By.textContains("isn't responding")) == null) return false
         if (device.findObject(By.textContains("$appLabel isn't responding")) != null) fail("The app stopped responding")
         // Close the stalled system app: Wait leaves it stalled, and its dialog comes back.

@@ -1,6 +1,5 @@
 package app.aurora.touch
 
-import app.aurora.touch.design.Icons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -12,6 +11,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -39,7 +39,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.aurora.silo.FeatureState
@@ -48,8 +49,12 @@ import app.aurora.silo.RequestDetail
 import app.aurora.silo.RequestMedia
 import app.aurora.silo.RequestSeason
 import app.aurora.silo.WatchlistTitle
+import app.aurora.touch.design.left
+import app.aurora.touch.design.melts
+import app.aurora.touch.design.Chip
 import app.aurora.touch.design.G
 import app.aurora.touch.design.Gap
+import app.aurora.touch.design.Icons
 import app.aurora.touch.design.PillButton
 import app.aurora.touch.design.ProgressLine
 import app.aurora.touch.design.T
@@ -71,7 +76,7 @@ fun RequestCard(title: String, posterUrl: String?, status: String?, progress: Fl
             }
         }
         Gap(h = 8.dp)
-        T(title, Type.caption, color = G.ink, maxLines = 1)
+        T(title, Type.caption, color = G.ink, maxLines = 2)
         T(status ?: "Request", Type.caption, color = if (status == null) G.accent else G.muted, maxLines = 1)
     }
 }
@@ -127,16 +132,21 @@ fun RequestSheet(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Uni
         saved = if (m.onServer || m.availability == "partially_available" || !runCatching { env.catalog.watchlistTitlesOn() }.getOrDefault(false)) null
         else runCatching { env.catalog.watchlistTitles().any { it.tmdbId == m.tmdbId && it.mediaType == m.mediaType } }.getOrNull()
     }
-    // Open in full, so the button is never under the edge; on a phone on its side the picture gives way to the words.
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = G.surface, dragHandle = null, shape = RoundedCornerShape(topStart = G.rPanel, topEnd = G.rPanel)) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.navigationBars)) {
-            Box(Modifier.fillMaxWidth().height(if (windowHigh() < 480) 104.dp else 180.dp)) {
+    // Open in full, so the button is never under the edge. Where the window is wide the picture stands at the left, the words and buttons beside it.
+    val wide = windowWide() >= 600
+    val low = windowHigh() < 480
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true), sheetMaxWidth = if (wide) 840.dp else 640.dp, containerColor = G.surface, dragHandle = null, shape = RoundedCornerShape(topStart = G.rPanel, topEnd = G.rPanel)) {
+        Box(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth()) {
+            if (wide) Art(m.posterUrl ?: m.backdropUrl, m.title, Modifier.padding(start = 24.dp, top = 24.dp, bottom = 24.dp).width(if (low) 144.dp else 240.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(G.rCard)))
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.navigationBars)) {
+            if (wide) Gap(h = 24.dp)
+            else Box(Modifier.fillMaxWidth().height(180.dp)) {
                 Art(m.backdropUrl ?: m.posterUrl, m.title, Modifier.fillMaxSize())
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to G.surface)))
-                SheetGrip(Modifier.align(Alignment.TopCenter))
             }
             Column(Modifier.padding(horizontal = 24.dp)) {
-                T(m.title, Type.page, maxLines = 2)
+                T(m.title, Type.page, Modifier.semantics { heading() }, maxLines = 3)
                 Gap(h = 4.dp)
                 val meta = listOfNotNull(m.year?.toString(), if (m.mediaType == "series") "Series" else "Film", m.voteAverage?.takeIf { it > 0 }?.let { "TMDB " + oneDecimal(it) })
                 T(meta.joinToString("  ·  "), Type.meta)
@@ -222,6 +232,9 @@ fun RequestSheet(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Uni
                 Gap(h = 24.dp)
             }
         }
+        }
+        SheetGrip(Modifier.align(Alignment.TopCenter))
+        }
     }
 }
 
@@ -252,30 +265,52 @@ fun RequestRow(title: String, line: String?, titles: List<RequestMedia>, cardWid
     }
 }
 
+/** One title in a grid of asked and saved ones. */
+private class Asked(val key: String, val title: String, val poster: String?, val status: String?, val progress: Float?, val open: () -> Unit)
+
+/**
+ * A grid of titles the library does not have. Its columns follow how many there are, so a tablet is
+ * filled and no poster stands alone; from two panes on, the first stands large at the left.
+ */
+@Composable
+private fun AskedGrid(head: String, all: List<Asked>, width: Int) {
+    val paned = width >= 840
+    val pane = (width * 0.3f).toInt().coerceIn(280, 400)
+    val rest = if (paned) all.drop(1) else all
+    val state = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    ToTop { state.animateScrollToItem(0) }
+    Row(Modifier.fillMaxSize()) {
+        if (paned) all.first().let { a ->
+            Column(Modifier.width(pane.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = G.gutter, top = 8.dp, bottom = foot(24))) {
+                T(head, Type.lead, Modifier.semantics { heading() })
+                Gap(h = 12.dp)
+                Column(Modifier.fillMaxWidth().tap(listOfNotNull(a.title, a.status).joinToString(", "), null, a.open)) {
+                    Art(a.poster, a.title, Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(G.rPanel)))
+                    Gap(h = 12.dp)
+                    T(a.title, Type.page, maxLines = 3)
+                    a.status?.let { T(it, Type.meta, maxLines = 2) }
+                    a.progress?.let { Gap(h = 12.dp); ProgressLine(it, Modifier.fillMaxWidth(), onArt = false) }
+                }
+            }
+        }
+        if (rest.isNotEmpty() || !paned) LazyVerticalGrid(
+            GridCells.Fixed(evenColumns(posterColumns(if (paned) width - pane else width).coerceAtLeast(if (paned) 3 else 1), rest.size)), Modifier.weight(1f).fillMaxHeight().melts { state.left() }, state,
+            contentPadding = PaddingValues(start = G.gutter, end = G.gutter, top = 8.dp, bottom = foot(24)),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) { items(rest, key = { it.key }) { a -> RequestCard(a.title, a.poster, a.status, a.progress, onTap = a.open) } }
+    }
+}
+
 /** My List's "Not on server" view: saved titles the library doesn't have yet. They move into My List when they arrive. */
 @Composable
 fun SavedTitlesGrid(titles: List<WatchlistTitle>, width: Int, onOpen: (WatchlistTitle) -> Unit) {
     if (titles.isEmpty()) { EmptyNote("Nothing saved yet", "Search for a title that isn't on your server, then tap Add to My List."); return }
-    LazyVerticalGrid(
-        GridCells.Fixed(posterColumns(width)), Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = G.gutter, end = G.gutter, top = 16.dp, bottom = foot(24)),
-        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        items(titles, key = { it.mediaType + it.tmdbId }) { t ->
-            RequestCard(t.title, t.posterUrl, listOfNotNull(t.year?.toString(), if (t.mediaType == "series") "Series" else "Film").joinToString(" · "), null) { onOpen(t) }
-        }
-    }
+    AskedGrid("Saved for later", titles.map { t -> Asked(t.mediaType + t.tmdbId, t.title, t.posterUrl, listOfNotNull(t.year?.toString(), if (t.mediaType == "series") "Series" else "Film").joinToString(" · "), null) { onOpen(t) } }, width)
 }
 
 /** My List's Requests view: everything this account asked for, newest first. */
 @Composable
 fun RequestsGrid(requests: List<MediaRequest>, width: Int, onOpen: (MediaRequest) -> Unit) {
     if (requests.isEmpty()) { EmptyNote("No requests yet", "Search for a title that isn't on your server, then tap Request."); return }
-    LazyVerticalGrid(
-        GridCells.Fixed(posterColumns(width)), Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = G.gutter, end = G.gutter, top = 16.dp, bottom = foot(24)),
-        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        items(requests, key = { it.id }) { r -> RequestCard(r.title.orEmpty(), r.posterUrl, r.cardText, r.download?.percent?.let { it / 100f }) { onOpen(r) } }
-    }
+    AskedGrid("Your newest request", requests.map { q -> Asked(q.id, q.title.orEmpty(), q.posterUrl, q.cardText, q.download?.percent?.let { it / 100f }) { onOpen(q) } }, width)
 }

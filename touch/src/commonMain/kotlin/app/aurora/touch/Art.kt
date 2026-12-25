@@ -1,32 +1,63 @@
 package app.aurora.touch
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.aurora.touch.design.DemoArt
 import app.aurora.touch.design.DemoLogo
 import app.aurora.touch.design.DemoScenes
+import app.aurora.touch.design.LocalStill
+import app.aurora.touch.design.Subject
 import app.aurora.touch.design.T
+import app.aurora.touch.design.grey
 import app.aurora.touch.design.Type
 import coil3.compose.AsyncImage
-import coil3.compose.SubcomposeAsyncImage
+import coil3.compose.AsyncImagePainter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
-/** The average colour of a loaded picture, for the aurora to follow. Null when it cannot be read. */
-expect fun moodOf(image: coil3.Image): Color?
+/** [w] by [h] samples of a loaded picture, ARGB, row by row. Null when it cannot be read. */
+expect fun samplesOf(image: coil3.Image, w: Int, h: Int): IntArray?
+
+/** The mean of a picture's samples, for the aurora to follow. */
+internal fun meanOf(px: IntArray): Color {
+    var r = 0L; var g = 0L; var b = 0L
+    for (c in px) { r += (c shr 16) and 0xFF; g += (c shr 8) and 0xFF; b += c and 0xFF }
+    val n = px.size.coerceAtLeast(1)
+    return Color((r / n).toInt(), (g / n).toInt(), (b / n).toInt())
+}
+
+/** What a big picture tells the page it stands on, once it is in: its colour, and where its subject is, in shares of the picture. */
+class Seen(val mood: Color?, val subject: Offset?)
+
+/** How long a picture takes to come up through the colours that held its place. */
+private const val FADE = 200
 
 /**
  * A picture from the server, or the demo library's own drawing. While a picture loads, when it
  * fails and when there is none, the title stands on two colours of its own; [placeholder] puts a
- * plain colour there instead. [onMood] hears the picture's colour once it is in.
+ * plain colour there instead. The picture then comes up through it, at once when it was at hand
+ * already. [onSeen] hears its colour and its subject just before it shows. In a black and white look
+ * it is grey; a card that colours its own picture under a finger says [grey] itself.
  */
 @Composable
 fun Art(
@@ -37,34 +68,40 @@ fun Art(
     alignment: Alignment = Alignment.Center,
     placeholder: Color? = null,
     logo: Boolean = false,
-    onMood: ((Color) -> Unit)? = null,
+    grey: Boolean = app.aurora.touch.design.G.mono,
+    onSeen: ((Seen) -> Unit)? = null,
 ) {
+    @Suppress("NAME_SHADOWING") val modifier = modifier.then(if (grey) Modifier.grey() else Modifier)
     if (url != null && url.startsWith("demo:")) {
         if (logo || url.startsWith("demo:logo/")) DemoLogo(url.substringAfter('/').substringAfter('/'), modifier, alignLeft = alignment != Alignment.BottomCenter && alignment != Alignment.Center)
         else {
-            if (onMood != null) androidx.compose.runtime.LaunchedEffect(url) { DemoScenes.mood(url)?.let { onMood(Color(it)) } }
+            if (onSeen != null) LaunchedEffect(url) { onSeen(Seen(DemoScenes.mood(url)?.let { Color(it) }, DemoScenes.subject(url))) }
             DemoArt(url, modifier, scale)
         }
         return
     }
     val real = url?.takeIf { it.startsWith("http://") || it.startsWith("https://") || it.startsWith("file://") }
-    val stand: @Composable () -> Unit = { if (placeholder != null) Box(Modifier.fillMaxSize().background(placeholder)) else Stand(title, Modifier.fillMaxSize()) }
+    val stand: @Composable () -> Unit = { if (placeholder != null) { if (placeholder != Color.Transparent) Box(Modifier.fillMaxSize().background(placeholder)) } else Stand(title, Modifier.fillMaxSize()) }
     if (real == null) { Box(modifier) { stand() }; return }
-    if (placeholder == Color.Transparent) {
-        AsyncImage(real, null, modifier, contentScale = scale, alignment = alignment,
-            onSuccess = { s -> onMood?.let { f -> moodOf(s.result.image)?.let(f) } })
-        return
+    val still = LocalStill.current
+    var done by remember(real) { mutableStateOf<AsyncImagePainter.State.Success?>(null) }
+    val up = remember(real) { Animatable(0f) }
+    val held = done?.result?.dataSource?.let { it == coil3.decode.DataSource.MEMORY_CACHE } == true
+    val tell by rememberUpdatedState(onSeen)
+    LaunchedEffect(done) {
+        val image = done?.result?.image ?: return@LaunchedEffect
+        if (tell != null) {
+            val known = Subject.known(real)
+            if (known != null) tell?.invoke(known)
+            else withContext(Dispatchers.Default) { runCatching { samplesOf(image, Subject.W, Subject.H) }.getOrNull()?.let { px -> Seen(meanOf(px), Subject.find(px)) } }
+                ?.let { Subject.keep(real, it); tell?.invoke(it) }
+        }
+        if (held || still) up.snapTo(1f) else up.animateTo(1f, tween(FADE))
     }
-    SubcomposeAsyncImage(
-        model = real,
-        contentDescription = null,
-        contentScale = scale,
-        alignment = alignment,
-        modifier = modifier,
-        loading = { stand() },
-        error = { stand() },
-        onSuccess = { s -> onMood?.let { f -> moodOf(s.result.image)?.let(f) } },
-    )
+    Box(modifier) {
+        if (!held && up.value < 1f) stand()
+        AsyncImage(real, null, Modifier.fillMaxSize().graphicsLayer { alpha = if (held && onSeen == null) 1f else up.value }, contentScale = scale, alignment = alignment, onSuccess = { done = it })
+    }
 }
 
 /** The same two colours for the same title every time, so a card keeps its look between visits. */

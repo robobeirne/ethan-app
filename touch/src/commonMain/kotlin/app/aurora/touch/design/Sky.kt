@@ -13,6 +13,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.layout.layout
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -109,11 +113,11 @@ object Aurora {
  * first-run screens. Another look paints its own scene here, or none.
  */
 @Composable
-fun Sky(modifier: Modifier = Modifier.fillMaxSize(), follow: Boolean = false, drift: Boolean = false, strength: Float = 1f, stars: Boolean = drift, tint: Color? = null, look: Palette = G, low: androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp(0f)) {
+fun Sky(modifier: Modifier = Modifier.fillMaxSize(), follow: Boolean = false, drift: Boolean = false, strength: Float = 1f, stars: Boolean = drift, tint: Color? = null, look: Palette = G) {
     when (look.scene) {
         Scene.Aurora -> {}
-        Scene.Plain -> { Canvas(modifier) { drawRect(look.ground) }; return }
-        else -> { SceneGround(look, modifier, low); return }
+        Scene.Plain -> { if (look.worn == Worn.Stage && look.spec.id != Look.now.spec.id) EveningLight(look, modifier) else Canvas(modifier) { drawRect(look.ground) }; return }
+        else -> { SceneGround(look, modifier); return }
     }
     val lit = if (follow && Aura.on && Aura.lit) Aura.color else null
     // The near curtain is always the app's own green. The far one takes the artwork's colour when that is a
@@ -137,17 +141,6 @@ fun Sky(modifier: Modifier = Modifier.fillMaxSize(), follow: Boolean = false, dr
     }
 }
 
-/** The northern light over the top of a picture, as if it were taken under it: the app's own mark on Home. */
-@Composable
-fun LightOver(modifier: Modifier = Modifier) {
-    if (G.spec.scene != Scene.Aurora) return
-    Canvas(modifier.fillMaxSize().graphicsLayer()) {
-        val h = min(size.height, size.width * 0.62f)
-        curtain(Aurora.far, Lights.ice, 0.34f, 0f, 1.12f, h)
-        curtain(Aurora.near, Lights.green, 0.46f, 0f, 1.10f, h)
-    }
-}
-
 private fun DrawScope.curtain(mask: ImageBitmap, color: Color, alpha: Float, shift: Float, stretch: Float, height: Float) {
     val w = size.width * stretch
     val x = (size.width - w) / 2f + shift * size.width
@@ -158,10 +151,33 @@ private fun DrawScope.curtain(mask: ImageBitmap, color: Color, alpha: Float, shi
     )
 }
 
+/** How far the rail lies over the page: the sky runs on under it. */
+val LocalRail = staticCompositionLocalOf { 0 }
+
+/** As wide as the window: what a page lies on reaches under the rail beside it. */
+internal fun Modifier.underRail(rail: Int): Modifier = if (rail == 0) this else layout { m, c ->
+    val more = rail.dp.roundToPx()
+    // In a list there is no end to the height: the picture says its own.
+    val p = m.measure(c.copy(minWidth = c.maxWidth + more, maxWidth = c.maxWidth + more))
+    layout(c.maxWidth, p.height) { p.place(-more, 0) }
+}
+
 /** A page on the sky: the ground first, then [content]. */
 @Composable
-fun SkyBox(modifier: Modifier = Modifier, follow: Boolean = false, drift: Boolean = false, tint: Color? = null, low: androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp(0f), content: @Composable BoxScope.() -> Unit) {
+fun SkyBox(modifier: Modifier = Modifier, follow: Boolean = false, drift: Boolean = false, tint: Color? = null, content: @Composable BoxScope.() -> Unit) {
     // Under a page of words the road stands back; under pictures it shows in full.
-    val hush = if (follow || drift) null else when (G.scene) { Scene.Horizon -> G.ground.copy(alpha = 0.76f); Scene.Blinds -> G.ground.copy(alpha = 0.45f); else -> null }
-    Box(modifier.fillMaxSize()) { Sky(follow = follow, drift = drift, strength = if (drift) 1.35f else 1f, tint = tint, low = low); if (hush != null) Box(Modifier.matchParentSize().background(hush)); content() }
+    val hush = if (follow || drift) null else when (G.scene) { Scene.Horizon -> G.ground.copy(alpha = 0.76f); Scene.Blinds -> G.ground.copy(alpha = 0.45f); Scene.Aurora -> G.ground.copy(alpha = 0.35f); else -> null }
+    val place = remember { HeadPlace() }
+    val land = LocalLanding.current
+    val rail = LocalRail.current
+    Box(modifier.fillMaxSize()) {
+        // While a picture flies here it crosses the ground below this page, which wears the same sky.
+        Box(Modifier.fillMaxSize().underRail(rail).graphicsLayer { alpha = if (land?.aloft?.invoke() == true) 0f else 1f }) {
+            Sky(follow = follow, drift = drift, strength = if (drift) 1.35f else 1f, tint = tint)
+            if (hush != null) Box(Modifier.matchParentSize().background(hush))
+        }
+        SceneSign { place.sign() }
+        CompositionLocalProvider(LocalHeadPlace provides place) { content() }
+        SceneHem(Modifier.underRail(rail))
+    }
 }

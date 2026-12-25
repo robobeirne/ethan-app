@@ -14,6 +14,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
@@ -46,7 +47,7 @@ abstract class WaysBase(private val device: String) {
     @After fun away() = app.aurora.touch.clearTheTable()
 
     private fun words(t: String) = hasText(t, substring = true) or hasContentDescription(t, substring = true)
-    private fun waitFor(t: String) = rule.waitUntilAtLeastOneExists(words(t), 10_000)
+    private fun waitFor(t: String) = rule.orPicture(this) { rule.waitUntilAtLeastOneExists(words(t), 10_000) }
     private fun waitGone(t: String) = rule.waitUntil(10_000) { rule.onAllNodes(words(t)).fetchSemanticsNodes().isEmpty() }
     private fun shows(m: SemanticsMatcher) = rule.onAllNodes(m).fetchSemanticsNodes().isNotEmpty()
     private fun tap(m: SemanticsMatcher) { rule.onAllNodes(m and hasClickAction()).onFirst().performSemanticsAction(SemanticsActions.OnClick); rule.waitForIdle() }
@@ -62,7 +63,12 @@ abstract class WaysBase(private val device: String) {
         waitFor("Try the demo library"); tap("Try the demo library")
         waitFor(who); tap(who); waitFor(then)
     }
-    private fun toYou() { tap("You"); waitFor("Switch profile") }
+    /** Presses [m] on the page itself: a tablet's rail holds some of the same places at the left. */
+    private fun onThePage(m: SemanticsMatcher) {
+        val all = rule.onAllNodes(m and hasClickAction()); val at = all.fetchSemanticsNodes().map { it.boundsInRoot.left }
+        all[at.indexOf(at.max())].performSemanticsAction(SemanticsActions.OnClick)
+    }
+    private fun toYou() = rule.place("You", "Switch profile")
     private fun settings(page: String) {
         toYou(); find("Settings"); tap(hasText("Settings")); waitFor("Search settings")
         rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText(page) and hasClickAction()); rule.waitForIdle(); tap(hasText(page))
@@ -87,17 +93,19 @@ abstract class WaysBase(private val device: String) {
         rule.waitUntilAtLeastOneExists(dots, 10_000)
         val name = rule.onAllNodes(dots).onFirst().fetchSemanticsNode().config[SemanticsProperties.ContentDescription].first()
         fun left() = shows(hasContentDescription(name))
-        // A real touch, so the app knows where the finger was and keeps its notice off that row.
-        val card = rule.onAllNodes(hasContentDescription(name) and hasClickAction()).onFirst()
-        val row = card.fetchSemanticsNode().boundsInRoot
-        card.performClick(); rule.waitForIdle()
+        rule.onAllNodes(hasContentDescription(name) and hasClickAction()).onFirst().performClick(); rule.waitForIdle()
         waitFor("Remove from Continue watching")
         tap(hasText("Remove from Continue watching"))
         waitFor("Undo")
         rule.waitUntil(5_000) { rule.waitForIdle(); !left() }
         snap("undo")
         val notice = rule.onAllNodes(hasText("Undo")).onFirst().fetchSemanticsNode().boundsInRoot
-        assertFalse("the notice $notice covers the row at $row", notice.top < row.bottom + row.height * 2 && notice.bottom > row.top)
+        // It stands low, near the thumb, over the bar and clear of it, and never on what is at the top of the page.
+        val root = rule.onRoot().fetchSemanticsNode().boundsInRoot
+        assertTrue("the notice $notice stands in the lower quarter", notice.top > root.height * 0.75f)
+        rule.onAllNodes((hasText("Films") or hasContentDescription("Films")) and hasClickAction()).onFirst().fetchSemanticsNode().boundsInRoot.let { bar ->
+            assertFalse("the notice $notice covers the bar $bar", device == "phone" && notice.bottom > bar.top)
+        }
         waitFor("Undo"); tap("Undo")
         rule.waitUntil(5_000) { rule.waitForIdle(); left() }
     }
@@ -106,7 +114,7 @@ abstract class WaysBase(private val device: String) {
         into(); toYou()
         for (place in listOf("My List", "International", "Kids", "The Lounge", "Settings")) {
             if (!shows(hasText(place) and hasClickAction())) find(place)
-            rule.onAllNodes((hasText(place) or hasContentDescription(place)) and hasClickAction()).onLast().performSemanticsAction(SemanticsActions.OnClick)
+            onThePage(hasText(place) or hasContentDescription(place))
             rule.waitForIdle(); rule.mainClock.advanceTimeBy(800); rule.waitForIdle()
             waitGone("Switch profile")
             rule.waitUntilAtLeastOneExists(hasContentDescription("Back"), 10_000)
@@ -137,10 +145,12 @@ abstract class WaysBase(private val device: String) {
     @Test fun emptyPagesSayWhatToDo() {
         into(); tap("Search"); waitFor("Browse by genre")
         rule.onAllNodes(hasSetTextAction()).onFirst().performTextInput("qqzx"); waitFor("on your server"); snap("empty-search")
-        toYou(); tap(hasContentDescription("My List", substring = true)); waitFor("Hidden")
-        tap("Hidden"); rule.mainClock.advanceTimeBy(800); snap("empty-hidden")
+        toYou(); find("My List"); onThePage(hasText("My List", substring = true)); waitFor("Collections")
         tap("Collections"); rule.mainClock.advanceTimeBy(800); snap("collections")
-        tap("Watched"); rule.mainClock.advanceTimeBy(800); snap("watched")
+        // What was watched and what was hidden stand together, on History.
+        toYou(); find("History"); tap(hasText("History", substring = true)); waitFor("Hidden")
+        rule.mainClock.advanceTimeBy(800); snap("watched")
+        tap("Hidden"); waitFor("Nothing hidden"); rule.mainClock.advanceTimeBy(800); snap("empty-hidden")
     }
 
     @Test fun everySettingIsFoundByItsNameAndStandsOnItsPage() {

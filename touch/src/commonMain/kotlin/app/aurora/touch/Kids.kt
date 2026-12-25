@@ -1,6 +1,11 @@
 package app.aurora.touch
 
+import app.aurora.touch.design.ChipRow
+import app.aurora.touch.design.SectionTab
+import app.aurora.touch.design.OverHead
+import app.aurora.touch.design.PicturePage
 import app.aurora.touch.design.Icons
+import app.aurora.touch.design.Chip
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -62,20 +67,16 @@ fun KidsScreen(width: Int) {
     val load = rememberLoad(type, cut, env.demo, profile, memo = "kids:$type:$cut:${env.demo}:$profile") { kidsPage(env.catalog, profile, type, cut) }
     val open: (Door) -> Unit = { d -> d.way?.let(nav::go) ?: d.filter?.let { nav.open(Page.Browse(it)) } }
     val header: @Composable () -> Unit = {
-        Column(Modifier.padding(bottom = 8.dp)) {
-            PlaceHead("Kids")
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Chip("Films", selected = films) { films = true }
-                Chip("Series", selected = !films) { films = false }
-                Spacer(Modifier.width(4.dp))
-                // Cartoons apart from titles with people in them. A second press shows both again.
-                for (c in listOf(KidsCut.Animated, KidsCut.Live)) Chip(c.chip, selected = cut == c) { cut = if (cut == c) KidsCut.All else c }
-            }
-        }
+        OverHead("Kids") { ChipRow {
+            SectionTab("Films", films) { films = true }
+            SectionTab("Series", !films) { films = false }
+            // Cartoons apart from titles with people in them. A second press shows both again.
+            for (c in listOf(KidsCut.Animated, KidsCut.Live)) Chip(c.chip, selected = cut == c) { cut = if (cut == c) KidsCut.All else c }
+        } }
     }
     SkyBox {
         when (val s = load.state) {
-            Load.Waiting -> Column(Modifier.fillMaxSize()) { header(); Waiting() }
+            Load.Waiting -> Box(Modifier.fillMaxSize()) { Waiting(bones = app.aurora.touch.design.Bones.Home); header() }
             is Load.Failed -> Column(Modifier.fillMaxSize()) { header(); Problem(s.message, onRetry = load::retry) }
             is Load.Done -> KidsBody(s.value, type, word, cut, width, header, open)
         }
@@ -102,7 +103,9 @@ private fun KidsBody(page: KidsPage, type: String, word: String, cut: KidsCut, w
     val card = cardWidthDp(width).dp
     val allTitle = "All ${cut.word.lowercase()}kids ${word.lowercase()}"
     CompositionLocalProvider(LocalTopTen provides emptyMap()) {
-        LazyColumn(Modifier.fillMaxSize()) {
+        val list = androidx.compose.foundation.lazy.rememberLazyListState()
+        ToTop { list.animateScrollToItem(0) }
+        PicturePage("Kids", list) { m -> LazyColumn(m, state = list) {
             item(key = "billboard") {
                 Box {
                     if (featured != null) Billboard(featured, width, head = 152.dp) else Spacer(Modifier.height(140.dp))
@@ -130,7 +133,7 @@ private fun KidsBody(page: KidsPage, type: String, word: String, cut: KidsCut, w
             )
             kidsRows(rows, mids, word, card, open)
             item(key = "end") { Spacer(Modifier.height(foot(32))) }
-        }
+        } }
     }
 }
 

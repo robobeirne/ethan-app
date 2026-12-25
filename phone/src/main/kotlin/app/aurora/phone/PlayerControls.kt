@@ -1,11 +1,16 @@
 package app.aurora.phone
 
-import app.aurora.touch.design.Icons
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -13,31 +18,17 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.border
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.unit.Constraints
-import app.aurora.silo.CastMember
-import app.aurora.silo.Trickplay
-import app.aurora.silo.lounge.SubtitleDelay
-import app.aurora.touch.Avatar
-import app.aurora.touch.design.notch
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -47,50 +38,74 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.aurora.silo.CastMember
 import app.aurora.silo.Chapter
+import app.aurora.silo.Trickplay
+import app.aurora.touch.Art
+import app.aurora.touch.Avatar
 import app.aurora.touch.design.G
+import app.aurora.touch.design.Icons
+import app.aurora.touch.design.LocalStill
+import app.aurora.touch.design.Motion
 import app.aurora.touch.design.T
 import app.aurora.touch.design.Type
+import app.aurora.touch.design.notch
 
 /*
  * The phone player's own controls, drawn in the app's look in place of Media3's stock bar. The layout
@@ -132,6 +147,12 @@ data class ChromeState(
     val smallWindow: Boolean = false,
     /** Other titles can be opened from here: not in a channel or a shuffle. */
     val others: Boolean = true,
+    /** The film's own lettering. It stands in place of the name while the film rests. */
+    val logo: String? = null,
+    /** "1080p": what arrives now. Null for a title kept on this device, which has one quality only. */
+    val quality: String? = null,
+    /** The screen was laid on its side by a tap, not by the hand: a tap also stands it up again. */
+    val laid: Boolean = false,
 ) {
     /** The chapter playing now, by its place in the list. */
     val chapterNow: Int get() = chapters.indexOfLast { positionMs >= (it.start * 1000).toLong() }
@@ -141,7 +162,7 @@ data class ChromeState(
 data class TrackChoice(val label: String, val chosen: Boolean, val described: Boolean = false, val pick: () -> Unit)
 
 enum class ChromePanel(val title: String) {
-    Tracks("Sound and subtitles"), Chapters("Chapters"), Speed("Speed"), Episodes("Episodes"), Others("More to watch"), Sleep("Sleep timer"),
+    Tracks("Sound and subtitles"), Quality("Quality"), Chapters("Chapters"), Speed("Speed"), Episodes("Episodes"), Others("More to watch"), Sleep("Sleep timer"),
     Look("How subtitles look"), Timing("Subtitle timing"), Find("Find subtitles"), Cast("Who is in it"),
 }
 
@@ -157,6 +178,8 @@ class ChromeActions(
     val next: () -> Unit = {},
     val lock: () -> Unit = {},
     val smallWindow: () -> Unit = {},
+    /** From an upright screen to one that lies on its side, and back. */
+    val lay: (Boolean) -> Unit = {},
     /** A finger drawn up or down the picture: the left half is light, the right half sound. [by] is a share of the height, up is more. */
     val level: (left: Boolean, by: Float) -> Unit = { _, _ -> },
     val levelDone: () -> Unit = {},
@@ -178,38 +201,57 @@ fun clockText(ms: Long): String {
     return if (h > 0) "$h:${m.toString().padStart(2, '0')}:${sec.toString().padStart(2, '0')}" else "$m:${sec.toString().padStart(2, '0')}"
 }
 
+/** How long after a jump the next single tap at the same side still jumps. */
+private const val RUN_MS = 700L
+
 /**
- * The picture's touch layer: under the controls, over the video. Taps toggle the controls, double
- * taps on the outer thirds jump, a pinch out fills the screen and a pinch in fits the whole picture.
- * A finger drawn up or down sets the light on the left half and the sound on the right.
+ * The picture's touch layer: under the controls, over the video. A tap runs [toggle]. A double tap at
+ * a side jumps, and each quick tap after it jumps again. A pinch out fills the screen, a pinch in
+ * fits the whole picture. A finger drawn up or down sets the light on the left half and the sound on
+ * the right; one held down plays at twice the speed.
  */
 fun Modifier.pictureGestures(filled: () -> Boolean, toggle: () -> Unit, actions: ChromeActions): Modifier = this
     .pointerInput(Unit) {
         var left = false
         var counts = false
         detectVerticalDragGestures(
-            // The edges belong to the phone: its own bars come in from there.
+            // The edges belong to the device: its own bars come in from there.
             onDragStart = { at -> left = at.x < size.width / 2f; counts = at.y > size.height * 0.1f && at.y < size.height * 0.92f },
             onDragEnd = { if (counts) actions.levelDone() }, onDragCancel = { if (counts) actions.levelDone() },
         ) { change, by -> if (counts && !change.isConsumed) { change.consume(); actions.level(left, -by / (size.height * 0.75f)) } }
     }
     .pointerInput(Unit) {
-        var held = false
-        detectTapGestures(
-            onLongPress = { held = true; actions.hold(true) },
-            onPress = { tryAwaitRelease(); if (held) { held = false; actions.hold(false) } },
-            onTap = { toggle() },
-            onDoubleTap = { at ->
-                when {
-                    at.x < size.width / 3f -> actions.back()
-                    at.x > size.width * 2f / 3f -> actions.forward()
-                    else -> toggle()
+        var run = 0 // -1 while taps go back, 1 while they go on
+        var last = 0L
+        fun jump(side: Int, at: Long) { run = side; last = at; if (side < 0) actions.back() else actions.forward() }
+        awaitEachGesture {
+            val down = awaitFirstDown()
+            val side = when { down.position.x < size.width / 3f -> -1; down.position.x > size.width * 2f / 3f -> 1; else -> 0 }
+            val goesOn = run != 0 && side == run && down.uptimeMillis - last <= RUN_MS
+            run = 0
+            var held = false
+            val up = try { withTimeout(viewConfiguration.longPressTimeoutMillis) { waitForUpOrCancellation() } } catch (_: PointerEventTimeoutCancellationException) { held = true; null }
+            if (held) {
+                actions.hold(true)
+                try { do { val e = awaitPointerEvent() } while (e.changes.any { it.pressed }) } finally { actions.hold(false) }
+                return@awaitEachGesture
+            }
+            if (up == null) return@awaitEachGesture
+            up.consume()
+            when {
+                goesOn -> jump(side, up.uptimeMillis)
+                // Nothing to wait for in the middle: the answer comes at once.
+                side == 0 -> toggle()
+                else -> {
+                    val second = withTimeoutOrNull(viewConfiguration.doubleTapTimeoutMillis) { awaitFirstDown() }
+                    if (second == null) toggle()
+                    else waitForUpOrCancellation()?.let { it.consume(); jump(side, it.uptimeMillis) }
                 }
-            },
-        )
+            }
+        }
     }
     .pointerInput(Unit) {
-        // Inner to the tap detector, so it sees the fingers first and can claim a pinch before it reads as a tap.
+        // Inner to the tap detector, so it sees the fingers first and claims a pinch before it reads as a tap.
         awaitEachGesture {
             awaitFirstDown(requireUnconsumed = false)
             var zoom = 1f
@@ -230,188 +272,260 @@ fun Modifier.pictureGestures(filled: () -> Boolean, toggle: () -> Unit, actions:
         }
     }
 
-/** The bars over the picture. The sheet is apart, so cards such as Next Up sit between the two. */
-@Composable
-fun PlayerControls(state: ChromeState, visible: Boolean, actions: ChromeActions, onPanel: (ChromePanel?) -> Unit) {
-    var scrubbing by remember { mutableStateOf(false) }
-    AnimatedVisibility(visible, Modifier.fillMaxSize(), enter = fadeIn(), exit = fadeOut()) {
-        // While the thumb moves the time, the small picture has the middle to itself.
-        val calm by animateFloatAsState(if (scrubbing) 0f else 1f, label = "calm")
-        Box(
-            // Dim all of it, not only the edges: the middle buttons are white, and so is a snow scene.
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(0f to Color(0xCC000000), 0.32f to Color(0x73000000), 0.6f to Color(0x73000000), 1f to Color(0xE0000000)),
-            ),
-        ) {
-            TopBar(state, actions, onPanel, Modifier.align(Alignment.TopStart).graphicsLayer { alpha = calm })
-            Middle(state, actions, Modifier.align(Alignment.Center).graphicsLayer { alpha = calm })
-            BottomBar(state, actions, onPanel, Modifier.align(Alignment.BottomCenter)) { scrubbing = it }
-        }
-    }
-}
-
 /** Every line starts and ends here: the cross, the clock and the first button share one edge. */
 internal val EDGE = 20.dp
 
+/** What a thumb needs: a phone in two hands, or a tablet that is held further away. */
+internal class Reach(val big: Boolean) {
+    val play = if (big) 116.dp else 80.dp
+    val jump = if (big) 96.dp else 64.dp
+    val arrow = if (big) 66.dp else 42.dp
+    val gap = if (big) 72.dp else 64.dp
+    val button = if (big) 56.dp else 48.dp
+    val icon = if (big) 26.dp else 22.dp
+    val edge = if (big) 32.dp else EDGE
+}
+
+/** Drawn into the picture's edges and behind the middle, so white reads on snow and the film stays lit. */
+private fun DrawScope.shades(rests: Boolean) {
+    // Resting, the lettering and the faces stand lower than one line of words: the shade follows them down.
+    val down = size.height * if (rests) 0.44f else 0.34f
+    drawRect(Brush.verticalGradient(0f to Color(0xB8000000), 0.45f to Color(if (rests) 0x99000000 else 0x73000000), 0.75f to Color(0x2E000000), 1f to Color.Transparent, endY = down), size = Size(size.width, down))
+    val from = size.height * 0.52f
+    drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color(0x73000000), 1f to Color(0xD9000000), startY = from, endY = size.height), topLeft = Offset(0f, from), size = Size(size.width, size.height - from))
+    val r = size.width * 0.34f
+    scale(1f, 0.62f, center) { drawCircle(Brush.radialGradient(0f to Color(0x7A000000), 0.4f to Color(0x66000000), 0.65f to Color(0x38000000), 0.85f to Color(0x12000000), 1f to Color.Transparent, center = center, radius = r), r) }
+}
+
+/** The bars over the picture. The panel is apart, so cards such as Next Up sit between the two. */
 @Composable
-private fun TopBar(state: ChromeState, actions: ChromeActions, onPanel: (ChromePanel?) -> Unit, modifier: Modifier) {
-    Column(modifier.fillMaxWidth().safeDrawingPadding().padding(top = 8.dp)) {
-        Row(
-            // The cross sits 11 dp inside its touch target.
-            Modifier.fillMaxWidth().padding(start = EDGE - 11.dp, end = EDGE - 11.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            RoundButton(Icons.close, "Close the player", 48.dp, onClick = actions.close)
-            Column(Modifier.weight(1f)) {
-                T(state.title, Type.title, color = G.ink, maxLines = 1)
-                state.detail?.let { T(it, Type.caption, color = G.inkDim, maxLines = 1) }
-            }
-            // The timer says how long it has left beside its moon.
-            Row(
-                Modifier.height(48.dp).clip(RoundedCornerShape(G.rPanel)).clickable(role = Role.Button) { onPanel(ChromePanel.Sleep) }
-                    .semantics { contentDescription = "Sleep timer" + (state.sleep?.let { ", $it" } ?: "") }.padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(Icons.moon, null, Modifier.size(24.dp), tint = if (state.sleep != null) G.accent else G.ink)
-                state.sleep?.let { T(it, Type.label, color = G.accent, maxLines = 1) }
-            }
-            if (state.smallWindow) RoundButton(Icons.pip, "Small window", 48.dp, onClick = actions.smallWindow)
-            RoundButton(Icons.unlock, "Lock the screen", 48.dp, onClick = actions.lock)
-        }
-        // Paused, the page answers the question people pause for.
-        AnimatedVisibility(!state.playing && !state.loading && state.faces.isNotEmpty(), enter = fadeIn(), exit = fadeOut()) {
-            Row(
-                Modifier.padding(start = EDGE - 6.dp, top = 8.dp).clip(RoundedCornerShape(G.rPanel)).clickable(role = Role.Button) { onPanel(ChromePanel.Cast) }
-                    .clearAndSetSemantics { contentDescription = "Who is in it"; role = Role.Button; onClick { onPanel(ChromePanel.Cast); true } }.padding(horizontal = 8.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                state.faces.take(4).forEachIndexed { i, f ->
-                    Box(Modifier.offset(x = (-10 * i).dp).size(40.dp).clip(CircleShape).background(Color(0xFF101012)).padding(2.dp)) { Avatar(f.name, state.picture(f.photoUrl), 36) }
-                }
-                val shift = -10 * (minOf(state.faces.size, 4) - 1)
-                Column(Modifier.offset(x = shift.dp).padding(start = 8.dp)) {
-                    T("Who is in it", Type.label, color = G.ink, maxLines = 1)
-                    T(state.faces.take(3).joinToString(", ") { it.name }, Type.caption, color = G.inkDim, maxLines = 1)
-                }
-            }
-        }
+fun PlayerControls(state: ChromeState, visible: Boolean, actions: ChromeActions, onPanel: (ChromePanel?) -> Unit) {
+    var scrubbing by remember { mutableStateOf(false) }
+    val still = LocalStill.current
+    val come = animateFloatAsState(if (visible) 1f else 0f, if (still) tween(Motion.QUICK) else spring(0.86f, 900f), label = "bars")
+    val now by rememberUpdatedState(visible)
+    val there by remember { derivedStateOf { now || come.value > 0.01f } }
+    if (!there) return
+    // While the thumb moves the time, the small picture has the middle to itself.
+    val calm by animateFloatAsState(if (scrubbing) 0f else 1f, label = "calm")
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = come.value.coerceIn(0f, 1f) }.drawBehind { shades(!state.playing && !state.loading) })
+        val reach = Reach(maxWidth >= 1000.dp && maxHeight >= 600.dp)
+        // With room the lone marks at the top get their words. A narrow window has them in the row below.
+        val room = maxWidth >= 760.dp
+        // The bars come from the edges they live at. [way] is -1 for the top, 1 for the bottom.
+        fun Modifier.slides(way: Int) = graphicsLayer { val a = come.value; alpha = a.coerceIn(0f, 1f) * if (way < 0) calm else 1f; if (!still) translationY = (1f - a) * way * 56.dp.toPx() }
+        TopBar(state, actions, onPanel, reach, room, Modifier.align(Alignment.TopStart).slides(-1))
+        Middle(state, actions, reach, maxWidth < 560.dp, Modifier.align(Alignment.Center).graphicsLayer { val a = come.value; alpha = a.coerceIn(0f, 1f) * calm; if (!still) { val s = 0.92f + 0.08f * a; scaleX = s; scaleY = s } })
+        BottomBar(state, actions, onPanel, reach, room, Modifier.align(Alignment.BottomCenter).slides(1)) { scrubbing = it }
     }
 }
 
 @Composable
-private fun Middle(state: ChromeState, actions: ChromeActions, modifier: Modifier) {
-    BoxWithConstraints(modifier) {
-        // A tablet's thumbs are further apart, and its screen further away.
-        val big = maxWidth >= 1000.dp
-        val play = if (big) 96.dp else 80.dp
+private fun TopBar(state: ChromeState, actions: ChromeActions, onPanel: (ChromePanel?) -> Unit, reach: Reach, room: Boolean, modifier: Modifier) {
+    val rests = !state.playing && !state.loading
+    Column(modifier.fillMaxWidth().safeDrawingPadding().padding(top = if (reach.big) 16.dp else 8.dp)) {
         Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(when { big -> 88.dp; maxWidth >= 560.dp -> 64.dp; else -> 24.dp }),
+            // The cross sits 11 dp inside its touch target.
+            Modifier.fillMaxWidth().padding(start = reach.edge - 11.dp, end = reach.edge - BUTTON_PAD),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            JumpButton(state.backSeconds, forward = false, big = big, onClick = actions.back)
-            // While the stream loads, a ring takes the icon's place. The buttons stay: a second tap on a jump must count.
-            val name = if (state.playing || state.loading) "Pause" else "Play"
-            Box(
-                Modifier.size(play).clip(CircleShape).clickable(role = Role.Button, onClickLabel = name) { actions.playPause() }
-                    .semantics { contentDescription = name; if (state.loading) stateDescription = "Loading" },
-                contentAlignment = Alignment.Center,
-            ) {
-                if (state.loading) CircularProgressIndicator(Modifier.size(play * 0.6f), color = Color.White, strokeWidth = 3.dp)
-                else Icon(if (state.playing) Icons.pause else Icons.play, null, Modifier.size(play * 0.85f), tint = G.ink)
+            RoundButton(Icons.close, "Close the player", reach.button, onClick = actions.close)
+            // Resting, the film carries its own lettering; playing, one quiet line is enough.
+            Column(Modifier.weight(1f).heightIn(min = reach.button).animateContentSize(Motion.soft(LocalStill.current)), verticalArrangement = Arrangement.Center) {
+                if (rests && state.logo != null) Art(
+                    state.logo, state.title, Modifier.widthIn(max = if (reach.big) 340.dp else 220.dp).fillMaxWidth().height(if (reach.big) 64.dp else 52.dp).semantics { contentDescription = state.title },
+                    scale = ContentScale.Fit, alignment = Alignment.BottomStart, placeholder = Color.Transparent, logo = true,
+                ) else T(state.title, if (reach.big) Type.lead else Type.title, color = G.ink, maxLines = 1)
+                state.detail?.let { T(it, if (reach.big) Type.meta else Type.caption, Modifier.padding(top = if (rests && state.logo != null) 4.dp else 0.dp), color = G.inkDim, maxLines = 1) }
             }
-            JumpButton(state.forwardSeconds, forward = true, big = big, onClick = actions.forward)
+            if (room) Extras(state, actions, onPanel, reach)
         }
+        // Resting, the page answers the question people pause for.
+        AnimatedVisibility(rests && state.faces.isNotEmpty(), enter = fadeIn(), exit = fadeOut()) {
+            FacesLine(state, Modifier.padding(start = reach.edge - 8.dp, top = 8.dp), onPanel)
+        }
+    }
+}
+
+/** The first faces in a row, and their names. Opens the whole cast. */
+@Composable
+internal fun FacesLine(state: ChromeState, modifier: Modifier, onPanel: (ChromePanel?) -> Unit) {
+    val spot = remember { Spot(high = true) }
+    fun open() { spot.mark(); onPanel(ChromePanel.Cast) }
+    Row(
+        modifier.then(spot.here).clip(RoundedCornerShape(G.rPanel)).clickable(role = Role.Button) { open() }
+            .clearAndSetSemantics { contentDescription = "Who is in it"; role = Role.Button; onClick { open(); true } }.padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        state.faces.take(4).forEachIndexed { i, f ->
+            Box(Modifier.offset(x = (-10 * i).dp).size(40.dp).clip(CircleShape).background(Color(0xFF101012)).padding(2.dp)) { Avatar(f.name, state.picture(f.photoUrl), 36) }
+        }
+        val shift = -10 * (minOf(state.faces.size, 4) - 1)
+        Column(Modifier.offset(x = shift.dp).padding(start = 8.dp)) {
+            T("Who is in it", Type.label, color = G.ink, maxLines = 1)
+            T(state.faces.take(3).joinToString(", ") { it.name }, Type.caption, color = G.inkDim, maxLines = 1)
+        }
+    }
+}
+
+/** The timer, the small window and the lock, each with its word. The timer says how long it has left. */
+@Composable
+private fun Extras(state: ChromeState, actions: ChromeActions, onPanel: (ChromePanel?) -> Unit, reach: Reach, high: Boolean = true) {
+    BarButton(state.sleep ?: "Sleep timer", Icons.moon, "Sleep timer" + (state.sleep?.let { ", $it" } ?: ""), reach, lit = state.sleep != null, high = high) { onPanel(ChromePanel.Sleep) }
+    if (state.smallWindow) BarButton("Small window", Icons.pip, reach = reach, onClick = actions.smallWindow)
+    BarButton("Lock", Icons.lock, "Lock the screen", reach, onClick = actions.lock)
+}
+
+@Composable
+private fun Middle(state: ChromeState, actions: ChromeActions, reach: Reach, tight: Boolean, modifier: Modifier) =
+    Transport(state, actions, reach.play, reach.jump, reach.arrow, if (tight) 24.dp else reach.gap, modifier)
+
+/** Play between the two jumps. */
+@Composable
+internal fun Transport(state: ChromeState, actions: ChromeActions, play: Dp, jump: Dp, arrow: Dp, gap: Dp, modifier: Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(gap)) {
+        JumpButton(state.backSeconds, forward = false, jump, arrow, onClick = actions.back)
+        // While the stream loads, a ring takes the icon's place. The buttons stay: a second tap on a jump must count.
+        val name = if (state.playing || state.loading) "Pause" else "Play"
+        Box(
+            Modifier.size(play).clip(CircleShape).clickable(role = Role.Button, onClickLabel = name) { actions.playPause() }
+                .semantics { contentDescription = name; if (state.loading) stateDescription = "Loading" },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (state.loading) CircularProgressIndicator(Modifier.size(play * 0.6f), color = Color.White, strokeWidth = 3.dp)
+            else Icon(if (state.playing) Icons.pause else Icons.play, null, Modifier.size(play * 0.85f), tint = G.ink)
+        }
+        JumpButton(state.forwardSeconds, forward = true, jump, arrow, onClick = actions.forward)
     }
 }
 
 /** A thin round arrow with the seconds inside, mirrored for back. */
 @Composable
-private fun JumpButton(seconds: Int, forward: Boolean, big: Boolean, onClick: () -> Unit) {
+private fun JumpButton(seconds: Int, forward: Boolean, size: Dp, arrow: Dp, onClick: () -> Unit) {
     val name = if (forward) "Forward $seconds seconds" else "Back $seconds seconds"
     val ink = G.ink
     Box(
-        Modifier.size(if (big) 76.dp else 64.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = name, onClick = onClick)
+        Modifier.size(size).clip(CircleShape).clickable(role = Role.Button, onClickLabel = name, onClick = onClick)
             .semantics { contentDescription = name },
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(Modifier.size(if (big) 52.dp else 42.dp)) {
-            val w = 2.25.dp.toPx()
-            val head = 5.dp.toPx()
-            val r = size.minDimension / 2 - head
+        Canvas(Modifier.size(arrow)) {
+            val k = this.size.minDimension / 42.dp.toPx()
+            val w = 2.25.dp.toPx() * k
+            val head = 5.dp.toPx() * k
+            val r = this.size.minDimension / 2 - head
             scale(if (forward) 1f else -1f, 1f) {
                 drawArc(
                     ink, startAngle = -38f, sweepAngle = 308f, useCenter = false,
                     topLeft = Offset(center.x - r, center.y - r), size = Size(r * 2, r * 2), style = Stroke(w, cap = StrokeCap.Round),
                 )
                 val top = center.y - r
-                val arrow = Path().apply {
+                val tip = Path().apply {
                     moveTo(center.x - head * 0.35f, top - head)
                     lineTo(center.x + head * 0.65f, top)
                     lineTo(center.x - head * 0.35f, top + head)
                 }
-                drawPath(arrow, ink, style = Stroke(w, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                drawPath(tip, ink, style = Stroke(w, cap = StrokeCap.Round, join = StrokeJoin.Round))
             }
         }
-        T(seconds.toString(), Type.label, color = G.ink, size = if (big) 16.sp else 14.sp, weight = FontWeight.SemiBold)
+        T(seconds.toString(), Type.label, color = G.ink, size = if (arrow > 60.dp) 20.sp else if (arrow > 48.dp) 16.sp else 14.sp, weight = FontWeight.SemiBold)
+    }
+}
+
+/**
+ * A clock that keeps still while it runs. The seconds stand in cells as wide as the widest digit, so
+ * the digits are the same as everywhere else on the page: the letters' own even digits carry a slashed nought.
+ */
+@Composable
+internal fun Digits(text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier) {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val cell = remember(style, density) { with(density) { (0..9).maxOf { measurer.measure("$it", style).size.width }.toDp() } }
+    Row(modifier.clearAndSetSemantics { contentDescription = text }) {
+        val seconds = text.lastIndexOf(':')
+        T(text.take(seconds + 1), style, color = color, maxLines = 1)
+        text.drop(seconds + 1).forEach { c -> if (c.isDigit()) Box(Modifier.width(cell), contentAlignment = Alignment.Center) { T("$c", style, color = color, maxLines = 1) } else T("$c", style, color = color, maxLines = 1) }
     }
 }
 
 @Composable
-private fun BottomBar(state: ChromeState, actions: ChromeActions, onPanel: (ChromePanel?) -> Unit, modifier: Modifier, onScrub: (Boolean) -> Unit) {
-    // Digits of one width: the bar keeps still while the clock runs.
-    val clock = Type.label.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.Medium)
-    Column(modifier.fillMaxWidth().safeDrawingPadding().padding(bottom = 8.dp)) {
+private fun BottomBar(state: ChromeState, actions: ChromeActions, onPanel: (ChromePanel?) -> Unit, reach: Reach, room: Boolean, modifier: Modifier, onScrub: (Boolean) -> Unit) {
+    val clock = (if (reach.big) Type.title else Type.label).copy(fontWeight = FontWeight.Medium)
+    Column(modifier.fillMaxWidth().safeDrawingPadding().padding(bottom = if (reach.big) 16.dp else 8.dp)) {
         Row(
-            Modifier.padding(horizontal = EDGE), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
+            Modifier.padding(horizontal = reach.edge), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            T(clockText(state.positionMs), clock, color = G.ink, maxLines = 1)
+            Digits(clockText(state.positionMs), clock, G.ink)
             TimeBar(state, actions, Modifier.weight(1f), onScrub)
-            T("-" + clockText((state.durationMs - state.positionMs).coerceAtLeast(0)), clock, color = G.inkDim, maxLines = 1)
+            Digits("-" + clockText((state.durationMs - state.positionMs).coerceAtLeast(0)), clock, G.inkDim)
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = EDGE - BUTTON_PAD), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                BarButton("Sound and subtitles", Icons.subtitles) { onPanel(ChromePanel.Tracks) }
-                if (state.episode) BarButton("Episodes", Icons.episodes) { onPanel(ChromePanel.Episodes) }
-                else if (state.others) BarButton("More to watch", Icons.episodes) { onPanel(ChromePanel.Others) }
-                BarButton(if (state.speed == 1f) "Speed" else speedText(state.speed), Icons.speed, label = "Speed: ${speedText(state.speed)}") { onPanel(ChromePanel.Speed) }
-                if (state.chapters.size > 1) BarButton("Chapters", Icons.chapters) { onPanel(ChromePanel.Chapters) }
-                if (state.episode) BarButton("Next episode", Icons.next, onClick = actions.next)
+        Row(Modifier.fillMaxWidth().padding(horizontal = reach.edge - BUTTON_PAD), verticalAlignment = Alignment.CenterVertically) {
+            val scroll = rememberScrollState()
+            Row(Modifier.weight(1f).goesOn(scroll).horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(if (reach.big) 8.dp else 0.dp)) {
+                BarButton("Sound and subtitles", Icons.subtitles, reach = reach) { onPanel(ChromePanel.Tracks) }
+                if (state.episode) BarButton("Episodes", Icons.episodes, reach = reach) { onPanel(ChromePanel.Episodes) }
+                else if (state.others) BarButton("More to watch", Icons.episodes, reach = reach) { onPanel(ChromePanel.Others) }
+                state.quality?.let { q -> BarButton("Quality", Icons.layers, "Quality, now $q", reach, now = q) { onPanel(ChromePanel.Quality) } }
+                BarButton("Speed", Icons.speed, "Speed: ${speedText(state.speed)}", reach, now = speedText(state.speed).takeIf { state.speed != 1f }) { onPanel(ChromePanel.Speed) }
+                if (state.chapters.size > 1) BarButton("Chapters", Icons.chapters, reach = reach) { onPanel(ChromePanel.Chapters) }
+                if (state.episode) BarButton("Next", Icons.next, "Next episode", reach, onClick = actions.next)
+                if (!room) Extras(state, actions, onPanel, reach, high = false)
+                if (state.laid) BarButton("Upright", Icons.phone, "Hold upright", reach) { actions.lay(false) }
             }
             // The picture's size keeps the corner where phone players put it, and says what a tap does.
-            BarButton(if (state.fill) "Fit screen" else "Fill screen", if (state.fill) Icons.shrink else Icons.grow) { actions.setFill(!state.fill) }
+            BarButton(if (state.fill) "Fit screen" else "Fill screen", if (state.fill) Icons.shrink else Icons.grow, reach = reach) { actions.setFill(!state.fill) }
         }
     }
 }
 
-private val BUTTON_PAD = 12.dp
+/** A row that goes on past its edge melts there, so nobody takes it for whole. */
+private fun Modifier.goesOn(s: ScrollState): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val w = 40.dp.toPx()
+        if (s.canScrollForward) drawRect(Brush.horizontalGradient(0f to Color.Black, 1f to Color.Transparent, startX = size.width - w, endX = size.width), Offset(size.width - w, 0f), Size(w, size.height), blendMode = BlendMode.DstIn)
+        if (s.canScrollBackward) drawRect(Brush.horizontalGradient(0f to Color.Transparent, 1f to Color.Black, startX = 0f, endX = w), Offset.Zero, Size(w, size.height), blendMode = BlendMode.DstIn)
+    }
 
-/** A labelled button on the bottom bar, 48 dp tall for a thumb. */
+private val BUTTON_PAD = 10.dp
+
+/** Remembers where a button stands, so the panel it opens rises beside it. */
+internal class Spot(private val high: Boolean) {
+    private var at: LayoutCoordinates? = null
+    val here: Modifier = Modifier.onGloballyPositioned { at = it }
+    fun mark() { at?.takeIf { it.isAttached }?.boundsInRoot()?.let { PanelFrom.take(it.center.x, high) } }
+}
+
+/** A labelled button on a bar, tall enough for a thumb. [now] is the choice in force, small beside the word. */
 @Composable
-private fun BarButton(text: String, icon: ImageVector, label: String? = null, onClick: () -> Unit) {
+internal fun BarButton(text: String, icon: ImageVector, label: String? = null, reach: Reach = Reach(false), now: String? = null, lit: Boolean = false, high: Boolean = false, onClick: () -> Unit) {
+    val spot = remember(high) { Spot(high) }
     Row(
-        Modifier.height(48.dp).clip(RoundedCornerShape(G.rPanel)).clickable(role = Role.Button, onClick = onClick)
+        Modifier.then(spot.here).height(reach.button).clip(RoundedCornerShape(G.rPanel)).clickable(role = Role.Button) { spot.mark(); onClick() }
             .semantics { contentDescription = label ?: text }
             .padding(horizontal = BUTTON_PAD),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(icon, null, Modifier.size(22.dp), tint = G.ink)
-        T(text, Type.label, color = G.ink, maxLines = 1, weight = FontWeight.Medium)
+        Icon(icon, null, Modifier.size(reach.icon), tint = if (lit) G.accent else G.ink)
+        T(text, if (reach.big) Type.title else Type.label, color = if (lit) G.accent else G.ink, maxLines = 1, weight = FontWeight.Medium)
+        now?.let { T(it, if (reach.big) Type.meta else Type.caption, color = G.inkDim, maxLines = 1) }
     }
 }
 
 @Composable
-internal fun RoundButton(icon: ImageVector, name: String, size: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
+internal fun RoundButton(icon: ImageVector, name: String, size: Dp, onClick: () -> Unit) {
     Box(
         Modifier.size(size).clip(CircleShape).clickable(role = Role.Button, onClickLabel = name, onClick = onClick).semantics { contentDescription = name },
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, null, Modifier.size(26.dp), tint = G.ink) }
+    ) { Icon(icon, null, Modifier.size(size * 0.54f), tint = G.ink) }
 }
 
 /** The time bar: white for what has played, a lighter one for what is loaded, and a thumb to drag. */
 @Composable
-private fun TimeBar(state: ChromeState, actions: ChromeActions, modifier: Modifier, onScrub: (Boolean) -> Unit) {
+internal fun TimeBar(state: ChromeState, actions: ChromeActions, modifier: Modifier, onScrub: (Boolean) -> Unit) {
     val haptic = LocalHapticFeedback.current
     var width by remember { mutableStateOf(IntSize.Zero) }
     var drag by remember { mutableStateOf<Float?>(null) }
@@ -475,117 +589,6 @@ private fun TimeBar(state: ChromeState, actions: ChromeActions, modifier: Modifi
                 layout(c.maxWidth, 0) { p.place(((c.maxWidth * f).toInt() - p.width / 2).coerceIn(0, (c.maxWidth - p.width).coerceAtLeast(0)), -p.height - 18.dp.roundToPx()) }
             }
         }
-    }
-}
-
-/** A sheet on the right where the thumb is: the lists, the speeds, and all else the player offers. */
-@Composable
-fun PlayerPanel(
-    panel: ChromePanel,
-    state: ChromeState,
-    actions: ChromeActions,
-    onPanel: (ChromePanel?) -> Unit,
-    sound: List<TrackChoice>,
-    subtitles: List<TrackChoice>,
-    desk: PlayerDesk = PlayerDesk(),
-) {
-    // The subtitle pages show the film as they change it: the picture stays bright behind them.
-    val clear = panel == ChromePanel.Look || panel == ChromePanel.Timing
-    Box(Modifier.fillMaxSize()) {
-        // Behind the panel, not around it: a button around the lists would swallow them for a screen reader.
-        Box(
-            Modifier.fillMaxSize().background(if (clear) Color.Transparent else Color(0x99000000))
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClickLabel = "Close") { onPanel(null) },
-        )
-        BoxWithConstraints(Modifier.fillMaxHeight().align(Alignment.CenterEnd)) {
-            val wide = panel == ChromePanel.Tracks && maxWidth >= 560.dp
-            Column(
-                Modifier.fillMaxHeight().widthIn(max = when { wide -> 620.dp; panel == ChromePanel.Speed -> 260.dp; panel == ChromePanel.Episodes || panel == ChromePanel.Others -> 440.dp; else -> 360.dp })
-                    .clip(RoundedCornerShape(topStart = G.rPanel, bottomStart = G.rPanel)).background(if (clear) G.panel.copy(alpha = 0.85f) else G.panel)
-                    // Eats a tap beside a row. Not a button: a screen reader would read the whole panel as one.
-                    .pointerInput(Unit) { detectTapGestures { } }
-                    .safeDrawingPadding().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    // The subtitle pages were opened from the list, so they lead back to it.
-                    val back = panel == ChromePanel.Look || panel == ChromePanel.Timing || panel == ChromePanel.Find
-                    if (back) RoundButton(Icons.back, "Back to sound and subtitles", 48.dp) { onPanel(ChromePanel.Tracks) }
-                    T(panel.title, Type.lead, color = G.ink, modifier = Modifier.weight(1f).padding(start = if (back) 2.dp else 8.dp), maxLines = 1)
-                    RoundButton(Icons.close, "Close", 48.dp) { onPanel(null) }
-                }
-                Spacer(Modifier.height(4.dp))
-                when (panel) {
-                    ChromePanel.Speed -> Column(Modifier.verticalScroll(rememberScrollState())) {
-                        SPEEDS.forEach { s -> ChoiceRow(speedText(s), s == state.speed, "Speed") { actions.setSpeed(s); onPanel(null) } }
-                    }
-                    // Opened at the chapter that plays: a long film has thirty.
-                    ChromePanel.Chapters -> LazyColumn(state = rememberLazyListState(initialFirstVisibleItemIndex = (state.chapterNow - 1).coerceAtLeast(0))) {
-                        itemsIndexed(state.chapters) { i, c ->
-                            ChoiceRow(clockText((c.start * 1000).toLong()) + "   " + c.title.ifBlank { "Chapter ${i + 1}" }, i == state.chapterNow, "Chapter") { actions.seekTo((c.start * 1000).toLong()); onPanel(null) }
-                        }
-                    }
-                    ChromePanel.Tracks -> if (wide) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { SoundSide(sound, desk) }
-                        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { SubtitleSide(subtitles, desk, onPanel) }
-                    } else Column(Modifier.verticalScroll(rememberScrollState())) {
-                        SoundSide(sound, desk)
-                        Spacer(Modifier.height(12.dp))
-                        SubtitleSide(subtitles, desk, onPanel)
-                    }
-                    ChromePanel.Episodes -> EpisodesPanel(desk) { onPanel(null) }
-                    ChromePanel.Others -> OthersPanel(desk) { onPanel(null) }
-                    ChromePanel.Sleep -> SleepPanel(desk) { onPanel(null) }
-                    ChromePanel.Look -> LookPanel()
-                    ChromePanel.Timing -> TimingPanel(desk)
-                    ChromePanel.Find -> FindPanel(desk) { onPanel(null) }
-                    ChromePanel.Cast -> CastPanel(state.faces, desk)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SoundSide(sound: List<TrackChoice>, desk: PlayerDesk) {
-    TrackList("Sound", sound)
-    desk.louder?.let { on -> SwitchRow("Louder voices", "Lifts speech over music and noise.", on, desk.setLouder) }
-}
-
-@Composable
-private fun SubtitleSide(subtitles: List<TrackChoice>, desk: PlayerDesk, onPanel: (ChromePanel?) -> Unit) {
-    TrackList("Subtitles", subtitles)
-    Spacer(Modifier.height(6.dp))
-    if (desk.canFind) LeadRow("Find subtitles", "Search for a language this file lacks.") { onPanel(ChromePanel.Find) }
-    LeadRow("How subtitles look", "Size, colour and height.") { onPanel(ChromePanel.Look) }
-    if (subtitles.any { it.chosen && it.label != "Off" }) LeadRow("Timing", SubtitleDelay.text(desk.delayMs)) { onPanel(ChromePanel.Timing) }
-    // Room under the last line, so it scrolls clear of the edge.
-    Spacer(Modifier.height(12.dp))
-}
-
-@Composable
-private fun TrackList(heading: String, choices: List<TrackChoice>) {
-    T(heading, Type.meta, color = G.muted, modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp).semantics { heading() })
-    if (choices.isEmpty()) T("None in this file", Type.body, color = G.inkDim, modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp))
-    choices.forEach { c -> ChoiceRow(c.label, c.chosen, heading, c.described, c.pick) }
-}
-
-/** A line with a tick when chosen. Read out as "Subtitles: French, chosen". */
-@Composable
-internal fun ChoiceRow(text: String, chosen: Boolean, group: String, described: Boolean = false, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(G.rCard))
-            .clickable(role = Role.RadioButton, onClick = onClick)
-            .clearAndSetSemantics { contentDescription = "$group: $text" + if (described) ", audio description" else ""; selected = chosen; role = Role.RadioButton; onClick { onClick(); true } }
-            .padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
-            if (chosen) Icon(Icons.check, null, Modifier.size(22.dp), tint = G.accent)
-        }
-        T(text, Type.title.copy(fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal), modifier = Modifier.weight(1f, fill = false), color = if (chosen) G.ink else G.inkDim, maxLines = 1)
-        // The mark the cinemas use for a track that says what happens on screen.
-        if (described) T("AD", Type.caption, color = Color.Black, weight = FontWeight.Black, maxLines = 1, modifier = Modifier.clip(RoundedCornerShape(G.rSmall)).background(if (chosen) G.accent else G.inkDim).padding(horizontal = 8.dp, vertical = 1.dp))
     }
 }
 
