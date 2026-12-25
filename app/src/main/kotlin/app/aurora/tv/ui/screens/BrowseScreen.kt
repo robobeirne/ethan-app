@@ -317,30 +317,39 @@ fun PersonScreen(id: String, name: String) {
         val curated = remember(p?.name, name, graph.demo) {
             app.aurora.silo.discover.Directors.byName(p?.name ?: name, graph.catalog.directors()) ?: app.aurora.silo.discover.Actors.byName(p?.name ?: name, graph.catalog.actors())
         }
-        val gridTop = if (curated != null) 198.dp else 150.dp
-        Row(Modifier.padding(start = G.contentX, top = G.safeTop + 8.dp, end = G.safeX), verticalAlignment = Alignment.CenterVertically) {
-            Art(p?.photoUrl, Modifier.size(96.dp).clip(CircleShape))
-            Gap(w = 24.dp)
-            Column(Modifier.width(620.dp)) {
-                T(p?.name ?: name, Type.page)
-                val life = listOfNotNull(p?.birthDate?.take(4)?.let { "Born $it" + (p.birthplace?.let { b -> " in $b" } ?: "") }, p?.deathDate?.take(4)?.let { "Died $it" }).joinToString(" · ")
-                if (life.isNotEmpty()) { Gap(h = 4.dp); T(life, Type.meta) }
-                p?.bio?.let { Gap(h = 8.dp); T(it, Type.body, maxLines = 3) }
-                // A film-maker the app keeps a list for: their films in order, with the ones the server lacks.
-                curated?.let { d ->
-                    Gap(h = 8.dp)
-                    app.aurora.tv.ui.components.PillButton(if (d.actor) "${d.name}: their films in order" else "${d.name}: every film in order", Icons.reel, onClick = { nav.go(app.aurora.tv.ui.nav.Route.Saga(d.id)) })
+        Column(Modifier.fillMaxSize().padding(top = G.safeTop + 8.dp)) {
+            Row(Modifier.padding(start = G.contentX, end = G.safeX), verticalAlignment = Alignment.CenterVertically) {
+                Art(p?.photoUrl, Modifier.size(132.dp).clip(CircleShape))
+                Gap(w = 24.dp)
+                Column(Modifier.width(620.dp)) {
+                    T(p?.name ?: name, Type.page)
+                    val life = listOfNotNull(p?.birthDate?.take(4)?.let { "Born $it" + (p.birthplace?.let { b -> " in $b" } ?: "") }, p?.deathDate?.take(4)?.let { "Died $it" }).joinToString(" · ")
+                    if (life.isNotEmpty()) { Gap(h = 4.dp); T(life, Type.meta) }
+                    p?.bio?.let { Gap(h = 8.dp); T(it, Type.body, maxLines = 2) }
+                    // A film-maker the app keeps a list for: their films in order, with the ones the server lacks.
+                    curated?.let { d ->
+                        Gap(h = 12.dp)
+                        app.aurora.tv.ui.components.PillButton(if (d.actor) "Their films in order" else "Every film in order", Icons.reel, onClick = { nav.go(app.aurora.tv.ui.nav.Route.Saga(d.id)) }, label = "${d.name}: " + if (d.actor) "their films in order" else "every film in order")
+                    }
                 }
             }
-        }
-        when (val l = credits.load) {
-            Load.Loading -> Box(Modifier.padding(start = G.contentX, top = gridTop + 48.dp)) { Spinner(28.dp) }
-            is Load.Failed -> Box(Modifier.padding(top = gridTop + 12.dp)) { ErrorPanel(l.error, credits::retry) }
-            is Load.Ready -> if (l.value.isEmpty()) Box(Modifier.padding(start = G.contentX, top = gridTop + 24.dp)) {
-                EmptyNote("None of their work is on your server", "Search finds titles your server could fetch.")
-            } else {
-                PosterGrid("On your server", l.value, credits::retry, topPad = gridTop, firstFocus = first, subtitle = titlesLabel(l.value.size))
-                LaunchedEffect(Unit) { first.focusSoon() }
+            Gap(h = 16.dp)
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                when (val l = credits.load) {
+                    Load.Loading -> Box(Modifier.padding(start = G.contentX, top = 24.dp)) { Spinner(28.dp) }
+                    is Load.Failed -> ErrorPanel(l.error, credits::retry)
+                    is Load.Ready -> if (l.value.isEmpty()) Box(Modifier.padding(start = G.contentX, top = 24.dp)) {
+                        EmptyNote("None of their work is on your server", "Search finds titles your server could fetch.")
+                    } else {
+                        Column {
+                            Row(Modifier.padding(start = G.contentX, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                T("On your server", Type.heading); Gap(w = 8.dp); T("${l.value.size}", Type.meta)
+                            }
+                            PosterGrid(null, l.value, credits::retry, topPad = 0.dp, firstFocus = first)
+                        }
+                        LaunchedEffect(Unit) { first.focusSoon() }
+                    }
+                }
             }
         }
     }

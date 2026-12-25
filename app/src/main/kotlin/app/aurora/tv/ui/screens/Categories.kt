@@ -374,6 +374,9 @@ private fun ListTile(list: TitleList, whole: Boolean = false, fr: FocusRequester
     }
 }
 
+/** The order a list's sort asks the server for. */
+private val SORT_FIELDS = mapOf("new" to "release_date", "added" to "added_at", "title" to "title", "imdb" to "rating_imdb", "tmdb" to "rating_tmdb", "critics" to "rating_rt_critic")
+
 /** One list as a grid. "For you" keeps the recommender's order. */
 @Composable
 fun ListScreen(kind: String, id: String) {
@@ -381,15 +384,17 @@ fun ListScreen(kind: String, id: String) {
     val loader = rememberLoader(Triple(kind, id, graph.demo)) { graph.discovery().also { it.lists(kind) } }
     var sort by rememberSaveable(id) { mutableStateOf("foryou") }
     var flip by rememberSaveable(id) { mutableStateOf(false) }
+    var sortOpen by remember { mutableStateOf(false) }
     val scores = rememberScoreSorts(if (kind == MOVIES) "movie" else "series")
     val fr = remember { FocusRequester() }
+    app.aurora.tv.ui.theme.SkyBox(follow = true) {
     when (val l = loader.load) {
         Load.Loading -> Centered { Spinner(36.dp) }
         is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
         is Load.Ready -> {
             val d = l.value
             val list = d.list(kind, id)
-            if (list == null) { Centered { EmptyNote("This list is empty now", "Its titles may have left the server.") }; return }
+            if (list == null) { Centered { EmptyNote("This list is empty now", "Its titles may have left the server.") }; return@SkyBox }
             val sorts = listOfNotNull(
                 "foryou" to "Best for you",
                 "new" to if (kind == MOVIES) "Newest" else "Latest episode",
@@ -427,13 +432,10 @@ fun ListScreen(kind: String, id: String) {
                 }
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = G.contentX, end = G.safeX, bottom = 8.dp).focusGroup(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    sorts.forEach { (k, label) ->
-                        val f = mapOf("new" to "release_date", "added" to "added_at", "title" to "title", "imdb" to "rating_imdb", "tmdb" to "rating_tmdb", "critics" to "rating_rt_critic")[k]
-                        Chip(if (sort == k && f != null) sortChipLabel(f, label, flip) else label, selected = sort == k, focusRequester = if (k == sort) fr else null) {
-                            // The chosen sort again turns it round.
-                            if (sort == k) flip = !flip else { sort = k; flip = false }
-                        }
-                    }
+                    // As on All films: one chip names the order and opens the choices, the one beside it turns the order round.
+                    Chip("Sort: " + (sorts.firstOrNull { it.first == sort }?.second ?: "Best for you"), icon = Icons.chevronDown, focusRequester = fr) { sortOpen = true }
+                    val f = SORT_FIELDS[sort]
+                    if (f != null) directionLabels(f).let { (usual, other) -> Chip(if (flip) other else usual, icon = Icons.sort) { flip = !flip } }
                 }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     if (remote == null) PosterGrid(null, items, { graph.forgetDiscovery(); loader.retry() }, topPad = 0.dp, caption = { listCaption(it, sort, d.taste) })
@@ -447,8 +449,10 @@ fun ListScreen(kind: String, id: String) {
                     }
                 }
             }
+            OptionPanel(if (sortOpen) "Sort this list by" else null, sorts, sort, { k -> if (k != sort) { sort = k; flip = false } }) { sortOpen = false }
             LaunchedEffect(Unit) { fr.focusSoon() }
         }
+    }
     }
 }
 

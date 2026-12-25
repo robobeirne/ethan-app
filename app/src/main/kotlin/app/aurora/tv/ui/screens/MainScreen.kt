@@ -479,7 +479,8 @@ private fun RailItem(t: Tab, icon: androidx.compose.ui.graphics.vector.ImageVect
         Row(Modifier.fillMaxWidth().height(40.dp).background(if (f) G.focus else Color.Transparent).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             val c = when { f -> G.onFocus; selected -> G.ink; else -> G.ink.copy(alpha = if (app.aurora.tv.ui.theme.Look.now.spec.light) 0.78f else 0.66f) }
             Box {
-                Icon(icon, 20.dp, c)
+                // The gear fills its square to the corners: drawn a little smaller, it weighs the same as the rest.
+                Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) { Icon(icon, if (icon === Icons.gear) 18.dp else 20.dp, c) }
                 if (badge > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-8).dp).defaultMinSize(minWidth = 18.dp).height(18.dp).background(G.accent, CircleShape).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
                     T(if (badge > 9) "9+" else "$badge", Type.caption, color = G.onAccent, size = 14.sp, weight = FontWeight.Bold, maxLines = 1)
                 }
@@ -1545,7 +1546,7 @@ private fun MyListTab() {
                             else -> l.value
                         }
                         if (items.isEmpty()) Centered { EmptyNote("Everything here is watched", "Choose Order added to see your whole list.") }
-                        else PosterGrid(null, items, loader::retry, topPad = 0.dp, few = items.size <= FEW, caption = when (sort) { "score" -> { it -> it.ratingImdb?.let { r -> "IMDb $r" } }; "tmdb" -> { it -> it.ratingTmdb?.let { r -> "TMDB $r" } }; else -> null })
+                        else PosterGrid(null, items, loader::retry, topPad = 0.dp, caption = when (sort) { "score" -> { it -> it.ratingImdb?.let { r -> "IMDb $r" } }; "tmdb" -> { it -> it.ratingTmdb?.let { r -> "TMDB $r" } }; else -> null })
                     }
                 }
             }
@@ -1570,8 +1571,6 @@ fun PosterGrid(
     subtitle: String? = null,
     chips: (@Composable () -> Unit)? = null,
     caption: ((Item) -> String?)? = null,
-    /** A short list: fewer, larger posters, so the page is a shelf and not a corner of one. */
-    few: Boolean = false,
     /** Called as focus nears the last row, to fetch the next page. */
     onNearEnd: (() -> Unit)? = null,
     /** Actions this grid adds to a card's menu, after the usual ones. [hide] takes the card off the grid, [unhide] puts it back. */
@@ -1587,6 +1586,8 @@ fun PosterGrid(
     var lastId by rememberSaveable { mutableStateOf<String?>(null) }
     var lastAt by rememberSaveable { mutableIntStateOf(-1) }
     val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    // A short list: fewer, larger posters, so the page is a shelf and not a corner of one. Settled as the grid opens: nothing grows under the hand.
+    val few = remember { items.size <= FEW }
     val back = remember { FocusRequester() }
     // A poster that has left the grid (watched and hidden, say) hands focus to the one now in its place.
     val restoreAt = remember {

@@ -750,7 +750,7 @@ private fun EpisodeRow(e: Item, hideSpoilers: Boolean, sayWhy: Boolean, modifier
                 }
                 Gap(h = 8.dp)
                 // Said once, on the first of them: the crossed-out eye says it on the rest.
-                if (hideSpoilers) { if (sayWhy) T("From here on, descriptions wait until you reach the episode. Settings, Title pages turns this off.", Type.meta, color = G.muted, maxLines = 2) }
+                if (hideSpoilers) { if (sayWhy) T("From here on, descriptions wait until you reach the episode..", Type.meta, color = G.muted, maxLines = 2) }
                 else T(e.overview.orEmpty(), Type.meta, maxLines = 3)
                 e.airDate?.take(10)?.let { Gap(h = 4.dp); T("Aired ${shortDate(it)}", Type.caption) }
             }
