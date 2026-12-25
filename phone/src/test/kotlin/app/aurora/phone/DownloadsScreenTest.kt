@@ -83,6 +83,7 @@ abstract class DownloadsScreenBase(private val device: String) {
     private val owner = Owner("https://media.example", "a1", "p1")
     private val session = InMemorySessionStore("test").apply { server = owner.server; accessToken = "t"; account = Account(id = "a1", username = "sam"); profile = Profile("p1", "Sam") }
     private var net = Net.Free
+    private var room = 41_300_000_000
     private var asked: DownloadRequest? = null
     private var played: PlayRequest? = null
     private var refuse: String? = null
@@ -111,7 +112,7 @@ abstract class DownloadsScreenBase(private val device: String) {
     private val host = object : OfflineHost {
         override fun start() = Unit
         override fun net() = this@DownloadsScreenBase.net
-        override fun freeBytes() = 41_300_000_000
+        override fun freeBytes() = room
         override fun device(): DeviceProfile = PhoneCapabilities.measure(RuntimeEnvironment.getApplication(), "test")
         override suspend fun opens(path: String) = true
     }
@@ -230,7 +231,7 @@ abstract class DownloadsScreenBase(private val device: String) {
         // Two at once are a question first, with the room they free.
         waitFor("Delete 2 downloads?")
         assertEquals("nothing goes before the answer", 3, library.mine().count { it.isEpisode })
-        press(hasText("Delete 2 downloads") and hasClickAction())
+        press(hasText("Delete 2 downloads, 2.2 GB") and hasClickAction())
         // Five seconds to think again, then the files go.
         waitFor("Undo")
         assertTrue("the files wait for the five seconds", File(tmp.root, "ep1").exists())
@@ -270,6 +271,36 @@ abstract class DownloadsScreenBase(private val device: String) {
         snap("title")
     }
 
+    /** A copy larger than what is free says so before it starts, and cannot be picked. */
+    @Test fun aSizeThatDoesNotFitIsSaidBeforeItStarts() {
+        room = 4_200_000_000
+        start(emptyList())
+        waitFor("More info")
+        press("Films"); waitFor("Genres"); press("More info"); waitFor("Rate")
+        press(hasContentDescription("Download"))
+        waitFor("more"); waitFor("4.2 GB free")
+        snap("does-not-fit")
+        val large = rule.onAllNodes(hasText("Needs ", substring = true)).fetchSemanticsNodes()
+        assertTrue("the sizes that do not fit say what they miss", large.isNotEmpty())
+        assertTrue("and they are not for pressing", rule.onAllNodes(hasText("Needs ", substring = true) and hasClickAction() and androidx.compose.ui.test.isEnabled()).fetchSemanticsNodes().isEmpty())
+        press(hasText("2 Mbps", substring = true))
+        rule.waitUntil(5_000) { asked != null }
+        assertEquals("2mbps", asked!!.quality)
+    }
+
+    /** The arrow at an episode starts at once with the usual size, unless there is no room for it. */
+    @Test fun anEpisodeWithNoRoomAsksForASize() {
+        room = 1_200_000_000
+        start(emptyList())
+        waitFor("More info")
+        press("Series"); waitFor("Genres"); press("More info")
+        waitFor("Mark all of")
+        rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasContentDescription("Download S1:E1", substring = true))
+        press(hasContentDescription("Download S1:E1", substring = true))
+        waitFor("Needs "); snap("episode-no-room")
+        assertNull("nothing starts by itself", asked)
+    }
+
     @Test fun aRefusalShowsTheServersWords() {
         refuse = "You have reached your limit of 10 downloads."
         start(emptyList())
@@ -292,7 +323,8 @@ abstract class DownloadsScreenBase(private val device: String) {
         press(hasContentDescription("Download Season 1"))
         waitFor("episodes")
         snap("season")
-        press(hasText("Original file", substring = true))
+        // The files as they are would not fit on this device. The small copies do.
+        press(hasText("2 Mbps", substring = true))
         rule.waitUntil(5_000) { asked != null }
         assertEquals(true, asked!!.series); assertEquals(1, asked!!.season)
     }

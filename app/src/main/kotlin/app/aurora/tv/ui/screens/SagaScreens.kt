@@ -150,7 +150,7 @@ fun SagasScreen(directors: Boolean = false, actors: Boolean = false) {
                 spot.open(roads.map { it.saga.id })
                 LazyVerticalGrid(
                     GridCells.Fixed(2), Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = G.safeTop + 2.dp, bottom = G.safeBottom + 8.dp),
+                    contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = G.safeTop + 8.dp, bottom = G.safeBottom + 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     item(span = { GridItemSpan(2) }) {
@@ -245,7 +245,7 @@ fun SagaScreen(id: String) {
     val graph = LocalGraph.current
     val nav = LocalNav.current
     val saga = remember(id, graph.demo) { graph.catalog.roadOf(id) }
-    if (saga == null) { Box(Modifier.fillMaxSize().background(G.ground)) { app.aurora.tv.ui.components.EmptySpot("Nothing here", "This is not a saga, a director, an actor or a prize ${Brand.NAME} knows.", app.aurora.tv.ui.components.Icons.film) }; return }
+    if (saga == null) { app.aurora.tv.ui.theme.SkyBox { app.aurora.tv.ui.components.EmptySpot("Nothing here", "This is not a saga, a director, an actor or a prize ${Brand.NAME} knows.", app.aurora.tv.ui.components.Icons.film) }; return }
     val tint = saga.tint
     val lit = tint.copy(alpha = 0.6f).compositeOver(Color.White)
     val loader = rememberLoader(Triple("saga", id, Triple(graph.store.profile?.id, graph.demo, graph.homeTick))) { if (saga.person) Directors.road(graph.catalog, saga) else Sagas.road(graph.catalog, saga) }
@@ -282,9 +282,10 @@ fun SagaScreen(id: String) {
                     Backdrop(lead?.backdropUrl ?: lead?.seriesBackdropUrl)
                     Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(tint.copy(alpha = 0.16f), Color.Transparent), center = Offset(0f, 0f), radius = 1300f)))
                     // Ground under the road, so its signs read over any artwork.
-                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(400.dp).background(Brush.verticalGradient(0f to Color.Transparent, 0.32f to G.ground.copy(alpha = 0.9f), 1f to G.ground)))
+                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(400.dp).background(Brush.verticalGradient(0f to Color.Transparent, 0.22f to G.ground.copy(alpha = 0.86f), 0.4f to G.ground.copy(alpha = 0.95f), 1f to G.ground)))
 
-                    Column(Modifier.padding(start = G.contentX, top = G.safeTop + 2.dp).width(560.dp)) {
+                    // A small line stands over the name here, so the block starts a step higher than a page's title does.
+                    Column(Modifier.padding(start = G.contentX, top = G.safeTop).width(560.dp)) {
                         val face = directorFace(saga)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (face != null) { Portrait(face, tint, Modifier.size(66.dp, 99.dp)); Gap(w = 16.dp) }
@@ -302,7 +303,7 @@ fun SagaScreen(id: String) {
                                 TintBar(road.progress, tint, Modifier.width(260.dp))
                             }
                         }
-                        Gap(h = 24.dp)
+                        Gap(h = 16.dp)
                         Row(Modifier.focusProperties { down = nextFocus }, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             val target = next ?: road.stops.first { it.owned }
                             val item = target.item!!
@@ -348,7 +349,8 @@ fun SagaScreen(id: String) {
                     val cell = maxOf(CELL_W, minOf(200.dp, (960.dp - G.contentX - G.safeX + 12.dp) / count.coerceAtLeast(1)))
                     CompositionLocalProvider(LocalBringIntoViewSpec provides pivot, LocalCell provides cell) {
                         CardRow(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(bottom = G.safeBottom - 8.dp).height(ROAD_H), state = state,
-                            contentPadding = PaddingValues(start = G.contentX - 12.dp, end = G.safeX)) {
+                            // The first poster stands on the page's own margin.
+                            contentPadding = PaddingValues(start = (G.contentX - (cell - POSTER_W) / 2).coerceAtLeast(0.dp), end = G.safeX)) {
                             itemsIndexed(stops, key = { _, s -> s.title.title }) { i, s ->
                                 // In release order each chapter is named where it begins.
                                 val chapter = s.title.chapter.takeIf { !road.byStory && it.isNotEmpty() && stops.getOrNull(i - 1)?.title?.chapter != it }

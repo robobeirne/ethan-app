@@ -132,13 +132,13 @@ fun SimpleHome() {
             }
             is Load.Ready -> {
                 val rows = remember(l.value) { simpleRows(l.value) }
-                if (rows.isEmpty()) Box(Modifier.fillMaxSize().padding(start = G.safeX), contentAlignment = Alignment.CenterStart) {
+                if (rows.isEmpty()) Box(Modifier.fillMaxSize().padding(start = G.titleX), contentAlignment = Alignment.CenterStart) {
                     EmptyPage("Nothing to watch yet", "Films and series show up here once they are on the server.", Icons.film, "Look again", focusRequester = first, onClick = loader::retry)
                     Box(Modifier.align(Alignment.BottomStart).padding(bottom = G.safeBottom)) { PillButton("Grown-ups", Icons.lock, onClick = { asking = true }) }
                 }
-                else LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(top = G.safeTop + 4.dp, bottom = 90.dp)) {
+                else LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(top = G.safeTop + 8.dp, bottom = 90.dp)) {
                     item(key = "head") {
-                        Row(Modifier.fillMaxWidth().padding(start = G.safeX, end = G.safeX, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().padding(start = G.titleX, end = G.safeX, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                             T(graph.store.profile?.name?.let { "Hello, $it" } ?: "Hello", Type.page, Modifier.weight(1f))
                             T("Press the big round button to watch", Type.meta)
                         }
@@ -146,8 +146,8 @@ fun SimpleHome() {
                     rows.forEachIndexed { ri, s ->
                         item(key = "row:${s.id}") {
                             Column(Modifier.padding(bottom = 16.dp)) {
-                                T(if (s.isResumeRow) "Carry on watching" else s.title, Type.headline, Modifier.padding(start = G.safeX, bottom = 8.dp), maxLines = 1)
-                                CardRow(contentPadding = PaddingValues(start = G.safeX, end = G.safeX, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                                T(if (s.isResumeRow) "Carry on watching" else s.title, Type.headline, Modifier.padding(start = G.titleX, bottom = 8.dp), maxLines = 1)
+                                CardRow(contentPadding = PaddingValues(start = G.titleX, end = G.safeX, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                                     itemsIndexed(s.items, key = { _, it -> it.id }) { i, item ->
                                         val key = "${s.id}|${item.id}"
                                         val fr = remember { FocusRequester() }
@@ -161,7 +161,7 @@ fun SimpleHome() {
                         }
                     }
                     item(key = "leave") {
-                        Row(Modifier.padding(start = G.safeX, top = 8.dp)) {
+                        Row(Modifier.padding(start = G.titleX, top = 8.dp)) {
                             PillButton("Grown-ups", Icons.lock, onClick = { asking = true })
                         }
                     }

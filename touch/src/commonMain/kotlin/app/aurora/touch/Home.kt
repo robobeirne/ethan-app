@@ -121,7 +121,10 @@ fun HomeScreen(width: Int) {
                 val sections = remember(s.value, forYou) { withoutForeign(withServerRows(tidyHome(s.value), forYou)).filter { it.items.isNotEmpty() } }
                 if (sections.isEmpty()) { EmptyNote("Nothing here yet", "Add films and series to Silo and they will show up here."); return@SkyBox }
                 // What was taken out of the rows leaves the big picture too, and comes back to it with Undo.
+                val carried = remember(sections, Changed.mark) { resumeLead(sections.map { it.copy(items = Changed.left(it.items, it.isResumeRow || it.isNextUpRow)) }) }
                 val featured = remember(sections, Changed.mark) { sections.map { it.copy(items = Changed.left(it.items, it.isResumeRow || it.isNextUpRow || it.id == CW_FILMS || it.id == CW_SERIES)) }.filter { it.items.isNotEmpty() }.let { resumeLead(it) ?: featuredOf(it) } }
+                // The title on the big picture is not its first card as well: the row begins with the next one.
+                val (begun, rest) = remember(sections, carried) { onceEach(sections, carried).partition { it.isResumeRow || it.isNextUpRow } }
                 val topTen = remember(sections) { topTenOf(sections) }
                 val shelf = remember(sections) { shelfRow(sections) }
                 val card = cardWidthDp(width).dp
@@ -129,11 +132,11 @@ fun HomeScreen(width: Int) {
                     LazyColumn(Modifier.fillMaxSize(), state = list) {
                         if (featured != null) item(key = "billboard") { Box {
                             AnimatedContent(featured, transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(200)) }, contentKey = { it.id }, label = "billboard") { Billboard(it, width) }
-                            if (!isWide(width)) TopDoors(Modifier)
+                            // Beside a rail there is no need: it holds the profile and the downloads.
+                            if (!isWide(width) && LocalRail.current == 0) TopDoors(Modifier)
                         } }
                         else item(key = "top") { Spacer(Modifier.windowInsetsPadding(WindowInsets.statusBars).height(12.dp)) }
                         // What was begun stands right under the picture; the way to everything comes after it.
-                        val (begun, rest) = sections.partition { it.isResumeRow || it.isNextUpRow }
                         // On a wide page two rows, one of them short, share a line: films at the left, series at the right.
                         if (begun.size == 2 && begun.any { it.items.size <= 2 } && width >= 840) item(key = "begun") {
                             val half = (width / 2).dp
@@ -193,7 +196,7 @@ fun Billboard(item: Item, width: Int, head: Dp = 0.dp) {
     val name = item.seriesTitle?.takeIf { item.isEpisode } ?: item.title
     val play = { if (env.demo) nav.open(Page.Title(item.detailTarget, item.title)) else env.play(item, PlayRequest(item.playTarget)) }
     val info = { nav.open(Page.Title(item.detailTarget, item.title)) }
-    val word = if (item.progress != null) "Resume" else "Play"
+    val word = if (Changed.progress(item) != null) "Resume" else "Play"
     val lift = rememberLift(item)
     val take: (Seen) -> Unit = { s -> s.mood?.let(Aura::take) }
     val blind = G.scene == Scene.Blinds
@@ -232,6 +235,8 @@ fun Billboard(item: Item, width: Int, head: Dp = 0.dp) {
             }
             // A shade under the status bar, so the clock and the buttons read on any picture.
             Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to if (light) roof.copy(alpha = 0.72f) else Color(0xA6060A12), 0.24f to Color.Transparent)))
+            // As on a tablet: the page's name and its tabs keep the paper under them.
+            if (light && head > 0.dp) Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(app.aurora.touch.design.topRoom() + head + 72.dp).background(Brush.verticalGradient(0f to roof.copy(alpha = 0.94f), 0.68f to roof.copy(alpha = 0.88f), 1f to roof.copy(alpha = 0f))))
             Column(Modifier.padding(top = 200.dp, start = G.gutter, end = G.gutter).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 TitleArt(item, env.catalog::imageUrl, height = 84.dp, maxWidth = 300.dp, center = true)
                 Gap(h = 12.dp)
@@ -264,7 +269,8 @@ private fun WideWords(item: Item, word: String, inList: Boolean, play: () -> Uni
         BillboardLine(item, center = false)
         (item.overview ?: item.tagline)?.takeIf { it.isNotBlank() && !brief }?.let { T(shortOf(it, 120), Type.body, maxLines = 2) }
         Spacer(Modifier.height(4.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        // Large letters take a second line, and no word is cut.
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             PillButton(word, Icons.play, onClick = play, primary = true)
             PillButton("More info", Icons.info, onClick = info)
             PillButton("My List", if (inList) Icons.check else Icons.plus, active = inList, label = if (inList) "Remove from My List" else "Add to My List",

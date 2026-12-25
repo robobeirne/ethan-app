@@ -103,12 +103,13 @@ class LoungeScreensTest {
     @Test fun loungeShowsWhereYouStand() {
         show(Route.Main(Tab.Lounge)); settle(2000)
         assertTrue(has("THE LOUNGE"))
-        listOf("SAGAS", "ADVENT CALENDAR", "MOVIE NIGHT", "YOUR 2026", "BADGES", "CAN’T DECIDE?").forEach { assertTrue("no $it tile", has(it)) }
+        // The rest of the doors stand further along the row: CinemaNightTest walks past every one.
+        listOf("CHANNELS", "SAGAS", "ADVENT CALENDAR", "DIRECTORS", "MOVIE NIGHT", "QUIZ NIGHT").forEach { assertTrue("no $it tile", has(it)) }
         assertTrue("the saga tile says where the road stands", has("Tideline, 1 of 3"))
         assertTrue("the advent tile names today's door", has("Door 9 is ready"))
-        assertTrue("focus starts on the first tile: ${focusedLabel()}", focusedLabel().startsWith("Sagas"))
+        assertTrue("focus starts on the leading door: ${focusedLabel()}", focusedLabel().startsWith("Channels"))
         snap("102-lounge")
-        keys(listOf(Key.Enter))
+        keys(listOf(Key.DirectionRight, Key.Enter))
         assertTrue("OK on the Sagas tile opens the sagas", has("roads on your server"))
     }
 

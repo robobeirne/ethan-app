@@ -125,7 +125,7 @@ fun QuizScreen() {
                             if (i == q.answer) { right++; score += gained }
                             picked = i
                         }
-                        Column(Modifier.fillMaxSize().padding(start = G.contentX, end = G.safeX, top = G.safeTop)) {
+                        Column(Modifier.fillMaxSize().padding(start = G.contentX, end = G.safeX, top = G.safeTop + 8.dp)) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     MarqueeText("Quiz Night", 40.sp)

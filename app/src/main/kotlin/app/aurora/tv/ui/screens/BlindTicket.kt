@@ -80,7 +80,7 @@ fun BlindTicketScreen() {
                 val ticket = l.value
                 if (ticket == null) app.aurora.tv.ui.components.EmptySpot("No tickets left", "A blind ticket needs a film this profile has not seen. Add more to Silo and come back.", app.aurora.tv.ui.components.Icons.film)
                 else {
-                    Column(Modifier.fillMaxSize().padding(start = G.contentX, end = G.safeX, top = G.safeTop)) {
+                    Column(Modifier.fillMaxSize().padding(start = G.contentX, end = G.safeX, top = G.safeTop + 8.dp)) {
                         MarqueeText("Blind Ticket", 40.sp)
                         T("A film picked for you. No name, no poster, no trailer. Take your seat and find out.", Type.body)
                         Gap(h = 24.dp)
@@ -113,7 +113,7 @@ fun BlindTicketScreen() {
 @Composable
 private fun Stub(ticket: BlindTicket, revealed: Boolean) {
     val number = "%04d".format(Math.floorMod(ticket.item.id.hashCode(), 10000))
-    Row(Modifier.width(600.dp).height(248.dp).clip(RoundedCornerShape(G.rCard)).background(Paper)) {
+    Row(Modifier.width(600.dp).height(280.dp).clip(RoundedCornerShape(G.rCard)).background(Paper)) {
         Column(Modifier.width(150.dp).fillMaxHeight().background(StubRed), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(Icons.ticket, 38.dp, Color.White)
             Gap(h = 8.dp)
@@ -125,7 +125,7 @@ private fun Stub(ticket: BlindTicket, revealed: Boolean) {
         Canvas(Modifier.width(2.dp).fillMaxHeight()) {
             drawLine(Color(0x662A2018), Offset(size.width / 2, 8f), Offset(size.width / 2, size.height - 8f), strokeWidth = 2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 9f)))
         }
-        Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 16.dp).padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             T(if (revealed) "TONIGHT'S FILM IS" else "TONIGHT'S FILM", Type.label, color = StubRed)
             MarqueeText(if (revealed) ticket.item.title else "? ? ?", 40.sp, color = PaperInk, maxLines = 2)
             Gap(h = 2.dp)

@@ -70,7 +70,7 @@ abstract class FaultsBase(private val device: String) {
         rule.place("You", "Switch profile"); snap("you")
         rule.reach(rule.onNode(hasText("Settings"))); tap("Settings")
         waitFor("Couldn’t reach your server"); snap("settings")
-        rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Your devices")); tap(hasText("Your devices"))
+        rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Devices")); tap(hasText("Devices"))
         waitFor("What it keeps for this profile"); snap("devices")
         assertFalse("nobody knows that there are none", shows("No devices yet"))
     }

@@ -56,6 +56,7 @@ import app.aurora.silo.DiscoverRow
 import app.aurora.silo.Item
 import app.aurora.silo.RequestMedia
 import app.aurora.touch.design.Chip
+import app.aurora.touch.design.ChipRow
 import app.aurora.touch.design.G
 import app.aurora.touch.design.lifts
 import app.aurora.touch.design.rememberLift
@@ -81,16 +82,33 @@ private const val TILES = 8
 /** Pause after the last key before asking the server, so each letter does not send a search. */
 const val SEARCH_PAUSE_MS = 350L
 
-/** The last few searches, newest first, kept on the device as the TV keeps them. */
+/** The last few searches of each profile, newest first, kept on the device as the TV keeps them. Nobody sees another's, and signing out takes them all. */
 object RecentSearches {
-    private const val KEY = "search.recent"
-    fun all(env: TouchEnv): List<String> = env.keep[KEY].orEmpty().lines().filter { it.isNotBlank() }
-    fun set(env: TouchEnv, words: List<String>) { env.keep[KEY] = words.joinToString("\n") }
+    /** Where they stood when the whole household shared them. */
+    private const val OLD = "search.recent"
+    private const val WHO = "search.recent.who"
+    private fun who(env: TouchEnv) = if (env.demo) "demo" else env.store.profile?.id.orEmpty()
+    private fun key(id: String) = "$OLD.$id"
+    fun all(env: TouchEnv): List<String> = env.keep[key(who(env))].orEmpty().lines().filter { it.isNotBlank() }
+    fun set(env: TouchEnv, words: List<String>) {
+        val id = who(env)
+        env.keep[OLD] = null
+        env.keep[key(id)] = words.joinToString("\n")
+        env.keep[WHO] = (env.keep[WHO].orEmpty().lines() + id).filter { it.isNotBlank() }.distinct().joinToString("\n")
+    }
     fun note(env: TouchEnv, text: String) {
         val t = text.trim().takeIf { it.length >= 2 } ?: return
-        env.keep[KEY] = (listOf(t) + all(env).filter { !it.equals(t, true) }).take(8).joinToString("\n")
+        set(env, (listOf(t) + all(env).filter { !it.equals(t, true) }).take(8))
+    }
+    /** Every profile's, at sign-out. */
+    fun forget(env: TouchEnv) {
+        env.keep[WHO].orEmpty().lines().filter { it.isNotBlank() }.forEach { env.keep[key(it)] = null }
+        env.keep[WHO] = null; env.keep[OLD] = null
     }
 }
+
+/** What a search shows: everything found, or one kind of it. */
+private enum class Only(val word: String) { Films("Films"), Series("Series"), People("People") }
 
 /**
  * The field to type in, for Search and for Settings: one round glass bar, 52 dp high, with a
@@ -147,6 +165,8 @@ fun SearchScreen(width: Int) {
     var open by remember { mutableStateOf<RequestMedia?>(null) }
     var tick by remember { mutableStateOf(0) }
     var recent by remember { mutableStateOf(RecentSearches.all(env)) }
+    var only by rememberSaveable { mutableStateOf<Only?>(null) }
+    fun choose(k: Only?) { only = k }
     fun keep() { RecentSearches.note(env, text); recent = RecentSearches.all(env) }
 
     LaunchedEffect(nav.searchText) { nav.searchText?.let { text = it; nav.searchText = null } }
@@ -217,9 +237,19 @@ fun SearchScreen(width: Int) {
     val list = rememberLazyListState()
     LaunchedEffect(tiles.isNotEmpty(), recent.isNotEmpty()) { if (q.length < 2 && !list.isScrollInProgress && list.firstVisibleItemIndex <= 6 && !moved.value) list.scrollToItem(0) }
     LaunchedEffect(list) { androidx.compose.runtime.snapshotFlow { list.isScrollInProgress }.collect { if (it) moved.value = true } }
+    // From words to an empty field, or back, the page is another one: it stands at its top, where the recent searches and the genres are.
+    val empty = q.length < 2
+    val was = remember { mutableStateOf(empty) }
+    LaunchedEffect(empty) { if (was.value != empty) { was.value = empty; moved.value = false; if (empty) only = null; list.scrollToItem(0) } }
 
     // A second tap on the tab goes to the top and puts the keyboard up.
     ToTop { list.animateScrollToItem(0); runCatching { field.requestFocus() }; keyboard?.show() }
+    // For who has searched here before the first tap on the place does the same: they come to type, or to take a search up again.
+    LaunchedEffect(Unit) {
+        val chosen = nav.chosen == Tab.Search
+        nav.chosen = null
+        if (chosen && text.isEmpty() && recent.isNotEmpty()) { runCatching { field.requestFocus() }; keyboard?.show() }
+    }
 
     SkyBox { Headed("Search", back = false) { Column(Modifier.fillMaxSize()) {
         // The search key keeps the words and puts the keyboard away, so every result can be seen and tapped.
@@ -229,9 +259,17 @@ fun SearchScreen(width: Int) {
         when {
             typed && (r == null || r == Load.Waiting) -> Waiting(bones = app.aurora.touch.design.Bones.Grid)
             r is Load.Failed -> Problem(r.message, onRetry = { results = Load.Waiting; again++ })
-            else -> LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = foot(32))) {
-                val titles = if (!typed) suggestions else found.orEmpty()
-                if (typed && titles.isEmpty() && people.isEmpty() && genreHits.isEmpty() && boxSets.isEmpty()) item(key = "none") {
+            else -> Column(Modifier.fillMaxSize()) {
+                // Films, series or people alone. A kind nothing was found of is not offered.
+                val kinds = if (!typed) emptyList() else listOfNotNull(
+                    Only.Films.takeIf { found.orEmpty().any { !it.isSeries && !it.isEpisode } || boxSets.isNotEmpty() || requestable.any { it.mediaType == "movie" } },
+                    Only.Series.takeIf { found.orEmpty().any { it.isSeries || it.isEpisode } || requestable.any { it.mediaType != "movie" } },
+                    Only.People.takeIf { people.isNotEmpty() })
+                val only = only.takeIf { it in kinds && kinds.size > 1 }
+                if (kinds.size > 1) ChipRow(Modifier.padding(bottom = 4.dp)) { kinds.forEach { k -> Chip(k.word, selected = only == k) { choose(if (only == k) null else k) } } }
+                LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = foot(32))) {
+                val titles = if (!typed) suggestions else found.orEmpty().filter { only == null || only == Only.Films && !it.isSeries && !it.isEpisode || only == Only.Series && (it.isSeries || it.isEpisode) }
+                if (typed && only == null && titles.isEmpty() && people.isEmpty() && genreHits.isEmpty() && boxSets.isEmpty()) item(key = "none") {
                     Column(Modifier.padding(horizontal = G.gutter, vertical = 8.dp)) {
                         T("“${text.trim()}” isn't on your server", Type.lead)
                         Gap(h = 8.dp)
@@ -270,7 +308,7 @@ fun SearchScreen(width: Int) {
                     }
                 }
                 // Nothing found is no dead end: the genres stand under the words.
-                val none = typed && titles.isEmpty() && people.isEmpty() && genreHits.isEmpty() && boxSets.isEmpty() && requestable.isEmpty()
+                val none = typed && only == null && titles.isEmpty() && people.isEmpty() && genreHits.isEmpty() && boxSets.isEmpty() && requestable.isEmpty()
                 if ((!typed || none) && tiles.isNotEmpty()) {
                     item(key = "genre-head") { T("Browse by genre", Type.lead, Modifier.padding(start = G.gutter, end = G.gutter, top = 16.dp, bottom = 8.dp).semantics { heading() }) }
                     val across = if (isWide(width)) 4 else 2
@@ -283,7 +321,7 @@ fun SearchScreen(width: Int) {
                         }
                     }
                 }
-                if (typed && boxSets.isNotEmpty()) item(key = "boxsets") {
+                if (typed && boxSets.isNotEmpty() && (only == null || only == Only.Films)) item(key = "boxsets") {
                     Column(Modifier.padding(top = 16.dp)) {
                         T("Box sets", Type.lead, Modifier.padding(horizontal = G.gutter))
                         Gap(h = 8.dp)
@@ -299,7 +337,7 @@ fun SearchScreen(width: Int) {
                         }
                     }
                 }
-                if (typed) sideLost?.let { words -> item(key = "side-lost") { LostLine(words, Modifier.padding(horizontal = G.gutter, vertical = 8.dp)) { again++ } } }
+                if (typed && only == null) sideLost?.let { words -> item(key = "side-lost") { LostLine(words, Modifier.padding(horizontal = G.gutter, vertical = 8.dp)) { again++ } } }
                 if (titles.isNotEmpty()) {
                     item(key = "titles-head") { T(if (!typed) "Top picks for you" else "Titles", Type.lead, Modifier.padding(start = G.gutter, end = G.gutter, top = 16.dp, bottom = 4.dp)) }
                     titles.chunked(cols).forEachIndexed { i, row ->
@@ -311,7 +349,7 @@ fun SearchScreen(width: Int) {
                         }
                     }
                 }
-                if (people.isNotEmpty()) item(key = "people") {
+                if (people.isNotEmpty() && (only == null || only == Only.People)) item(key = "people") {
                     Column(Modifier.padding(top = 16.dp)) {
                         T("People", Type.lead, Modifier.padding(horizontal = G.gutter))
                         Gap(h = 8.dp)
@@ -320,14 +358,15 @@ fun SearchScreen(width: Int) {
                         }
                     }
                 }
-                if (requestable.isNotEmpty()) item(key = "requestable") {
-                    RequestRow("Not on your server", null, requestable, cardWidth) { open = it }
+                val fetch = requestable.filter { only == null || only == Only.Films && it.mediaType == "movie" || only == Only.Series && it.mediaType != "movie" }
+                if (fetch.isNotEmpty()) item(key = "requestable") {
+                    RequestRow("Not on your server", null, fetch, cardWidth) { open = it }
                 }
                 // With other results on the page the request service failing is one line, not the page's own words.
                 else if (typed && !none && titles.isNotEmpty() && requestsOn && asked == false) item(key = "requestable-lost") {
                     LostLine("What your server can fetch did not load.", Modifier.padding(horizontal = G.gutter, vertical = 8.dp)) { tick++ }
                 }
-                if (typed && genreHits.isNotEmpty()) item(key = "genres") {
+                if (typed && genreHits.isNotEmpty() && only == null) item(key = "genres") {
                     Column(Modifier.padding(start = G.gutter, end = G.gutter, top = 16.dp)) {
                         T("Genres", Type.lead)
                         Gap(h = 8.dp)
@@ -345,7 +384,7 @@ fun SearchScreen(width: Int) {
                     }
                     discover.forEach { row -> item(key = "discover-" + row.key) { RequestRow(row.title, null, row.results, cardWidth) { open = it } } }
                 }
-            }
+            } }
         }
     } } }
     RequestSheet(open, onClose = { open = null }, onChanged = { tick++ })

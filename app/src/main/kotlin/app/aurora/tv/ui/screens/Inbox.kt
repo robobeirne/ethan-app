@@ -145,7 +145,7 @@ private fun NotificationRow(n: NotificationItem, spot: Modifier, mute: Pair<Bool
     NotificationCard(n, spot, if (mute == null) 828.dp else 700.dp, onClick)
     mute?.let { (isMuted, toggle) ->
         Focusable(toggle, shape = RoundedCornerShape(G.rPanel), scale = 1.04f, ring = false, label = if (isMuted) "Turn alerts back on for ${n.seriesTitle}" else "Stop new-episode alerts for ${n.seriesTitle}") { f ->
-            Row(Modifier.background(if (f) G.focus else G.fill(0.08f)).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.background(app.aurora.tv.ui.components.turning(if (f) G.focus else G.fill(0.08f)).value).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 T(if (isMuted) "Alerts off" else "Stop alerts", Type.label, color = if (f) G.onFocus else G.inkDim, maxLines = 1)
             }
         }

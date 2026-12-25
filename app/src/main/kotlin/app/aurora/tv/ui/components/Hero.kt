@@ -81,8 +81,8 @@ fun Backdrop(url: String?, modifier: Modifier = Modifier, foot: Float = 0.45f, f
 private val ROWS_FOOT = 234.dp
 private const val BILL_RISE = 113f
 
-/** Where words along the top of a page may start: clear of the swag or the awning in a look that hangs one. */
-fun topWords(): Dp = if (Look.now.scene == app.aurora.silo.look.Scene.Velvet || Look.now.scene == app.aurora.silo.look.Scene.Sweets) 32.dp else G.safeTop + 2.dp
+/** Where words along the top of a page may start: clear too of the swag or the awning, in a look that hangs one. */
+fun topWords(): Dp = G.safeTop + 8.dp
 
 /** Where a picture on paper starts: a little left of the page's words, and clear of the side rail with its badge. */
 val FRAME_X = 68.dp

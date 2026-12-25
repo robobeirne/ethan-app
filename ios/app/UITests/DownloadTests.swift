@@ -116,14 +116,16 @@ final class DownloadTests: FakeSiloCase {
         XCTAssertTrue(seen().starts.isEmpty, "the device's own copy plays, with no stream")
     }
 
-    /// Opens the player's list of kept subtitles and picks one. Its button leaves six seconds after the last
-    /// touch, also between a look and the tap: a tap on the picture brings it back, as a viewer does.
+    /// Opens Options, then the list of kept subtitles, and picks one. The button leaves four seconds after the
+    /// last touch, also between a look and the tap: a tap on the picture brings it back, as a viewer does.
     private func pickSubtitles(_ name: String) {
-        let button = app.buttons["Subtitles"].firstMatch
+        let button = app.buttons["Options"].firstMatch
+        let list = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Subtitles'")).firstMatch
         let line = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
         for _ in 0..<6 where !line.exists {
             if button.exists, let f = try? button.snapshot().frame {
                 app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.midX, dy: f.midY)).tap()
+                if list.waitForExistence(timeout: 3) { list.tap() }
                 _ = line.waitForExistence(timeout: 3)
             } else {
                 app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).tap()

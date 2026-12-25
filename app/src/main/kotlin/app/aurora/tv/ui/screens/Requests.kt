@@ -77,7 +77,9 @@ fun RequestCard(title: String, posterUrl: String?, status: String?, progress: Fl
     Focusable(onClick, modifier.width(width).aspectRatio(2f / 3f), label = listOfNotNull(title, status).joinToString(", ")) { f ->
         Art(posterUrl, Modifier.fillMaxSize())
         if (posterUrl == null) T(title, Type.label, Modifier.align(Alignment.Center).padding(8.dp), maxLines = 3, shadow = true)
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000)))).padding(8.dp)) {
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+            // Dark enough at the words to cover a name the poster itself carries at its foot.
+            .background(Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color(0xEB000000), 1f to Color(0xF5000000))).padding(start = 8.dp, end = 8.dp, top = 32.dp, bottom = 8.dp)) {
             Column {
                 T(status ?: "Request", Type.caption, color = if (status == null) G.ink else G.inkDim, size = 14.sp, weight = FontWeight.Bold, maxLines = 1)
                 if (progress != null) { Gap(h = 4.dp); ProgressLine(progress) }

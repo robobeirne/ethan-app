@@ -117,6 +117,9 @@ fun tonightBill(facts: TonightFacts, day: LocalDate, now: LocalTime): List<Bill>
     add(Bill("lounge", "More to do", "The Lounge", "Sagas, channels, badges and more", 0xFF9B51E0, Icons.ticket, null, Route.Lounge))
 }
 
+/** The film each evening was given, by its date and who watches. */
+private val TONIGHT = java.util.Collections.synchronizedMap(java.util.WeakHashMap<Graph, Pair<String, String>>())
+
 /** Reads what the programme needs. Each part is asked apart, so one that fails costs only its own line. */
 suspend fun tonightFacts(graph: Graph): TonightFacts = coroutineScope {
     val lounge = graph.lounge
@@ -124,7 +127,10 @@ suspend fun tonightFacts(graph: Graph): TonightFacts = coroutineScope {
     val film = async { runCatching { graph.catalog.watchTonightCards("discover", emptyList()).items.filter { !it.isSeries && !it.isEpisode }.let { films ->
             // Not the film Home already leads with or carries on with: one film once on a screen.
             val home = graph.memoryHome().orEmpty().filter { it.isResumeRow || it.isNextUpRow || it.featured }.flatMap { it.items }.map { it.detailTarget }.toSet()
-            films.firstOrNull { it.detailTarget !in home } ?: films.firstOrNull()
+            // One evening, one film: opening it and coming back must not find another in its place.
+            val evening = "${Today.date}|${graph.store.profile?.id}|${graph.demo}"
+            val kept = TONIGHT[graph]?.takeIf { it.first == evening }?.second
+            (films.firstOrNull { it.detailTarget == kept } ?: films.firstOrNull { it.detailTarget !in home } ?: films.firstOrNull())?.also { TONIGHT[graph] = evening to it.detailTarget }
         } }.getOrNull() }
     val roads = async { runCatching { lounge.roads() }.getOrDefault(emptyList()) }
     val year = Today.date.year
@@ -153,10 +159,10 @@ fun TonightStrip(plain: List<Bill>, day: LocalDate, restore: String?, onTile: (S
     val state = rememberLazyListState(at)
     Column(Modifier.padding(bottom = 16.dp)) {
         // The same distance over its tiles as every row's name keeps.
-        Row(Modifier.padding(start = G.contentX, end = G.safeX, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
-            T("Tonight", Type.heading)
+        Row(Modifier.padding(start = G.contentX, end = G.safeX, bottom = 4.dp)) {
+            T("Tonight", Type.heading, Modifier.alignByBaseline())
             Gap(w = 8.dp)
-            T(programmeDay(day), Type.meta, color = G.onArtDim, shadow = true)
+            T(programmeDay(day), Type.meta, Modifier.alignByBaseline(), color = G.onArtDim, shadow = true)
         }
         CardRow(state = state, contentPadding = PaddingValues(start = G.contentX, end = 240.dp, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
             items(bill, key = { it.key }) { b ->

@@ -131,6 +131,19 @@ class FakeSiloCase: XCTestCase {
         tap(label)
     }
 
+    /// Pauses the film with Apple's own button, shown by a tap on the picture.
+    func pausePlayer() {
+        let pause = app.buttons["Pause"].firstMatch
+        let play = app.buttons["Play"].firstMatch
+        for _ in 1...4 where !play.exists {
+            if !pause.exists { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).tap() }
+            guard pause.waitForExistence(timeout: 3), let f = try? pause.snapshot().frame else { continue }
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.midX, dy: f.midY)).tap()
+            _ = play.waitForExistence(timeout: 2)
+        }
+        XCTAssertTrue(play.exists, "the film is paused:\n\(app.debugDescription)")
+    }
+
     /// Closes the player with Apple's own button, shown by a tap on the picture.
     func closePlayer() {
         let done = app.buttons.matching(NSPredicate(format: "label IN %@", ["Close", "Done", "Dismiss"])).firstMatch

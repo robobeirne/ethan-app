@@ -401,7 +401,7 @@ internal fun SearchKeys(onKey: (String) -> Unit, onDelete: () -> Unit, onClear: 
 @Composable
 private fun SearchKey(text: String?, icon: androidx.compose.ui.graphics.vector.ImageVector?, said: String, modifier: Modifier, fr: FocusRequester?, onLong: (() -> Unit)? = null, onClick: () -> Unit) {
     Focusable(onClick, modifier, shape = RoundedCornerShape(G.rCard), scale = 1f, ring = false, focusRequester = fr, onLongClick = onLong, label = said) { f ->
-        Box(Modifier.fillMaxSize().background(if (f) G.focus else G.fill(0.12f)), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().background(app.aurora.tv.ui.components.turning(if (f) G.focus else G.fill(0.12f)).value), contentAlignment = Alignment.Center) {
             val c = if (f) G.onFocus else G.ink
             if (text != null) T(text, Type.label, color = c)
             if (icon != null) Icon(icon, 18.dp, c)

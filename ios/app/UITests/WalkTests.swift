@@ -114,7 +114,7 @@ final class WalkTests: XCTestCase {
         wait("Leave the demo")
         snap("you")
         tap("My List")
-        wait("Saved")
+        wait("Titles")
         snap("my-list")
         // A phone opens My List from You, with a Back button. A tablet has it on the rail.
         if el("Back").exists { back() } else { tap("You") }

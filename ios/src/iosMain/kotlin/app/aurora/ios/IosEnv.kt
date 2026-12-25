@@ -23,6 +23,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import platform.Foundation.NSUUID
+import platform.AVKit.AVPictureInPictureController
 import platform.Foundation.NSUserDefaults
 import platform.UIKit.UIDevice
 import platform.UIKit.UIViewController
@@ -100,6 +101,8 @@ class IosEnv(
 
     val downloads = IosDownloads(this, fresh)
     override val offline: app.aurora.silo.offline.OfflineLibrary get() = downloads.library
+
+    override val smallWindow: Boolean by lazy { AVPictureInPictureController.isPictureInPictureSupported() }
 
     private val player = IosPlayer(this)
 

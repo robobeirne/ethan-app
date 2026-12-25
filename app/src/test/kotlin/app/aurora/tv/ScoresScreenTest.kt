@@ -100,14 +100,14 @@ class ScoresScreenTest {
         assertFalse("no Rotten Tomatoes chip on a server without those scores", has("Tomatometer"))
         assertTrue(captions("IMDb").all { it.removePrefix("IMDb ").toDouble() >= 7.0 })
         snap("156-thin-scores-note")
-        rule.onNodeWithText("IMDb 7 and up").performClick(); settle(1500)
+        rule.onNodeWithText("IMDb 7 and up").performScrollTo().performClick(); settle(1500)
         assertTrue("the panel says how many films have the score", texts().any { Regex("""IMDb score: \d+ of \d+ have one""").matches(it) })
     }
 
     @Test fun theTmdbFilterCoversTheWholeLibrary() {
         graph.demoCatalog.demoSparseScores = true
         show(Route.Browse(BrowseFilter(type = "movie", title = "All Films")), 6000)
-        rule.onNodeWithText("Any TMDB score").performClick(); settle(1500)
+        rule.onNodeWithText("Any TMDB score").performScrollTo().performClick(); settle(1500)
         assertTrue(has("TMDB score"))
         rule.onNodeWithText("7 and up").performClick(); settle(4000)
         assertTrue("the chip names the range", has("TMDB 7 and up"))

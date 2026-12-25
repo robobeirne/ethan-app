@@ -46,7 +46,7 @@ class LookSpec(
     /** How wide a film's own card stands on a television, in dp. A poster is as much larger or smaller. */
     val wide: Int = 164,
     /** The names above rows: their size, and the air between their letters as a share of it. */
-    val headingSize: Int = 16, val headingAir: Float = 0f,
+    val headingSize: Int = 20, val headingAir: Float = 0f,
 )
 
 /**
@@ -200,7 +200,7 @@ object Looks {
         ink = 0xFFFFFFFF, inkDim = 0xFFC8C8C8, muted = 0xFF9A9A9A,
         accent = 0xFFFFFFFF, onAccent = 0xFF000000,
         corner = 2, names = Face.Wide, headings = Face.Wide, scene = Scene.Blinds, mono = true, haloOwn = true,
-        control = 2, headingSize = 14, headingAir = 0.02f,
+        control = 2, headingSize = 16, headingAir = 0.02f,
     )
     val neon = LookSpec(
         "neon", "Neon", "A sign of a pink sun over an open road",
