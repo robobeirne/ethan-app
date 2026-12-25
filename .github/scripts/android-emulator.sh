@@ -20,6 +20,9 @@ alive() {
   [ "$(timeout 30 "$ANDROID_HOME/platform-tools/adb" shell echo here 2>/dev/null | tr -d '\r')" = here ] && return
   echo "::endgroup::"; echo "The emulator died and answers no more. The parts after this one did not run."
   echo "Failed: ${failed[*]:-} the emulator died"
+  # Why it died: out of memory, or a fault of its own.
+  sudo dmesg | grep -iE "emulator|qemu|oom|killed|segfault|trap" | tail -20 || true
+  free -m || true
   exit 1
 }
 aapt2="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2"
