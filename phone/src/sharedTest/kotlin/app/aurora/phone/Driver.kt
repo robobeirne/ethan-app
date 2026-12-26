@@ -72,11 +72,29 @@ class Driver(private val name: String, scenario: String = "basic") {
         tap(label)
     }
 
-    fun tap(text: String, ms: Long = 20_000) = find(text, ms).click()
+    fun tap(text: String, ms: Long = 20_000) = press(ms) { find(text, it) }
+
+    /** Taps what reads exactly [text]. */
+    fun tapExact(text: String, ms: Long = 20_000) = press(ms) { findExact(text, it) }
+
+    /**
+     * Taps what [look] finds. The screen can redraw between the look and the tap: the found element is
+     * then an old copy, and UI Automator refuses it before any touch is sent. So look again, never tap twice.
+     */
+    private fun press(ms: Long, look: (Long) -> UiObject2) {
+        val until = System.currentTimeMillis() + ms
+        while (true) {
+            val left = until - System.currentTimeMillis()
+            try { return look(left.coerceAtLeast(1_000)).click() } catch (e: StaleObjectException) { if (left <= 0) throw e }
+        }
+    }
+
+    /** One tap on something that leaves by itself: gone before the tap is as good as tapped. */
+    fun UiObject2.clickIfStill() { try { click() } catch (_: StaleObjectException) { } }
 
     /** Taps what reads exactly [text] if it is on screen now. */
     fun tapIfThere(text: String) {
-        try { (device.findObject(By.text(text)) ?: device.findObject(By.desc(text)))?.click() } catch (_: StaleObjectException) { }
+        (device.findObject(By.text(text)) ?: device.findObject(By.desc(text)))?.clickIfStill()
     }
 
     /** Types into the field labelled [label]; the label's node is the fallback, as Compose reports fields late. */
@@ -95,7 +113,7 @@ class Driver(private val name: String, scenario: String = "basic") {
             }
             Thread.sleep(250)
         }
-        find(label).click()
+        tap(label)
         Thread.sleep(300)
         val focused = device.findObject(By.focused(true))
         assertTrue("a field takes focus after a tap on \"$label\"", focused != null)
@@ -180,13 +198,13 @@ class Driver(private val name: String, scenario: String = "basic") {
      */
     fun dismissSystemDialog(): Boolean {
         // The first full-screen video brings Android's "Viewing full screen" notice, which hides the app from the test.
-        device.findObject(By.text("Got it"))?.takeIf { device.findObject(By.textContains("full screen")) != null }?.let { it.click(); return true }
+        device.findObject(By.text("Got it"))?.takeIf { device.findObject(By.textContains("full screen")) != null }?.let { it.clickIfStill(); return true }
         // The first film shows its touches once and waits for a tap.
-        device.findObject(By.text("Got it"))?.takeIf { device.findObject(By.textContains("Your fingers on the picture")) != null }?.let { try { it.click() } catch (_: StaleObjectException) { }; return true }
+        device.findObject(By.text("Got it"))?.takeIf { device.findObject(By.textContains("Your fingers on the picture")) != null }?.let { it.clickIfStill(); return true }
         if (device.findObject(By.textContains("isn't responding")) == null) return false
         if (device.findObject(By.textContains("$appLabel isn't responding")) != null) fail("The app stopped responding")
         // Close the stalled system app: Wait leaves it stalled, and its dialog comes back.
-        (device.findObject(By.text("Close app")) ?: device.findObject(By.text("Wait")))?.click()
+        (device.findObject(By.text("Close app")) ?: device.findObject(By.text("Wait")))?.clickIfStill()
         return true
     }
 

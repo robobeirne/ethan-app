@@ -88,8 +88,9 @@ jobs:
   android:
     # The phone app on an Android emulator: the player against a fake Silo server
     # (tools/fake-silo), then random taps through the demo library.
+    # 57 minutes on a usual machine, 78 on a slow one.
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 110
     steps:
       - uses: actions/checkout@v4
       - name: Let the emulator use KVM
