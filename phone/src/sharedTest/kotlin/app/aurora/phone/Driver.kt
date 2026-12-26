@@ -145,29 +145,23 @@ class Driver(private val name: String, scenario: String = "basic") {
         val any = By.text(Pattern.compile("$words|${SYSTEM_WORDS.pattern}", Pattern.DOTALL))
         val until = System.currentTimeMillis() + ms
         while (System.currentTimeMillis() < until) {
-            val seen = looks.until(until - System.currentTimeMillis()) {
-                val hits = device.findObjects(any)
-                try {
-                    // A system dialog on top hides the app from taps: clear it before looking.
-                    if (hits.any { SYSTEM_WORDS.matches(it.text.orEmpty()) } && systemDialogStands()) Seen(null)
-                    else (hits.firstOrNull { asked.matcher(it.text.orEmpty()).matches() } ?: device.findObject(byDesc))?.let { Seen(it) }
-                } catch (_: StaleObjectException) {
-                    null // The screen redrew between the search and the read: look again.
-                }
-            } ?: break
-            seen.it?.let { return it }
-            dismissSystemDialog()
-            Thread.sleep(500)
+            val hits = device.findObjects(any)
+            try {
+                // A system dialog on top hides the app from taps: clear it before looking.
+                if (hits.any { SYSTEM_WORDS.matches(it.text.orEmpty()) } && dismissSystemDialog()) { Thread.sleep(500); continue }
+                hits.firstOrNull { asked.matcher(it.text.orEmpty()).matches() }?.let { return it }
+            } catch (_: StaleObjectException) {
+                // The screen redrew between the search and the read: look again.
+                continue
+            }
+            device.findObject(byDesc)?.let { return it }
+            Thread.sleep(250)
         }
         val tree = ByteArrayOutputStream().also { device.dumpWindowHierarchy(it) }.toString()
         snap("failed-" + what.replace(Regex("[^A-Za-z0-9]+"), "-").trim('-').lowercase())
         fail("$what did not show within ${ms / 1000} s. Screen:\n" + tree.lines().filter { "text=\"\"" !in it || "content-desc=\"\"" !in it }.joinToString("\n").take(6000))
         error("unreachable")
     }
-
-    private val looks = Hedge()
-    /** What a look saw: the thing itself, or a system dialog in its way. */
-    private class Seen(val it: UiObject2?)
 
     /** True when [text] is on screen now. */
     fun shows(text: String): Boolean = device.findObject(By.textContains(text)) != null || device.findObject(By.descContains(text)) != null
@@ -211,11 +205,6 @@ class Driver(private val name: String, scenario: String = "basic") {
         }
         find(opens, 1_000)
     }
-
-    /** True when [dismissSystemDialog] has something to clear. */
-    private fun systemDialogStands(): Boolean =
-        device.findObject(By.text("Got it")) != null && (device.findObject(By.textContains("full screen")) != null || device.findObject(By.textContains("Your fingers on the picture")) != null) ||
-            device.findObject(By.textContains("isn't responding")) != null
 
     /**
      * A freshly booted emulator often shows "Pixel Launcher isn't responding" over the app. That is

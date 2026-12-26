@@ -20,7 +20,9 @@ class ProcessRestartTest {
     @Test fun processEndedMidEpisodeComesBackWhereItWas(): Unit = with(Driver("process-restart", "restart")) {
         device.executeShellCommand("pm clear $pkg")
         launch(); signIn(); playFirstEpisode()
-        find("Recap skipped", 45_000)
+        // Past the recap, which skips itself. The intro button stands for twenty seconds, the recap's notice for seven:
+        // from this process one look at the screen can take longer than that.
+        find("Skip Intro", 60_000)
         leavePaused()
         val left = waitState("the stream closed when the app left the screen") { it.starts.size == 1 && it.open.isEmpty() }
         val at = left.stopPositions.last()
