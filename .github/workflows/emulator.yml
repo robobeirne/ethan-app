@@ -1,0 +1,72 @@
+name: Which renderer the emulator bears
+
+on:
+  push:
+    branches: [claude/emulator-renderer]
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    # The phone app on an Android emulator: the player against a fake Silo server
+    # (tools/fake-silo), then random taps through the demo library.
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        gpu: [swiftshader_indirect, swangle_indirect]
+        ref: [79c39c6d71816482af4f0be5b56b09a716ff0bb9, e0f6ec242b6baf2bc867839b55357036f39611bd]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+      - name: Let the emulator use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Brand
+        run: bash .github/scripts/brand.sh
+      - name: Build the phone app, its shrunk release build and its emulator test
+        # The release build is signed with the debug key here (-PreleaseWithDebugKey): the emulator
+        # runs the restart test on it too, since R8 can drop a class only the release build misses.
+        # The Fire TV release build is shrunk too, unsigned, so R8 stops here rather than in Release.
+        run: ./gradlew ":phone:assemble${VARIANT}Debug" ":phone:assemble${VARIANT}Release" ":phone:assemble${VARIANT}DebugAndroidTest" ":phone-e2e:assemble${VARIANT}Debug" ":app:minify${VARIANT}ReleaseWithR8" -PreleaseWithDebugKey --stacktrace
+      - name: Fake Silo server
+        run: |
+          nohup python3 tools/fake-silo/server.py --port 8099 > fake-silo.log 2>&1 &
+          for i in $(seq 1 20); do curl -fs http://127.0.0.1:8099/api/v2/system/identity && break; sleep 0.5; done
+      - name: Player test and random taps on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          # Sound stays on: the player needs an audio output to start.
+          emulator-options: -no-window -gpu ${{ matrix.gpu }} -no-boot-anim -camera-back none -camera-front none
+          disable-animations: false
+          script: bash .github/scripts/android-emulator.sh
+      - name: How the emulator ended
+        if: failure()
+        run: |
+          sudo dmesg | tail -25
+          find /tmp $HOME/.android -name '*.dmp' -size +0 2>/dev/null | head
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: emulator-${{ matrix.gpu }}-${{ matrix.ref }}
+          path: |
+            android-walk
+            fake-silo.log
+            phone/build/reports/androidTests
+            phone/build/outputs/androidTest-results
+            phone-e2e/build/outputs/androidTest-results
+          if-no-files-found: ignore
