@@ -19,12 +19,17 @@ if [ "${GITHUB_EVENT_NAME:-}" = "workflow_dispatch" ]; then
     echo "The version must look like 0.26.0."; exit 1
   fi
   TAG="v$VERSION"
+  # A release that stopped halfway is finished from the commit its tag names.
+  BEGUN="$(git rev-parse --verify --quiet "refs/tags/$TAG^{commit}" || true)"
   if [ -n "${INPUT_COMMIT:-}" ]; then
     if ! printf '%s' "$INPUT_COMMIT" | grep -Eq '^[0-9a-fA-F]{7,40}$'; then
       echo "The commit must be a hash of 7 to 40 characters."; exit 1
     fi
     SHA="$(git rev-parse --verify --quiet "$INPUT_COMMIT^{commit}")" || { echo "No commit $INPUT_COMMIT in this repository."; exit 1; }
     git merge-base --is-ancestor "$SHA" "$MAIN" || { echo "Commit $SHA is not on main."; exit 1; }
+    [ -z "$BEGUN" ] || [ "$BEGUN" = "$SHA" ] || { echo "Tag $TAG names commit $BEGUN, not $SHA."; exit 1; }
+  elif [ -n "$BEGUN" ]; then
+    SHA="$BEGUN"
   else
     SHA=""
     while read -r c; do
@@ -43,8 +48,21 @@ if [ "$FOUND" != "$VERSION" ]; then
   echo "Commit $SHA holds versionName ${FOUND:-none}, not $VERSION."; exit 1
 fi
 
-if [ -z "${RELEASE_DRY_RUN:-}" ] && gh release view "$TAG" > /dev/null 2>&1; then
-  echo "Release $TAG exists already."; exit 1
+# A release is whole with four files on it: two apps, each with its checksum. One that lacks some is finished.
+if [ -z "${RELEASE_DRY_RUN:-}" ]; then
+  WHOLE="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=50" --jq "any(.[]; .tag_name == \"$TAG\" and (.draft | not) and (.assets | length >= 4))")"
+  [ "$WHOLE" = "false" ] || { echo "Release $TAG exists already."; exit 1; }
+fi
+
+# An earlier run counts for the tests only if it is this workflow's, on this very commit, and every job's tests passed.
+TESTED=false
+if [ -n "${INPUT_TESTED:-}" ]; then
+  printf '%s' "$INPUT_TESTED" | grep -Eq '^[0-9]+$' || { echo "The earlier run must be a number."; exit 1; }
+  RUN="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$INPUT_TESTED" --jq '"\(.path) \(.head_sha)"')"
+  [ "$RUN" = ".github/workflows/release.yml $SHA" ] || { echo "Run $INPUT_TESTED is no Release run on commit $SHA: $RUN"; exit 1; }
+  TESTED="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$INPUT_TESTED/jobs?per_page=100" \
+    --jq '[.jobs[].steps[] | select(.name == "Tests") | .conclusion] | length > 0 and all(. == "success")')"
+  [ "$TESTED" = "true" ] || { echo "Run $INPUT_TESTED did not pass every test."; exit 1; }
 fi
 
 # The notes are read here, from the branch the run started on, so a version
@@ -55,7 +73,7 @@ if [ -f "docs/release-notes/$TAG.md" ]; then
   cp "docs/release-notes/$TAG.md" "$NOTES"
 fi
 
-echo "Releasing $TAG from commit $SHA. Notes: ${NOTES:-written by GitHub}."
+echo "Releasing $TAG from commit $SHA. Notes: ${NOTES:-written by GitHub}. Tests passed before: $TESTED."
 
 if [ -n "${RELEASE_DRY_RUN:-}" ]; then exit 0; fi
 
@@ -65,4 +83,5 @@ git checkout --quiet --detach "$SHA"
   echo "VERSION=$VERSION"
   echo "SHA=$SHA"
   echo "NOTES=$NOTES"
+  echo "TESTED=$TESTED"
 } >> "$GITHUB_ENV"

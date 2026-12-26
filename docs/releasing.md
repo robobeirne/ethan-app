@@ -22,6 +22,18 @@ gh workflow run release.yml -f version=0.32.0
 
 Either way the Release workflow runs the tests, builds and signs two APKs of the brand named in `brands/default`, and publishes each with its `.sha256`: the Fire TV app (`aurora.apk`) and the phone and tablet app (`aurora_phone.apk`). Both carry the version in `app/build.gradle.kts`. The phone file goes up second and its name sorts after the TV file's: Fire TV updaters up to 0.47 take the first `.apk` of a release. The release text comes from `docs/release-notes/<tag>.md` when that file exists. Without the file, GitHub writes the notes from the merged pull requests.
 
+The tests run in five parts on five machines. The release stays a draft until all four files are up, then it goes public.
+
+A run that failed: open it and press Re-run failed jobs. Only the parts that failed run again.
+
+A run that passed the tests and stopped later, for a reason a second try would meet again: start a new one with its number, and the tests are not repeated. The number stands in the run's address. The run must be on the same commit, so name that too:
+
+```
+gh workflow run release.yml -f version=0.32.0 -f commit=<commit> -f tested=<run number>
+```
+
+A release that lacks files gets the ones it lacks. Files that are up already stay as they are.
+
 ## Secrets the workflow needs
 
 Set these under Settings > Secrets and variables > Actions. Without them the run stops at the signing step and publishes nothing.
