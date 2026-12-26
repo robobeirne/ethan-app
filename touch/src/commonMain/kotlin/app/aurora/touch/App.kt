@@ -305,10 +305,11 @@ private fun FloatingBar(nav: Nav, places: List<Tab>, frost: app.aurora.touch.des
             Box(Modifier.fillMaxWidth()
                 // Full ground where the pill begins: a line of words fades out above it and is never cut by its edge. Over a painted scene the page itself ends there instead (SkyBox).
                 .then(if (G.busy) Modifier else Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to G.ground.copy(alpha = 0f), 0.5f to G.ground.copy(alpha = 0.72f), 1f to G.ground, startY = with(LocalDensity.current) { 12.dp.toPx() }, endY = with(LocalDensity.current) { 26.dp.toPx() })))
-                .padding(top = 32.dp)
-                // Beside and below the pill a sliver of the page shows. A finger that misses the bar opens nothing there, and a screen reader is told of nothing there.
-                .selectableGroup().pointerInput(Unit) { detectTapGestures { } }
-                .windowInsetsPadding(WindowInsets.navigationBars).padding(start = 16.dp, end = 16.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
+                .padding(top = 32.dp), contentAlignment = Alignment.BottomCenter) {
+                // Below the pill a sliver of the page shows. A finger that misses the bar opens nothing there, and a screen reader is told of nothing there.
+                // Only below: a line of a list half under the bar keeps its open ends beside the pill, and with them a size a screen reader can point at.
+                Box(Modifier.fillMaxWidth().selectableGroup().pointerInput(Unit) { detectTapGestures { } }.windowInsetsPadding(WindowInsets.navigationBars).height(8.dp))
+                Box(Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(start = 16.dp, end = 16.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
                 val shape = if (G.sharp) G.pill else RoundedCornerShape(BAR.dp / 2)
                 Box(Modifier.widthIn(max = 520.dp).fillMaxWidth().height(BAR.dp)) {
                 Frosted(frost, shape)
@@ -338,6 +339,7 @@ private fun FloatingBar(nav: Nav, places: List<Tab>, frost: app.aurora.touch.des
                             T(t.label, Type.caption, color = tint, weight = if (on) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
                         }
                     }
+                }
                 }
                 }
             }

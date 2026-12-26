@@ -404,6 +404,6 @@ fun MoreDots(label: String, modifier: Modifier = Modifier, bare: Boolean = false
 /** Another person, another place: no question, menu, line or mark of the last one stays. What was still waiting for Undo is carried out first. */
 fun clearTheTable() {
     Notice.settle()
-    Ask.drop(); CardMenu.close(); DownloadAsk.item = null; GrownUps.drop(); Proof.drop()
+    Ask.drop(); CardMenu.close(); DownloadAsk.item = null; GrownUps.drop(); Proof.drop(); MakeRoom.drop(); noneLeaving()
     Changed.clear(); Listed.now.clear(); SearchMemo.clear(); Inbox.forget(); app.aurora.touch.Lounge.night = null
 }

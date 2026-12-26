@@ -70,13 +70,17 @@ class ScenarioTests {
         snap("french-subtitles")
         // The sheet stays while languages are tried, until it is closed.
         tap("Close")
+        // The clip is a minute long and the rest takes a while: it waits here.
+        device.pressKeyCode(android.view.KeyEvent.KEYCODE_MEDIA_PAUSE)
+        // The sheet slides away, and a line on the picture says the choice for a few seconds more: until both are gone the sheet is not open anew.
+        gone("Subtitles: French")
         // Subtitles and sound are the two halves of one sheet on a phone.
         tapControl("Sound and subtitles", opens = "Subtitles: French")
         findExact("Sound").click()
         find("Sound: English"); find("Sound: French")
         snap("sound-menu")
         tap("Sound: French"); tap("Close")
-        Thread.sleep(1_500)
+        gone("Sound: French")
         val across = acrossTheScreen()
         // The picture switches between Fit and Fill, and the button then offers the way back.
         tapControl("Fill screen", opens = "Fit screen")

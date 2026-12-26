@@ -1,5 +1,6 @@
 package app.aurora.phone
 
+import androidx.compose.ui.unit.dp
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import androidx.compose.ui.geometry.Rect
@@ -397,11 +398,30 @@ abstract class RoundTenPhoneBase(device: String) : RoundTenUseBase(device) {
 
     /** The page runs on behind the floating bar and shows below it. A finger that misses the bar opens nothing there. */
     @Test fun belowTheBarNothingAnswers() {
-        into(); val bar = boxes(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup)).single(); val page = rule.onAllNodes(isRoot()).onLast().fetchSemanticsNode().boundsInRoot
+        into(); val strip = boxes(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup)).single(); val page = rule.onAllNodes(isRoot()).onLast().fetchSemanticsNode().boundsInRoot
         val home = boxes(hasContentDescription("Home") and hasClickAction()).last()
-        assertTrue("from the bar's top edge $home to the foot of the screen: $bar", bar.top <= home.top && bar.bottom == page.bottom && bar.left == page.left && bar.right == page.right)
+        assertTrue("from the bar's lower edge $home to the foot of the screen: $strip", strip.top == home.bottom && strip.bottom == page.bottom && strip.left == page.left && strip.right == page.right)
         for (x in listOf(0.2f, 0.5f, 0.8f)) { rule.onAllNodes(isRoot()).onLast().performTouchInput { click(androidx.compose.ui.geometry.Offset(page.width * x, page.bottom - 3f)) }; rule.waitForIdle() }
         assertTrue("still on Home", shows(words("Continue watching")))
+    }
+
+    /** A line of a list that begins just above the bar keeps a size a screen reader can point at. */
+    @Test fun aLineHalfUnderTheBarIsNoSliver() {
+        into(); rule.place("You", "Settings"); tap(words("Settings")); waitFor("Search settings")
+        val bar = boxes(hasContentDescription("Home") and hasClickAction()).last(); val wide = rule.onAllNodes(isRoot()).onLast().fetchSemanticsNode().boundsInRoot.width * 0.8f
+        val edge = bar.top - with(rule.density) { 2.dp.toPx() }
+        fun scroll(by: Float) { rule.onAllNodes(hasScrollToNodeAction()).onLast().performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, by) }; rule.waitForIdle() }
+        // Somewhere in the middle of the list, where it moves both ways: the line nearest to the bar's edge goes there.
+        scroll(bar.top / 2)
+        val line = rule.onAllNodes(hasClickAction() and SemanticsMatcher("as wide as the list") { it.size.width > wide }).fetchSemanticsNodes().minBy { kotlin.math.abs(it.positionInRoot.y - edge) }.id
+        fun node() = rule.onNode(SemanticsMatcher("the line") { it.id == line }).fetchSemanticsNode()
+        scroll(node().positionInRoot.y - edge)
+        val node = node()
+        assertEquals("the line begins just above the bar", edge, node.positionInRoot.y, 2f)
+        val seen = android.graphics.Rect()
+        val view = node.root as androidx.compose.ui.platform.ViewRootForTest
+        view.view.accessibilityNodeProvider.createAccessibilityNodeInfo(node.id)!!.getBoundsInScreen(seen)
+        assertTrue("a screen reader is told of $seen", with(rule.density) { seen.height().toDp() } >= 44.dp)
     }
 
     /** Words under a card have its menu beside them. */

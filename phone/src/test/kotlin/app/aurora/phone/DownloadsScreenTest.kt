@@ -313,6 +313,21 @@ abstract class DownloadsScreenBase(private val device: String) {
         assertTrue("the third one stays", File(tmp.root, "ep3").exists())
     }
 
+    /** What goes is hidden while Undo stands. After a change of place no such mark is left to hide a download of the next one. */
+    @Test fun noMarkOfWhatGoesOutlivesAChangeOfPlace() {
+        start(shelf.filter { it.stage == Stage.Done })
+        env.asked.value = Tab.Downloads
+        waitFor("Long Shadows"); press(hasContentDescription("Options for Long Shadows")); waitFor("Delete")
+        press(hasText("Delete", substring = true)); waitFor("Undo")
+        fun listed() = app.aurora.touch.Offline(library, library.book.value, emptyMap(), false).mine.any { it.key == "m-e" }
+        rule.runOnUiThread {
+            assertFalse("hidden while Undo stands", listed())
+            app.aurora.touch.clearTheTable()
+            assertTrue("its book has it still, and nothing hides it", listed())
+        }
+        rule.waitUntil(5_000) { rule.waitForIdle(); library.mine().none { it.key == "m-e" } }
+    }
+
     @Test fun offlineStartsOnTheDownloads() {
         net = Net.None
         start(shelf.filter { it.stage == Stage.Done })
