@@ -19,7 +19,7 @@ class ScenarioTests {
         launch(); signIn()
         playFirstEpisode("Resume S1:E1")
         // 25 s is inside the intro (18 to 38 s), past the recap: Skip Intro, and no recap pill.
-        find("Skip Intro", 30_000)
+        glimpse("Skip Intro", 30_000)
         assertTrue("no recap pill when playback starts past the recap", !shows("Recap skipped"))
         snap("resumed")
         device.pressBack()
@@ -61,7 +61,7 @@ class ScenarioTests {
     /** A file with two sound tracks and two subtitle tracks: the player's sheet lists both languages of each. */
     @Test fun soundAndSubtitleTracksAreOffered(): Unit = with(Driver("tracks", "tracks")) {
         launch(); signIn(); playFirstEpisode()
-        find("Recap skipped", 45_000)
+        glimpse("Recap skipped", 45_000)
         tapControl("Sound and subtitles", opens = "Subtitles: French")
         find("Subtitles: French"); find("Subtitles: English"); find("Holding the subtitles button") // off is a switch above the languages
         snap("subtitle-menu")
@@ -99,7 +99,7 @@ class ScenarioTests {
         snap("stalled")
         tapExact("Try again")
         // The new stream starts near 21 s, inside the intro.
-        find("Skip Intro", 45_000)
+        glimpse("Skip Intro", 45_000)
         snap("recovered")
         val s = waitState("a second stream opened and the stuck one closed") { it.starts.size == 2 && it.starts[0].getString("session") in it.stopped }
         val at = s.starts[1].optDouble("start_position", 0.0)
@@ -186,8 +186,8 @@ class ScenarioTests {
 
     private fun playsThrough(scenario: String): Unit = with(Driver(scenario, scenario)) {
         launch(); signIn(); playFirstEpisode()
-        find("Recap skipped", 45_000)
-        find("Skip Intro", 30_000)
+        glimpse("Recap skipped", 45_000)
+        glimpse("Skip Intro", 30_000)
         snap("playing")
         assertTrue("no player error", !shows("This video stopped"))
         device.pressBack()
@@ -206,12 +206,12 @@ class ScenarioTests {
             snap("title-landscape")
             device.setOrientationNatural()
             tap("Play S1:E1")
-            find("Recap skipped", 45_000)
+            glimpse("Recap skipped", 45_000)
             device.setOrientationRight()
             Thread.sleep(2_000)
             snap("player-turned")
             device.setOrientationLeft()
-            find("Skip Intro", 30_000)
+            glimpse("Skip Intro", 30_000)
             assertEquals("one stream, never reopened by a turn", 1, state().starts.size)
             device.pressBack()
             find("First Light", 20_000)
@@ -230,7 +230,7 @@ class ScenarioTests {
      */
     @Test fun leavingAndComingBackMidEpisode(): Unit = with(Driver("restart")) {
         launch(); signIn(); playFirstEpisode()
-        find("Recap skipped", 45_000)
+        glimpse("Recap skipped", 45_000)
         leavePaused()
         val left = waitState("the stream closed when the app left the screen") { it.starts.size == 1 && it.open.isEmpty() }
         val at = left.stopPositions.last()
@@ -253,7 +253,7 @@ class ScenarioTests {
         // Android ends the screens of an app out of sight when it needs the room. Ending them by hand
         // runs the same path; the stream is closed already, and nothing reopens it.
         tap("Play S1:E1")
-        find("Recap skipped", 45_000)
+        glimpse("Recap skipped", 45_000)
         leavePaused()
         waitState("the third stream closed when the app left the screen") { it.starts.size == 3 && it.open.isEmpty() }
         endEveryScreen()

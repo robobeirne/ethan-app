@@ -27,27 +27,27 @@ class PlayerOnFakeServerTest {
         playFirstEpisode()
 
         // 2 to 15 s is a recap the profile skips itself: the pill says so and offers it back.
-        find("Recap skipped", 45_000)
+        glimpse("Recap skipped", 45_000)
         // Tap at once: a screenshot first can take seconds on a busy emulator, the controls hide in
         // that time, and the pill moves down onto the time bar, so the tap lands on the bar instead.
-        tap("Watch the recap")
+        tapGlimpsed("Watch the recap")
         // Given back once, the recap plays and offers a Skip button instead.
-        find("Skip Recap", 15_000)
+        glimpse("Skip Recap", 15_000)
         snap("skip-recap")
-        tap("Skip Recap")
+        tapGlimpsed("Skip Recap")
         // 18 to 38 s is the intro: a button, never a skip by itself.
-        find("Skip Intro", 20_000)
+        glimpse("Skip Intro", 20_000)
         snap("skip-intro")
-        tap("Skip Intro")
+        tapGlimpsed("Skip Intro")
 
         // The credits from 45 s offer the next episode with a countdown. Upright it is a line under the film: "Next in 8".
-        find("Next in", 45_000)
-        find("Second Wind")
+        glimpse("Next in", 45_000)
+        glimpse("Second Wind")
         // Tap at once here too: during a screenshot the countdown can run out, and the next episode starts by itself.
-        tap("Play next episode")
+        tapGlimpsed("Play next episode")
 
         // The second episode plays from its start (its own recap is skipped again) and the first stream is closed.
-        find("Recap skipped", 45_000)
+        glimpse("Recap skipped", 45_000)
         snap("second-episode")
         waitState("the first episode's stream closed and the second opened") { s ->
             s.startFiles == listOf("f1", "f2") && s.starts[0].getString("session") in s.stopped

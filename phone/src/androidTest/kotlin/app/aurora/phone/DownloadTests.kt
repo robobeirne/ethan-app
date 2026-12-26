@@ -25,7 +25,7 @@ class DownloadTests {
         snap("downloaded")
         offline {
             tap("Play S1:E1")
-            find("Recap skipped", 30_000)
+            glimpse("Recap skipped", 30_000)
             snap("playing-offline")
             tapControl("Chapters", opens = "Three")
             tap("Three")
@@ -53,7 +53,7 @@ class DownloadTests {
             find("Second Wind")
             snap("episodes")
             tap("Play S1:E2")
-            find("Recap skipped", 30_000)
+            glimpse("Recap skipped", 30_000)
             snap("playing")
             device.pressBack()
             find("Second Wind", 20_000)
