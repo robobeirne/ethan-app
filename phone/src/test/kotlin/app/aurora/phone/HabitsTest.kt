@@ -209,7 +209,7 @@ class TabletLinesTest {
     @Test fun allFivePlacesStandOnOneScreen() {
         into("Kids", "Hi, Kids!")
         rule.tap("Change the place"); waitFor("Where shall we go?")
-        for (p in app.aurora.silo.look.Looks.children) {
+        for (p in app.aurora.silo.look.Looks.little) {
             val card = box(hasContentDescription(p.name, substring = true) and hasClickAction())
             assertTrue("${p.name} ends at ${card.bottom}, the window at $high", card.bottom < high && card.height > high * 0.2f)
         }

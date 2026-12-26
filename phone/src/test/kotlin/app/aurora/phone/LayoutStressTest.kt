@@ -10,6 +10,8 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
@@ -72,6 +74,9 @@ abstract class StressBase(private val case: String) {
         press("Settings")
         waitFor("Autoplay")
         snap("settings")
+        // On a low screen the sections begin below the window, where a list has not made them yet.
+        val playback = hasText("Playback") and hasClickAction()
+        if (rule.onAllNodes(playback).fetchSemanticsNodes().isEmpty()) rule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction()).onLast().performScrollToNode(playback)
         press("Playback")
         waitFor("Preferred quality")
         snap("settings-playback")

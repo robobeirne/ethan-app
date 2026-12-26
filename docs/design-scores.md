@@ -59,11 +59,18 @@ Ease of use has ten areas: Home, getting around, title page, episodes, search, p
 | 8 | 8.3 | 8.3 |
 | 9 | 8.0 | 8.2 |
 | 10 | not judged | 8.1 |
+| 11 | 7.7 | 7.7 and 7.8 |
+
+Round eleven judged 16 looks behind painted pictures: six for grown-ups (7.8 on the television, 7.8 on the phone, 7.8 on the tablet), five for small children (7.4, 7.6, 7.8) and those for children of eight to twelve (8.0, 7.7, 7.8). The set is new and larger, so the number does not compare with round ten step for step. A few of the television's pictures were taken before the last change to a child's Home, and showed the whale and the rocket behind the cards.
+
+What a user would notice was mended after that round, and has no score: the whale, the rocket and the moon stand clear, On Stage's bar starts beside its cut corner, the figures step back on list pages, posters look in under a child's first row, and Outer Space is no longer offered to older children.
+
+Left as it is: a child's title page shows little of its place, Daylight's film stands in a frame, Neon and Aurora keep most of their character to pages without a film, titles sit close to Hero City's slanted edges, and Sweet Shop's cards are dark on a pale page.
 
 ## What the rounds say
 
 - The goals were 10 for ease of use and an average of at least 9.1 for beauty. Neither was met. The best round for ease of use reached 8.5, on the tablet. The best round for beauty reached 8.3, on the television and on the phone.
-- The last scores: television 8.1 for beauty and 8.1 for use, phone 8.3 and 8.3, tablet 7.8 and 8.5. The looks stand at 8.0 on the television and 8.1 on the phone and tablet. The weakest look is Classic on the television and Daylight on the phone, 7 each.
+- The last scores: television 8.1 for beauty and 8.1 for use, phone 8.3 and 8.3, tablet 7.8 and 8.5. The looks stand at 7.7 on the television, 7.7 on the phone and 7.8 on the tablet, from round eleven. The weakest on the television are Classic, Deep Sea, Outer Space and Sweet Shop, 7 each. On the phone it is Sweet Shop, 7.
 - Beauty rose from 6.1 to about 8 on the television and from 4.9 to about 8 on the phone. Most of the gain came in the first three rounds.
 - From round five on the scores stand between 7.8 and 8.5. Most steps are smaller than two judges differ on the same pages.
 - The work stopped by a rule written down before round eight was judged: another round only after a gain of 0.2, or for a serious fault.

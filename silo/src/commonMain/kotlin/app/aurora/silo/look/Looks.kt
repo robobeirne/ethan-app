@@ -339,10 +339,10 @@ object Looks {
     val adults = listOf(aurora, daylight, house, noir, neon, classic)
     /** The places of a small child. */
     val little = listOf(night, sea, space, jungle, sweets)
-    /** The places of a child of eight to twelve. Outer Space has no face in it, so it stays for them. */
-    val older = listOf(concert, pitch, blocks, city, space)
+    /** The places of a child of eight to twelve: none is shared with the small ones. */
+    val older = listOf(concert, pitch, blocks, city)
     /** Every place of a child, whatever the age. */
-    val children = little + older.filter { it !in little }
+    val children = little + older
     /** What a child of [level] chooses from: twelve-year-olds are not offered a sleepy moon, nor small ones a dark city. */
     fun places(level: KidsLevel): List<LookSpec> = if (level == KidsLevel.Older) older else little
     private val stages = listOf(daylightStage, sweetsStage)

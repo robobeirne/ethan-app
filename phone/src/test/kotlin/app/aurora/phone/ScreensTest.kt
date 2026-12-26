@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.onLast
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
 import org.junit.Test
@@ -189,7 +190,10 @@ abstract class ScreensBase(private val device: String) {
         waitFor("Search settings")
         rule.mainClock.advanceTimeBy(1_000)
         snap("28-settings")
-        rule.onNode(androidx.compose.ui.test.hasText("Playback") and androidx.compose.ui.test.hasClickAction()).reach().performClick()
+        val playback = androidx.compose.ui.test.hasText("Playback") and androidx.compose.ui.test.hasClickAction()
+        // On a phone on its side the sections begin below the window, where a list has not made them yet.
+        if (rule.onAllNodes(playback).fetchSemanticsNodes().isEmpty()) rule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction()).onLast().performScrollToNode(playback)
+        rule.onNode(playback).reach().performClick()
         waitFor("Preferred quality")
         rule.mainClock.advanceTimeBy(1_000)
         snap("29-settings-playback")

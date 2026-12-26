@@ -37,7 +37,7 @@ class LooksTest {
         // Aurora, four that contrast with it, and Classic. Bedtime and four more places, and four of its own for a child of eight to twelve.
         assertEquals(listOf("aurora", "daylight", "house", "noir", "neon", "classic"), Looks.adults.map { it.id })
         assertEquals(listOf("night", "sea", "space", "jungle", "sweets"), Looks.little.map { it.id })
-        assertEquals(listOf("concert", "pitch", "blocks", "city", "space"), Looks.older.map { it.id })
+        assertEquals(listOf("concert", "pitch", "blocks", "city"), Looks.older.map { it.id })
     }
 
     @Test fun anUnknownLookFallsBackToTheFirst() {
@@ -49,8 +49,8 @@ class LooksTest {
     @Test fun eachAgeIsOfferedItsOwnPlaces() {
         assertEquals(Looks.little, Looks.places(KidsLevel.Little)); assertEquals(Looks.little, Looks.places(KidsLevel.Kids)); assertEquals(Looks.older, Looks.places(KidsLevel.Older))
         assertEquals("concert", Looks.child("night", KidsLevel.Older).id); assertEquals("night", Looks.child("city", KidsLevel.Kids).id)
-        assertEquals("city", Looks.child("city", KidsLevel.Older).id); assertEquals("space", Looks.child("space", KidsLevel.Older).id); assertEquals("space", Looks.child("space", KidsLevel.Little).id)
-        assertTrue("no round letters of a nursery", (Looks.older - Looks.space).none { it.reading == Face.Round || it.names == Face.Round })
+        assertEquals("city", Looks.child("city", KidsLevel.Older).id); assertEquals("concert", Looks.child("space", KidsLevel.Older).id); assertEquals("space", Looks.child("space", KidsLevel.Little).id)
+        assertTrue("no round letters of a nursery", Looks.older.none { it.reading == Face.Round || it.names == Face.Round })
     }
 
     /** A bright page hurts beside a film, so every light look names a dark one for the player. */

@@ -169,7 +169,7 @@ fun KidsHome() {
                     // The first row keeps the greeting over it. Every other row comes up whole, its heading at the top.
                     head = { if (last == null || last?.startsWith("${rows.first().id}|") == true) 464.dp else 60.dp },
                 ) { inRow -> LazyColumn(state = list, modifier = Modifier.fillMaxSize().topFade { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 }, contentPadding = PaddingValues(top = G.safeTop + 2.dp, bottom = 192.dp)) {
-                    item(key = "head") { KidsHeader(graph.store.profile?.name) }
+                    item(key = "head") { KidsHeader(graph.store.profile?.name, rows.first().wide) }
                     rows.forEachIndexed { ri, row ->
                         item(key = "row:${row.id}") {
                             Column(Modifier.padding(bottom = 16.dp)) {
@@ -206,9 +206,10 @@ fun KidsHome() {
 
 /** The greeting. Under it the look's picture keeps the room its moon, its whale or its stage needs to be seen before the first card. */
 @Composable
-private fun KidsHeader(name: String?) {
+private fun KidsHeader(name: String?, still: Boolean) {
     val nav = LocalNav.current
-    Row(Modifier.fillMaxWidth().padding(start = G.contentX, end = G.safeX, bottom = 144.dp), verticalAlignment = Alignment.CenterVertically) {
+    // A row of stills with their names under them is the higher one: it comes up, so the posters of the next row look in at the foot.
+    Row(Modifier.fillMaxWidth().padding(start = G.contentX, end = G.safeX, bottom = if (still) 96.dp else 144.dp), verticalAlignment = Alignment.CenterVertically) {
         // The face itself stands in the side bar, right beside this line.
         T(name?.let { "Hi, $it!" } ?: "Hi!", KidsLook.head, maxLines = 1)
         Gap(w = 24.dp)

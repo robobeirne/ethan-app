@@ -86,7 +86,7 @@ internal fun SceneGround(look: Palette, modifier: Modifier, clear: Float = Room.
         val a = art ?: return@drawBehind
         drawImage(a, dstSize = IntSize(this.size.width.toInt(), this.size.height.toInt()), filterQuality = FilterQuality.Medium)
         // On paper the wall is the page's own colour already.
-        if (look.spec.light) { if (scene != Scene.Paper) drawRect(ground, alpha = 0.42f * back.value); return@drawBehind }
+        if (look.spec.light) { if (scene != Scene.Paper) drawRect(ground, alpha = 0.88f * back.value); return@drawBehind }
         // The menu's side and the foot, where the second row shows its heads.
         drawRect(Brush.horizontalGradient(0f to ground.copy(alpha = 0.72f), 0.34f to Color.Transparent))
         drawRect(Brush.verticalGradient(0.30f to Color.Transparent, 0.78f to ground.copy(alpha = 0.62f), 1f to ground.copy(alpha = 0.86f)))

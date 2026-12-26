@@ -336,7 +336,8 @@ private fun KidsHero(item: Item, resume: Boolean, wide: Boolean, room: Room, onP
                     T(name, Type.page, maxLines = 2, shadow = true); T(line, Type.fact, maxLines = 1, shadow = true)
                 } }
                 HeroPlay(name, Modifier.align(Alignment.BottomEnd).padding(24.dp), large = wide, onTap = onPlay)
-                Changed.progress(item)?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter).padding(horizontal = 32.dp, vertical = 12.dp).fillMaxWidth(), height = 6.dp) }
+                // The bar begins where the foot does: a corner cut off straight takes the first stretch.
+                Changed.progress(item)?.let { ProgressLine(it, Modifier.align(Alignment.BottomCenter).padding(start = if (G.spec.cut == app.aurora.silo.look.Cut.Pass) high * 0.24f else 32.dp, end = 32.dp, top = 12.dp, bottom = 12.dp).fillMaxWidth(), height = 6.dp) }
                 Iced(24.dp)
                 KidsRim(shape, mood)
             }

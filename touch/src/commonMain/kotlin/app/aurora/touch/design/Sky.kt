@@ -127,7 +127,7 @@ fun Sky(modifier: Modifier = Modifier.fillMaxSize(), follow: Boolean = false, dr
     // Aurora's rows keep the moving light alone, in the colour of the film in view. Its pages without a film stand before the picture, with the same light over it.
     val photo = look.scene != Scene.Aurora || !follow
     // Behind a film the picture is a trace and no more: a curtain or a car that shines through a film's lake is neither of the two.
-    if (photo) PictureGround(look, modifier, if (drift) 0f else if (follow) 0.92f else when (look.scene) { Scene.Sweets -> 0.63f; Scene.Blinds -> 0.56f; Scene.Aurora -> 0.50f; else -> 0.40f })
+    if (photo) PictureGround(look, modifier, if (drift) 0f else if (follow) 0.92f else when (look.scene) { Scene.Sweets -> 0.80f; Scene.Blinds -> 0.56f; Scene.Aurora -> 0.50f; Scene.Night, Scene.Sea, Scene.Space, Scene.Jungle -> 0.72f; else -> 0.40f })
     if (look.scene != Scene.Aurora) return
     val lit = if (follow && Aura.on && Aura.lit) Aura.color else null
     val room = remember(lit) { lit?.let(Aurora::own) }
@@ -243,8 +243,8 @@ fun SkyBox(modifier: Modifier = Modifier, follow: Boolean = false, drift: Boolea
         // While a picture flies here it crosses the ground below this page, which wears the same sky.
         Box(Modifier.fillMaxSize().underRail(rail).graphicsLayer { alpha = if (land?.aloft?.invoke() == true) 0f else 1f }) {
             Sky(follow = follow, drift = drift, strength = if (covered) 0f else if (drift) 1.35f else 1f, tint = tint, breathes = breathes)
-            // The bedroom's lamp goes down as the evening goes on.
-            if (G.scene == Scene.Night) evening(app.aurora.touch.library.hourNow()).let { if (it > 0f) Box(Modifier.matchParentSize().background(Color(0xFF05030F).copy(alpha = it))) }
+            // The bedroom's lamp goes down as the evening goes on. The moon stays lit: the dark gathers under it.
+            if (G.scene == Scene.Night) evening(app.aurora.touch.library.hourNow()).let { if (it > 0f) { val dark = Color(0xFF05030F); Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to dark.copy(alpha = it * 0.16f), 0.26f to dark.copy(alpha = it * 0.24f), 0.55f to dark.copy(alpha = it)))) } }
         }
         Box(Modifier.fillMaxSize().overBar(), content = content)
     }
