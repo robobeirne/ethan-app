@@ -863,7 +863,8 @@ private fun Line(title: String, help: String, value: String, first: Boolean, las
                     switch != null -> Modifier.toggleable(switch, role = Role.Switch) { haptic.flick(it); onClick() }
                     else -> Modifier.clickable(role = Role.Button) { if (!opens) haptic.notch(); onClick() }
                 })
-                .semantics { if (on) selected = true }
+                // Its own name: on iPhone a line without one is named after the words in sight, and under the bar none are.
+                .semantics { if (on) selected = true; if (onClick != null) contentDescription = listOf(title, help, value).filter { it.isNotBlank() }.joinToString(", ") }
                 .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

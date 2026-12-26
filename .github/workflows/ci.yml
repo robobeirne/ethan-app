@@ -121,7 +121,10 @@ jobs:
           target: google_apis
           profile: pixel_6
           # Sound stays on: the player needs an audio output to start.
-          emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim -camera-back none -camera-front none
+          # Drawn by ANGLE. With the emulator's old software renderer ("swiftshader_indirect") the emulator itself went away early
+          # in six of seven runs since the picture looks came in. With ANGLE it stayed up in both comparison runs on the same code:
+          # one ended, the other was cut by a 60 minute limit in the random taps, its last part. ANGLE is slower: about 55 minutes in all.
+          emulator-options: -no-window -gpu swangle_indirect -no-boot-anim -camera-back none -camera-front none
           disable-animations: false
           script: bash .github/scripts/android-emulator.sh
       - uses: actions/upload-artifact@v4

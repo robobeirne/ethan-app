@@ -191,7 +191,6 @@ class IosPlayer(private val env: IosEnv) {
     private var undoLabel: UILabel? = null
     private var undoButton: UIButton? = null
     /** Where the note stands: at the bottom, or above the Skip button when both show. */
-    private var undoLow: NSLayoutConstraint? = null
     private var undoHigh: NSLayoutConstraint? = null
     private var undoTop: NSLayoutConstraint? = null
     private var nextCard: UIStackView? = null
@@ -676,8 +675,7 @@ class IosPlayer(private val env: IosEnv) {
         val undo = card(UILayoutConstraintAxisHorizontal, listOf(uLabel, uButton))
         root.addSubview(undo)
         undo.leadingAnchor.constraintEqualToAnchor(guide.leadingAnchor, constant = 20.0).active = true
-        undoLow = undo.bottomAnchor.constraintEqualToAnchor(guide.bottomAnchor, constant = -96.0).apply { active = true }
-        undoHigh = undo.bottomAnchor.constraintEqualToAnchor(skip.topAnchor, constant = -12.0)
+        undoHigh = undo.bottomAnchor.constraintEqualToAnchor(skip.topAnchor, constant = -12.0).apply { active = true }
         undoRow = undo; undoLabel = uLabel; undoButton = uButton
 
         // The way back after Next stands where the note about a skip does, and for as short a time.
@@ -901,9 +899,9 @@ class IosPlayer(private val env: IosEnv) {
         undoRow?.hidden = u == null || cameFrom != null
         cameButton?.hidden = cameFrom == null
         subtitles?.follows = started?.watch?.let { it.isEpisode && it.seriesId != null } == true
-        // An intro often follows the recap at once: the note then stands above the Skip button, not on it, and above the card too. Off first, for they rule each other out.
-        val on = if (showCard) undoTop else if (seg != null) undoHigh else undoLow
-        listOf(undoLow, undoHigh, undoTop).forEach { if (it !== on) it?.active = false }
+        // An intro often follows the recap at once, so the note stands above the place of the Skip button from the start: it must not move away under a finger. Above the card too. Off first, for they rule each other out.
+        val on = if (showCard) undoTop else undoHigh
+        listOf(undoHigh, undoTop).forEach { if (it !== on) it?.active = false }
         on?.active = true
         u?.let { undoLabel?.text = PlayMarks.skippedLabel(it.kind); retitle(undoButton, PlayMarks.undoLabel(it.kind)) }
         nextCard?.hidden = !showCard

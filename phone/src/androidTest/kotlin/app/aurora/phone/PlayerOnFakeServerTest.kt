@@ -40,8 +40,8 @@ class PlayerOnFakeServerTest {
         snap("skip-intro")
         tap("Skip Intro")
 
-        // The credits from 45 s open Next Up with its countdown.
-        find("Next episode in", 45_000)
+        // The credits from 45 s offer the next episode with a countdown. Upright it is a line under the film: "Next in 8".
+        find("Next in", 45_000)
         find("Second Wind")
         snap("next-up")
         tap("Play next episode")

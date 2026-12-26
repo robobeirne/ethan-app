@@ -10,6 +10,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -384,6 +385,12 @@ abstract class RoundTenPhoneBase(device: String) : RoundTenUseBase(device) {
         into(); rule.place("You", "Settings"); tap(words("Settings")); waitFor("Search settings")
         find(hasText("Kids mode")); tap(hasText("Kids mode")); waitFor("A Home made for a child"); assertFalse(shows(words("A PIN guards Settings"))); shot("kids-settings")
         tap(hasContentDescription("How it works: Kids mode")); waitFor("A PIN guards Settings"); shot("kids-settings-open")
+    }
+
+    /** A line of Settings says its own name, whatever of its words is in sight: on iPhone the bar over them would else leave it nameless. */
+    @Test fun aSettingCarriesItsOwnName() {
+        into(); rule.place("You", "Settings"); tap(words("Settings")); waitFor("Search settings")
+        for (t in listOf("Autoplay", "Subtitles", "Look")) assertTrue(t, boxes(hasContentDescription(t, substring = true) and (hasClickAction() or isToggleable())).isNotEmpty())
     }
 
     /** Words under a card have its menu beside them. */

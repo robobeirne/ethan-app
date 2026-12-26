@@ -131,13 +131,14 @@ object Aurora {
  */
 @Composable
 fun Sky(modifier: Modifier = Modifier.fillMaxSize(), follow: Boolean = false, drift: Boolean = false, strength: Float = 1f, stars: Boolean = drift, tint: Color? = null, look: Palette = Look.now) {
+    // Where the sky is the picture it stands whole, and there it also stands outside the app: the page a phone gets has no navigator to ask.
+    val clear = if (drift) 1f else Room.clear()
     when (look.scene) {
         app.aurora.silo.look.Scene.Aurora -> {}
         app.aurora.silo.look.Scene.Plain -> { Plain(modifier, follow, look); return }
-        else -> { SceneGround(look, modifier); return }
+        else -> { SceneGround(look, modifier, clear); return }
     }
     // Pages with no film on them stand before the picture: snow, still water, and the same light moving over them.
-    val clear = Room.clear()
     val photo = look === Look.now && clear > 0.5f
     if (photo) SceneGround(look, modifier, clear)
     // A sky that does not follow never reads the colour, so a change of colour leaves it alone.
