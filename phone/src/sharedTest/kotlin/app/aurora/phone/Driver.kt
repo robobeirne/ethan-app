@@ -131,23 +131,28 @@ class Driver(private val name: String, scenario: String = "basic") {
     }
 
     /** The first element whose text or description holds [text], waiting up to [ms]. */
-    fun find(text: String, ms: Long = 20_000): UiObject2 = findBy("\"$text\"", ms, ".*${Pattern.quote(text)}.*", By.textContains(text), By.descContains(text))
+    fun find(text: String, ms: Long = 20_000): UiObject2 = findBy("\"$text\"", ms, ".*${Pattern.quote(text)}.*", By.descContains(text))
 
     /** The first element whose text or description is exactly [text]. */
-    fun findExact(text: String, ms: Long = 20_000): UiObject2 = findBy("exactly \"$text\"", ms, Pattern.quote(text), By.text(text), By.desc(text))
+    fun findExact(text: String, ms: Long = 20_000): UiObject2 = findBy("exactly \"$text\"", ms, Pattern.quote(text), By.desc(text))
 
     /**
      * One search of the screen asks for the words and for a system dialog together. Each search can take seconds
      * while the player opens, and a notice stands for seven: with a search per dialog first, one look fell in that time.
      */
-    private fun findBy(what: String, ms: Long, words: String, byText: BySelector, byDesc: BySelector): UiObject2 {
-        val any = By.text(Pattern.compile("$words|Got it|.*isn't responding.*", Pattern.DOTALL))
+    private fun findBy(what: String, ms: Long, words: String, byDesc: BySelector): UiObject2 {
+        val asked = Pattern.compile(words, Pattern.DOTALL)
+        val any = By.text(Pattern.compile("$words|${SYSTEM_WORDS.pattern}", Pattern.DOTALL))
         val until = System.currentTimeMillis() + ms
         while (System.currentTimeMillis() < until) {
-            if (device.findObject(any) != null) {
+            val hits = device.findObjects(any)
+            try {
                 // A system dialog on top hides the app from taps: clear it before looking.
-                if (dismissSystemDialog()) { Thread.sleep(500); continue }
-                device.findObject(byText)?.let { return it }
+                if (hits.any { SYSTEM_WORDS.matches(it.text.orEmpty()) } && dismissSystemDialog()) { Thread.sleep(500); continue }
+                hits.firstOrNull { asked.matcher(it.text.orEmpty()).matches() }?.let { return it }
+            } catch (_: StaleObjectException) {
+                // The screen redrew between the search and the read: look again.
+                continue
             }
             device.findObject(byDesc)?.let { return it }
             Thread.sleep(250)
@@ -284,5 +289,7 @@ class Driver(private val name: String, scenario: String = "basic") {
     companion object {
         /** Kept by the shell user, so the screenshots outlive the test app; CI pulls them. */
         const val SHOTS = "/data/local/tmp/walk"
+        /** What [dismissSystemDialog] looks for. */
+        private val SYSTEM_WORDS = Regex("Got it|.*isn't responding.*", RegexOption.DOT_MATCHES_ALL)
     }
 }

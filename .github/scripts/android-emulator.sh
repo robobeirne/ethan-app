@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs on CI's Android emulator, with tools/fake-silo/server.py listening on the runner (10.0.2.2 from
-# inside the emulator). Five checks, each reported, then the job fails if any failed:
+# inside the emulator). Six checks, each reported, then the job fails if any failed:
+#   0. Google's accessibility checks on the main screens, on the phone's own screen;
 #   1. the phone tests: the player on two episodes, then every fake-server scenario;
 #   2. a real restart: phone-e2e ends the app's process mid-episode from a process of its own;
 #   3. the same restart test on the shrunk release build, the APK a release ships;
@@ -31,7 +32,6 @@ aapt2="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2"
 # so little for the tests that notices came and went between two looks. So the same 411 by 914 dp phone
 # is drawn with 1.2 million pixels in place of 2.6. Every size in dp stays, so the layout does too.
 phone_screen() { adb shell wm size 720x1600; adb shell wm density 280; sleep 3; }
-phone_screen
 
 # Gradle passes a run in which a test class failed to load: the test orchestrator drops the class
 # when it lists the tests. So count what ran against what the sources declare.
@@ -69,18 +69,34 @@ fi
 echo "::endgroup::"
 
 alive
+echo "::group::Google's accessibility checks, on the phone's own screen"
+# With the smaller screen below, the checks came back empty on all nine screens; on the phone's own they ran in every run.
+# They draw little, so they keep the full screen, in a run of their own before it shrinks.
+access=app.aurora.phone.AccessibilityOnDeviceTest
+if ! ./gradlew --console=plain ":phone:connected${VARIANT}DebugAndroidTest" \
+    -Pandroid.testInstrumentationRunnerArguments.class="$access"; then
+  failed+=("accessibility checks")
+fi
+ran_all 1 "accessibility checks"
+mkdir -p "$out/phone-reports"
+cp -r phone/build/reports/androidTests/connected "$out/phone-reports/accessibility" 2>/dev/null || true
+adb logcat -d > "$out/accessibility-logcat.txt" 2>&1 || true
+echo "::endgroup::"
+
+alive
 echo "::group::Player and scenario tests against the fake Silo server, on a phone screen"
+phone_screen
 # Android's one-time "Viewing full screen" notice would sit over the player: mark it as seen.
 adb shell settings put secure immersive_mode_confirmations confirmed || true
 # Every test in phone/src/androidTest: the two-episode run, then each scenario the fake server
 # plays (resume, versions, tracks, a stalled stream, the stream limit, an expired token, a wrong
 # password, no server, a PIN, a flaky server, HLS, HEVC, turning the phone, leaving mid-episode).
 if ! ./gradlew --console=plain ":phone:connected${VARIANT}DebugAndroidTest" \
-    -Pandroid.testInstrumentationRunnerArguments.fakeSilo=http://10.0.2.2:8099; then
+    -Pandroid.testInstrumentationRunnerArguments.fakeSilo=http://10.0.2.2:8099 \
+    -Pandroid.testInstrumentationRunnerArguments.notClass="$access"; then
   failed+=("phone tests")
 fi
-ran_all "$(cat phone/src/androidTest/kotlin/app/aurora/phone/*.kt | grep -c '@Test')" "phone tests"
-mkdir -p "$out/phone-reports"
+ran_all "$(ls phone/src/androidTest/kotlin/app/aurora/phone/*.kt | grep -v /AccessibilityOnDeviceTest.kt | xargs cat | grep -c '@Test')" "phone tests"
 cp -r phone/build/reports/androidTests/connected "$out/phone-reports/" 2>/dev/null || true
 adb logcat -d > "$out/player-logcat.txt" 2>&1 || true
 echo "::endgroup::"
