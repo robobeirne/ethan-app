@@ -182,9 +182,15 @@ class Driver(private val name: String, scenario: String = "basic") {
     /** Pauses the film and presses Home. A film that still plays goes on in a small window instead, with its stream open. */
     fun leavePaused() {
         device.pressKeyCode(android.view.KeyEvent.KEYCODE_MEDIA_PAUSE)
-        Thread.sleep(500)
+        // A busy emulator took most of a second to pass the key on: Home came first, and the film went on in the small window.
+        val until = System.currentTimeMillis() + 10_000
+        while (!paused()) { assertTrue("the pause key pauses the film within 10 s", System.currentTimeMillis() < until); Thread.sleep(100) }
         device.pressHome()
     }
+
+    /** What Android knows of the app's player, which is what its own media controls show. */
+    private fun paused(): Boolean = device.executeShellCommand("dumpsys media_session").lines()
+        .dropWhile { "package=$pkg" !in it }.firstOrNull { "state=PlaybackState" in it }.orEmpty().let { "PAUSED" in it || "state=2" in it }
 
     /**
      * Taps the player's button [name] until [opens] shows. While a film plays the controls hide 4 s after
