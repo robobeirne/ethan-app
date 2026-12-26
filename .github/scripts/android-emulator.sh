@@ -27,6 +27,12 @@ alive() {
 }
 aapt2="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2"
 
+# The emulator has no graphics chip: the runner's processor draws every pixel. On a slow runner that left
+# so little for the tests that notices came and went between two looks. So the same 411 by 914 dp phone
+# is drawn with 1.2 million pixels in place of 2.6. Every size in dp stays, so the layout does too.
+phone_screen() { adb shell wm size 720x1600; adb shell wm density 280; sleep 3; }
+phone_screen
+
 # Gradle passes a run in which a test class failed to load: the test orchestrator drops the class
 # when it lists the tests. So count what ran against what the sources declare.
 ran_all() {
@@ -121,8 +127,9 @@ echo "::endgroup::"
 alive
 echo "::group::The player test again, on a tablet screen"
 adb logcat -c || true
-adb shell wm size 1600x2560
-adb shell wm density 320
+# 800 by 1280 dp, one pixel each.
+adb shell wm size 800x1280
+adb shell wm density 160
 sleep 3
 if ! ./gradlew --console=plain ":phone:connected${VARIANT}DebugAndroidTest" \
     -Pandroid.testInstrumentationRunnerArguments.fakeSilo=http://10.0.2.2:8099 \
@@ -132,9 +139,7 @@ if ! ./gradlew --console=plain ":phone:connected${VARIANT}DebugAndroidTest" \
 fi
 ran_all 1 "tablet player test"
 adb logcat -d > "$out/tablet-logcat.txt" 2>&1 || true
-adb shell wm size reset
-adb shell wm density reset
-sleep 3
+phone_screen
 adb pull /data/local/tmp/walk "$out/screens" >/dev/null 2>&1 || true
 echo "::endgroup::"
 

@@ -43,7 +43,7 @@ class PlayerOnFakeServerTest {
         // The credits from 45 s offer the next episode with a countdown. Upright it is a line under the film: "Next in 8".
         find("Next in", 45_000)
         find("Second Wind")
-        snap("next-up")
+        // Tap at once here too: during a screenshot the countdown can run out, and the next episode starts by itself.
         tap("Play next episode")
 
         // The second episode plays from its start (its own recap is skipped again) and the first stream is closed.
