@@ -15,14 +15,14 @@ enum class Gate { SignIn, Profiles, Library }
 
 /**
  * The places of the app. [phone] marks the five the phone's bar holds; the tablet's rail holds
- * them all, in the TV's order, and the You page leads to the rest on a phone.
+ * them all, and the You page leads to the rest on a phone.
  */
 enum class Tab(val label: String, val phone: Boolean = true) {
     Home("Home"), Films("Films"), Series("Series"), Search("Search"), Kids("Kids", phone = false), World("International", phone = false), MyList("My List", phone = false), Lounge("Lounge", phone = false), Downloads("Downloads", phone = false), More("You");
 
     companion object {
-        /** The rail's order, as the TV's side bar: Search first, then Home and the library. */
-        val rail = listOf(Search, Home, Films, Series, Kids, World, MyList, Downloads, Lounge)
+        /** The rail's order: Home and Search first, as on a phone, then the library. Settings stands under them at the foot. */
+        val rail = listOf(Home, Search, Films, Series, Kids, World, MyList, Downloads, Lounge)
     }
 }
 
@@ -49,6 +49,10 @@ sealed interface Page {
     @Serializable data object ComingUp : Page
     /** Silo's inbox for this profile. */
     @Serializable data object Notifications : Page
+    /** The places a child chooses from. */
+    @Serializable data object Places : Page
+    /** The drawn faces, for the profile in use. */
+    @Serializable data object Faces : Page
     /** What this profile watched, and the titles it hid. */
     @Serializable data object History : Page
     /** One person and everything of theirs on the server. */
@@ -58,11 +62,13 @@ sealed interface Page {
     /** A film franchise in release order, as Silo groups it. */
     @Serializable data class BoxSet(val id: String, val libraryId: String?, val name: String) : Page
     /** Settings: every page when [id] is null, else one page of them. */
-    @Serializable data class Settings(val id: String? = null) : Page
+    @Serializable data class Settings(val id: String? = null, val at: String? = null) : Page
     /** The episodes of one series kept on this device. */
     @Serializable data class Downloaded(val seriesId: String, val name: String) : Page
     /** A page behind a Lounge tile: night, quiz, ticket, time, channels, advent, year, badges or tonight. */
     @Serializable data class Lounge(val what: String) : Page
+    /** A place of the app opened from You or Home on a phone, with Back to where it was opened: Kids, My List, Downloads. */
+    @Serializable data class Place(val tab: Tab) : Page
 }
 
 class Nav(gate: Gate) {
@@ -72,7 +78,68 @@ class Nav(gate: Gate) {
     /** A tab of the Films or Series page asked for from elsewhere ("All films" on Home). That page takes it and clears it. */
     var libraryTab by mutableStateOf<String?>(null)
 
-    fun open(p: Page) { pages += p }
+    /** A held Back swipe. */
+    val drag = BackDrag()
+    /** True when the pages went because a tab was chosen, and not by Back. */
+    var jumped = false
+        private set
+
+    /** The place the last tap on the bar went to, for a page that greets who came by it. The page takes it and clears it. */
+    var chosen: Tab? = null
+
+    /** The tab that the one in view was opened from by choice. Back leads there once, then to Home, then out. Home is where every way ends: it leads nowhere. */
+    private var from: Tab? = null
+
+    /** The pages open over each tab that is not in view. A tab chosen again stands as it was left. */
+    private val aside = androidx.compose.runtime.mutableStateMapOf<Tab, kotlin.collections.List<Page>>()
+    /** Every page open over [t], in view or not. */
+    fun over(t: Tab): kotlin.collections.List<Page> = if (t == tab) pages else aside[t].orEmpty()
+
+    /** The place the bar lights: the one in view, or You for what You leads to, wherever it was opened from. */
+    fun lit(places: kotlin.collections.List<Tab>): Tab = (pages.firstOrNull { it is Page.Place } as? Page.Place)?.tab?.let { if (it in places) it else Tab.More } ?: tab
+
+    /** Counts the taps on the tab already in view, with nothing over it: its page then goes to its top. */
+    var again by androidx.compose.runtime.mutableIntStateOf(0)
+        private set
+
+    fun open(p: Page) {
+        // In Kids mode the grown-ups' door alone leads to Settings, whatever else asks for it.
+        if (KidsMode.on && p is Page.Settings && !GrownUps.through && pages.none { it is Page.Settings }) return
+        jumped = false; if (pages.lastOrNull() != p) pages += p
+    }
+
+    /** Goes to a tab's own page and closes every page over it. The tab it leaves keeps its pages. */
+    fun to(t: Tab) { came(t); swap(t); aside -= t; pages.clear() }
+
+    private fun came(t: Tab) { if (t != tab) from = tab.takeIf { t != Tab.Home } }
+
+    /** Home, with nothing open over any tab: the app changes hands. */
+    fun anew() { jumped = true; pages.clear(); aside.clear(); from = null; tab = Tab.Home }
+
+    /** What a tap on the bar does: another tab as it was left, or, on the tab in view, back to its first page and then to its top. */
+    fun choose(t: Tab) {
+        if (t != tab) { chosen = t; came(t); swap(t) }
+        else if (pages.isNotEmpty()) { jumped = true; pages.clear() }
+        else { again++; if (t == Tab.Films || t == Tab.Series) libraryTab = app.aurora.silo.discover.LibraryTabs.HOME }
+    }
+
+    private fun swap(t: Tab) {
+        jumped = true
+        if (t == tab) return
+        aside[tab] = unlocked(pages)
+        pages.clear(); tab = t
+        aside.remove(t)?.let { pages += it }
+    }
+
+    /** In Kids mode Settings is open for the grown-up who passed the door and for nobody after: it is never kept. */
+    private fun unlocked(l: kotlin.collections.List<Page>): kotlin.collections.List<Page> = if (KidsMode.on) l.takeWhile { it !is Page.Settings } else l.toList()
+
+    /** The app went out of sight. In Kids mode Settings closes, and the door is locked again. */
+    fun lock() {
+        if (!KidsMode.on) return
+        val keep = unlocked(pages)
+        if (keep.size < pages.size) { jumped = true; pages.clear(); pages += keep }
+    }
 
     /** Opens what a tile leads to. */
     fun go(way: app.aurora.touch.library.Way) = open(when (way) {
@@ -88,24 +155,28 @@ class Nav(gate: Gate) {
     /** Words for the Search page to look for, as a missing stop on a road asks. Search takes them and clears them. */
     var searchText by mutableStateOf<String?>(null)
 
-    fun searchFor(text: String) { pages.clear(); searchText = text; tab = Tab.Search }
+    fun searchFor(text: String) { searchText = text; to(Tab.Search) }
 
     /** The Films or Series page, opened on one of its own tabs. */
-    fun openLibrary(t: Tab, libraryTab: String) { pages.clear(); this.libraryTab = libraryTab; tab = t }
+    fun openLibrary(t: Tab, libraryTab: String) { this.libraryTab = libraryTab; to(t) }
 
     /** Steps back once. False when there is nothing left to close, so the system may leave the app. */
     fun back(): Boolean {
+        jumped = false
         if (pages.isNotEmpty()) { pages.removeAt(pages.lastIndex); return true }
-        if (gate == Gate.Library && tab != Tab.Home) { tab = Tab.Home; return true }
+        if (gate == Gate.Library && tab != Tab.Home) { swap(from ?: Tab.Home); from = null; return true }
         return false
     }
 
+    /** A held Back: every page a chain of titles and people laid over this place goes at once. */
+    fun start() { if (pages.isNotEmpty()) { jumped = true; pages.clear() } }
+
     val canGoBack: Boolean get() = pages.isNotEmpty() || (gate == Gate.Library && tab != Tab.Home)
 
-    fun reset(to: Gate) { pages.clear(); tab = Tab.Home; Memo.clear(); app.aurora.touch.library.Books.forget(); gate = to }
+    fun reset(to: Gate) { clearTheTable(); pages.clear(); aside.clear(); from = null; tab = Tab.Home; Memo.clear(); app.aurora.touch.library.Books.forget(); gate = to }
 
     @Serializable
-    private class Kept(val tab: Tab, val pages: kotlin.collections.List<Page>)
+    private class Kept(val tab: Tab, val pages: kotlin.collections.List<Page>, val aside: Map<Tab, kotlin.collections.List<Page>> = emptyMap(), val from: Tab? = null)
 
     companion object {
         private val json = Json { ignoreUnknownKeys = true }
@@ -116,10 +187,10 @@ class Nav(gate: Gate) {
          * [gate] says where the app stands now: the stack comes back only into the library.
          */
         fun saver(gate: () -> Gate) = Saver<Nav, String>(
-            save = { json.encodeToString(Kept.serializer(), Kept(it.tab, it.pages.toList())) },
+            save = { json.encodeToString(Kept.serializer(), Kept(it.tab, it.unlocked(it.pages), it.aside.toMap(), it.from)) },
             restore = { text ->
                 Nav(gate()).apply {
-                    if (this.gate == Gate.Library) runCatching { json.decodeFromString(Kept.serializer(), text) }.getOrNull()?.let { tab = it.tab; pages += it.pages }
+                    if (this.gate == Gate.Library) runCatching { json.decodeFromString(Kept.serializer(), text) }.getOrNull()?.let { tab = it.tab; pages += it.pages; aside += it.aside; from = it.from }
                 }
             },
         )
@@ -129,6 +200,30 @@ class Nav(gate: Gate) {
 val LocalEnv = staticCompositionLocalOf<TouchEnv> { error("No TouchEnv") }
 val LocalNav = staticCompositionLocalOf<Nav> { error("No Nav") }
 
-/** The system Back gesture or key. Android hands it to [onBack]; iOS has no such key and ignores it. */
+/** Takes a page's list to its top when its tab is tapped while it is in view. */
 @Composable
-expect fun SystemBack(enabled: Boolean, onBack: () -> Unit)
+fun ToTop(act: suspend () -> Unit) {
+    val nav = LocalNav.current
+    val from = androidx.compose.runtime.remember { nav.again }
+    androidx.compose.runtime.LaunchedEffect(nav.again) { if (nav.again != from) act() }
+}
+
+/** The system's way back: Android's key and swipe, iOS's swipe from the edge. [drag] follows a held swipe. */
+@Composable
+expect fun SystemBack(enabled: Boolean, drag: BackDrag, onBack: () -> Unit)
+
+/** A film's own page and the Lounge's games take the whole screen, with the lights down. */
+val Page.dark: Boolean get() = this is Page.Title || this is Page.Lounge
+
+/** What this page wears. A game and the player have the room dark. A film's own page does as well, but on paper it stays on the paper, as its Home does. */
+internal val Page?.palette: app.aurora.touch.design.Palette get() = app.aurora.touch.design.Look.let { if (this is Page.Lounge || this is Page.Title && !it.now.light) it.stage else it.now }
+
+/** True inside a [Page.Place]: the place then wears a Back arrow beside its name. */
+val LocalAsPage = staticCompositionLocalOf { false }
+
+/** The room the phone's floating bar takes at the foot of every list. */
+val LocalFoot = staticCompositionLocalOf { 0 }
+
+/** Padding for the foot of a list: [base] dp and the bar's room. */
+@Composable
+fun foot(base: Int = 24): androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp((base + LocalFoot.current).toFloat())

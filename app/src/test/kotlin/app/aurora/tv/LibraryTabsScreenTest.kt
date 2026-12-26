@@ -6,6 +6,8 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onRoot
@@ -43,6 +45,8 @@ class LibraryTabsScreenTest {
     @OptIn(coil3.annotation.DelicateCoilApi::class)
     @Before fun setUp() {
         coil3.SingletonImageLoader.reset()
+        // An offer to undo from the test before would take this one's Menu key.
+        app.aurora.tv.ui.components.Undo.flush()
         app.aurora.tv.ui.components.loaderDispatcher = kotlinx.coroutines.Dispatchers.Main
         graph = (ApplicationProvider.getApplicationContext<AuroraApp>()).graph
         graph.enterDemo(true)
@@ -80,17 +84,17 @@ class LibraryTabsScreenTest {
     }.orEmpty()
 
     private fun snap(name: String) = rule.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
-    private fun has(text: String) = rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+    private fun has(text: String) = rule.onAllNodesWithText(text, substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty()
     private fun labelled(text: String) = rule.onAllNodes(hasContentDescription(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
 
     @Test fun theSeriesPageOpensOnHomeWithTheStrip() {
         show(Route.Main(Tab.Series))
         // 0.47: the six tabs the household asked for.
-        listOf("Home", "All", "Continue", "For you", "Best of", "Networks").forEach {
+        listOf("Featured", "All", "Continue", "For you", "Best of", "Networks").forEach {
             assertTrue("no $it tab", rule.onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty())
         }
         keys(listOf(Key.DirectionUp), after = 600)
-        assertEquals("Home, selected", focusedLabel())
+        assertEquals("Featured, selected", focusedLabel())
         snap("236-series-tab-strip")
     }
 
@@ -106,7 +110,7 @@ class LibraryTabsScreenTest {
         keys(listOf(Key.DirectionDown), after = 600)
         assertTrue("Down reaches a poster: ${focusedLabel()}", focusedLabel().contains("unwatched episode"))
         back()
-        assertTrue("back on Home: ${focusedLabel()}", has("Genres") || focusedLabel() == "Home, selected")
+        assertTrue("back on Home: ${focusedLabel()}", has("Genres") || focusedLabel() == "Featured, selected")
     }
 
     @Test fun unwatchedPostersCarryTheGreenCount() {
@@ -132,9 +136,10 @@ class LibraryTabsScreenTest {
 
     @Test fun aSeriesPageMarksTheWholeSeries() {
         show(Route.Details("s1")); settle(1500)
-        assertTrue("the series page has its own button: ${texts()}", has("Mark watched"))
+        // One row of buttons stands on the page. The mark for the whole series waits under More.
+        rule.onAllNodesWithContentDescription("More")[0].performClick(); settle(900)
         snap("241-series-mark-watched")
-        rule.onNodeWithText("Mark watched").performClick(); settle(1500)
+        rule.onNodeWithText("Mark every episode watched").performClick(); settle(1500)
         assertTrue("it asks first: ${texts()}", has("Mark every episode watched"))
         snap("242-series-mark-ask")
         rule.onNodeWithText("Cancel").performClick(); settle(800)

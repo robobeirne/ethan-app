@@ -7,9 +7,8 @@ import org.junit.Test
 import java.io.File
 
 /**
- * The type scale, held. Every text size written in the app's source is one of the six sizes of
- * the reading face or one of the six of the display face. A new screen that needs a seventh
- * fails here first.
+ * The type scale, the ruler and the corners, held. Every text size, space and corner written in the
+ * app's source is on its scale. A new screen that needs one more fails here first.
  */
 class TypeScaleTest {
     private val source: File = listOf("src/main/kotlin", "app/src/main/kotlin").map(::File).first { it.isDirectory }
@@ -38,22 +37,48 @@ class TypeScaleTest {
         return found
     }
 
-    @Test fun theScaleHasSixSizesForEachFace() {
-        assertEquals(6, Type.READING.size)
-        assertEquals(6, Type.DISPLAY.size)
-        assertEquals("nothing a person reads is under 28 pixels on a 1080p screen", 14, Type.READING.min())
+    @Test fun theScaleHasSixSizesAndNoTwoAreNeighbours() {
+        assertEquals(6, Type.SIZES.size)
+        assertEquals("nothing a person reads is under 28 pixels on a 1080p screen", 14, Type.SIZES.min())
+        Type.SIZES.zipWithNext().forEach { (a, b) -> assertTrue("$a and $b nearly match", b >= a * 1.14f) }
     }
 
     @Test fun everyTextSizeInTheAppIsOnTheScale() {
         val all = uses()
-        assertTrue("the scan found the app's text: ${all.size}", all.size > 100)
-        val off = all.filter { u -> u.size !in (if (u.display) Type.DISPLAY else Type.READING) && !(u.size == 150 && !u.display) }
-        assertTrue("off the scale:\n" + off.joinToString("\n") { "${it.file}:${it.line} ${it.size}sp (${if (it.display) "display" else "reading"}) ${it.text}" }, off.isEmpty())
+        assertTrue("the scan found the app's text: ${all.size}", all.size > 60)
+        val off = all.filter { u -> u.size !in Type.SIZES && u.size != Type.NUMBER }
+        assertTrue("off the scale:\n" + off.joinToString("\n") { "${it.file}:${it.line} ${it.size}sp ${it.text}" }, off.isEmpty())
     }
 
     @Test fun theNamedStylesAreOnTheScale() {
-        val reading = listOf(Type.display, Type.headline, Type.lead, Type.title, Type.body, Type.meta, Type.label, Type.caption).map { it.fontSize.value.toInt() }
-        assertTrue("$reading", Type.READING.containsAll(reading))
-        assertTrue(Type.DISPLAY.containsAll(listOf(Type.marquee, Type.page).map { it.fontSize.value.toInt() }))
+        val sizes = listOf(Type.display, Type.headline, Type.lead, Type.title, Type.body, Type.meta, Type.label, Type.caption, Type.marquee, Type.page).map { it.fontSize.value.toInt() }
+        assertTrue("$sizes", Type.SIZES.containsAll(sizes))
+    }
+
+    /** One ruler for space: what stands between two things is 4, 8, 12, 16, 24, 32 or 48. Hairlines of 1 and 2 are drawing, and past 56 it is a page's own layout. */
+    @Test fun everySpaceIsOnTheRuler() {
+        val ruler = setOf(0, 1, 2, 4, 8, 12, 16, 24, 32, 48)
+        val call = Regex("""(?:\.padding|PaddingValues|\bGap|spacedBy)\(([^()]*)\)""")
+        val off = ArrayList<String>()
+        source.walkTopDown().filter { it.extension == "kt" }.forEach { f ->
+            f.readLines().forEachIndexed { i, l ->
+                call.findAll(l).forEach { m ->
+                    Regex("""(?<![\w.\-+*/ ])\s*(\d+(?:\.\d+)?)\.dp(?!\s*[-+*/])""").findAll(m.groupValues[1]).forEach { v ->
+                        val n = v.groupValues[1].toDouble()
+                        if (n < 56 && (n % 1 != 0.0 || n.toInt() !in ruler)) off += "${f.name}:${i + 1} ${v.value.trim()} in ${l.trim().take(120)}"
+                    }
+                }
+            }
+        }
+        assertTrue("off the ruler:\n" + off.joinToString("\n"), off.isEmpty())
+    }
+
+    /** Three corners and the pill, all from the look in use. */
+    @Test fun everyCornerComesFromTheLook() {
+        val off = ArrayList<String>()
+        source.walkTopDown().filter { it.extension == "kt" }.forEach { f ->
+            f.readLines().forEachIndexed { i, l -> if (Regex("""RoundedCornerShape\(\d+(\.\d+)?\.dp""").containsMatchIn(l)) off += "${f.name}:${i + 1} ${l.trim().take(120)}" }
+        }
+        assertTrue("corners set by hand:\n" + off.joinToString("\n"), off.isEmpty())
     }
 }

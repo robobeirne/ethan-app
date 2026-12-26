@@ -1,5 +1,19 @@
 package app.aurora.touch
 
+import androidx.compose.foundation.layout.BoxWithConstraints
+import app.aurora.touch.design.ChipRow
+import app.aurora.touch.design.SectionTab
+import app.aurora.touch.design.Headed
+import app.aurora.touch.design.OverHead
+import app.aurora.touch.design.PicturePage
+import app.aurora.touch.design.Lifted
+import app.aurora.touch.design.lifts
+import app.aurora.touch.design.rememberLift
+import app.aurora.touch.design.ink
+import app.aurora.silo.discover.Continue
+import app.aurora.touch.design.Arrive
+import app.aurora.touch.design.Chip
+import app.aurora.touch.design.Icons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,6 +23,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,8 +40,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.GridView
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -51,15 +64,19 @@ import app.aurora.silo.HomeSection
 import app.aurora.silo.discover.LibraryTabs
 import app.aurora.silo.discover.MOVIES
 import app.aurora.silo.discover.isForeign
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import app.aurora.touch.design.G
+import app.aurora.touch.design.notch
 import app.aurora.touch.design.Gap
+import app.aurora.touch.design.PillButton
 import app.aurora.touch.design.tap
 import androidx.compose.foundation.layout.aspectRatio
 import app.aurora.touch.design.LocalTopTen
-import app.aurora.touch.design.PillButton
 import app.aurora.touch.design.SkyBox
 import app.aurora.touch.design.T
 import app.aurora.touch.design.Type
+import app.aurora.silo.Item
+import app.aurora.touch.library.BrowseFilter
 import app.aurora.touch.library.Books
 import app.aurora.touch.library.Door
 import app.aurora.touch.library.GRID_PAGE
@@ -87,7 +104,7 @@ class LibraryPage(val rows: List<HomeSection>, val doors: LibraryDoors?)
 
 /**
  * Films or Series as the TV builds them: the page's name and a strip of tabs across the top.
- * Home holds the billboard, the genres, the rows and the strips of networks, studios, directors,
+ * Featured holds the billboard, the genres, the rows and the strips of networks, studios, directors,
  * sagas and decades; All, Continue, For you and Best of open in place under the strip; Sagas and
  * Networks open their own pages.
  */
@@ -95,7 +112,8 @@ class LibraryPage(val rows: List<HomeSection>, val doors: LibraryDoors?)
 fun LibraryScreen(kind: String, width: Int) {
     val nav = LocalNav.current
     val word = if (kind == MOVIES) "Films" else "Series"
-    val tabs = remember(kind) { LibraryTabs.of(kind, kids = false) }
+    // "All films", not "All": the tab says what it holds, so the page needs no second button for it.
+    val tabs = remember(kind) { LibraryTabs.of(kind, kids = false).map { when (it.id) { LibraryTabs.ALL -> it.copy(label = "All ${word.lowercase()}"); LibraryTabs.HOME -> it.copy(label = "Featured"); else -> it } } }
     var tab by rememberSaveable(kind) { mutableStateOf(LibraryTabs.HOME) }
     LaunchedEffect(nav.libraryTab) { nav.libraryTab?.let { want -> if (tabs.any { it.id == want }) { tab = want; nav.libraryTab = null } } }
     val choose: (LibraryTabs.Tab) -> Unit = { t ->
@@ -104,18 +122,11 @@ fun LibraryScreen(kind: String, width: Int) {
             else -> tab = t.id
         }
     }
-    val header: @Composable () -> Unit = {
-        Column(Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(top = 8.dp, bottom = 6.dp)) {
-            T(word, Type.page, Modifier.padding(horizontal = G.gutter))
-            Spacer(Modifier.height(8.dp))
-            TabStrip(tabs, tab, choose)
-        }
-    }
-    SystemBack(enabled = tab != LibraryTabs.HOME && nav.pages.isEmpty()) { tab = LibraryTabs.HOME }
+    val parts: @Composable () -> Unit = { FittingTabs(tabs, tab, choose) }
+    SystemBack(tab != LibraryTabs.HOME && nav.pages.isEmpty(), remember { BackDrag() }) { tab = LibraryTabs.HOME }
     SkyBox(follow = tab == LibraryTabs.HOME) {
-        if (tab == LibraryTabs.HOME) LibraryHome(kind, word, width, header) { tab = LibraryTabs.ALL }
-        else Column(Modifier.fillMaxSize()) {
-            header()
+        if (tab == LibraryTabs.HOME) LibraryHome(kind, word, width) { OverHead(word, parts) }
+        else Headed(word, back = false, tabs = parts) { Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (tab) {
                     LibraryTabs.ALL -> AllGrid(kind, width)
@@ -123,49 +134,56 @@ fun LibraryScreen(kind: String, width: Int) {
                     else -> TabGrid(kind, tab, width)
                 }
             }
-        }
+        } }
     }
 }
 
-/**
- * The tabs in one dark pill, the open tab lit, as on the TV. Where they do not fit the width (six tabs
- * on a phone) they wrap to a second line: a strip that runs off the screen edge hides tabs and leaves a
- * sliver of the last one as a tap target far under 44pt.
- */
+/** How many of [widths], each with [gap] after it, stand in [room] beside a last one of [more]. All of them where all fit. */
+internal fun fitting(widths: List<Float>, gap: Float, room: Float, more: Float): Int {
+    if (widths.sum() + gap * (widths.size - 1) <= room) return widths.size
+    var used = more; var n = 0
+    for (w in widths) { if (used + w + gap > room) break; used += w + gap; n++ }
+    return n.coerceAtLeast(1)
+}
+
+/** The parts of a library page. Where they do not all fit, those that do stand on the line and the others behind More, which says the open one's name when it is among them. */
 @Composable
-fun TabStrip(tabs: List<LibraryTabs.Tab>, current: String, onPick: (LibraryTabs.Tab) -> Unit) {
-    val shape = RoundedCornerShape(22.dp)
-    Box(Modifier.fillMaxWidth().padding(horizontal = G.gutter)) {
-        FlowRow(
-            Modifier.clip(shape).background(Color(0xB3141418)).border(1.dp, Color(0x1FFFFFFF), shape).padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            tabs.forEach { t ->
-                val on = t.id == current
-                Box(
-                    Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(18.dp)).background(if (on) Color(0x47FFFFFF) else Color.Transparent)
-                        .clickable(role = Role.Tab) { onPick(t) }.semantics { selected = on; contentDescription = t.label }
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                    contentAlignment = Alignment.Center,
-                ) { T(t.label, Type.meta, color = if (on) G.ink else G.inkDim, weight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1) }
-            }
+private fun FittingTabs(tabs: List<LibraryTabs.Tab>, tab: String, choose: (LibraryTabs.Tab) -> Unit) {
+    val (doors, own) = remember(tabs) { tabs.partition { it.opens == LibraryTabs.Opens.Page } }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val say = androidx.compose.ui.text.rememberTextMeasurer(); val d = androidx.compose.ui.platform.LocalDensity.current; val style = Type.title
+        // Large words leave room for one or two: the line then scrolls, and no part of the page hides behind More.
+        val scrolls = d.fontScale >= PLAIN
+        val room = with(d) { maxWidth.toPx() - G.gutter.toPx() * 2 }
+        val all = own + doors
+        fun wide(s: String, extra: Int) = say.measure(s, style, maxLines = 1).size.width + with(d) { extra.dp.toPx() }
+        val n = remember(all, room, style, d) { if (scrolls) all.size else fitting(all.map { wide(it.label, if (it in doors) 36 else 8) }, with(d) { 4.dp.toPx() }, room, wide(own.maxBy { it.label.length }.label, 32)) }
+        var open by remember { mutableStateOf(false) }
+        val rest = all.drop(n)
+        ChipRow(gap = 4) {
+            all.take(n).forEach { t -> if (t in doors) app.aurora.touch.design.TabLink(t.label) { choose(t) } else SectionTab(t.label, t.id == tab) { choose(t) } }
+            if (rest.isNotEmpty()) SectionTab(rest.firstOrNull { it.id == tab }?.label ?: "More", rest.any { it.id == tab }, opens = true) { open = true }
         }
+        ChoiceSheet(if (open) "More" else null, rest.map { it to it.label }, rest.firstOrNull { it.id == tab }, choose, icon = null) { open = false }
     }
 }
 
 /** The Home tab of Films or Series: billboard, genres, rows, then strips of tiles. */
 @Composable
-private fun LibraryHome(kind: String, word: String, width: Int, header: @Composable () -> Unit, onAll: () -> Unit) {
+private fun LibraryHome(kind: String, word: String, width: Int, header: @Composable () -> Unit) {
     val env = LocalEnv.current
     val nav = LocalNav.current
     val plays by env.playbacks.collectAsState()
     val profile = env.store.profile?.id
-    val load = rememberLoad(kind, env.demo, profile, plays, memo = "lib:$kind:${env.demo}") {
+    val load = rememberLoad(kind, env.demo, profile, plays, Prefs.foreignApart, memo = "lib:$kind:${env.demo}") {
+        val apart = Prefs.foreignApart
         coroutineScope {
-            val fresh = async { serverRows(env.catalog, kind) }
-            val doors = async { runCatching { libraryDoors(env.catalog, typeOf(kind), true) }.getOrNull() }
-            val d = runCatching { Shelves.discovery(env.catalog, profile, true) }.getOrNull()
-            LibraryPage(libraryHomeRows(d?.library.orEmpty(), kind, fresh.await()), doors.await())
+            val fresh = async { serverRows(env.catalog, kind, apart) }
+            val doors = async { runCatching { libraryDoors(env.catalog, typeOf(kind), apart) }.getOrNull() }
+            val d = runCatching { Shelves.discovery(env.catalog, profile, apart) }.getOrNull()
+            val book = async { Continue.book(env.catalog) }
+            val rows = libraryHomeRows(d?.library.orEmpty(), kind, fresh.await(), apart, book = book.await())
+            LibraryPage(rows, doors.await()).sure(env.catalog) { rows.none { it.items.isNotEmpty() } }
         }
     }
     val waysKey = "ways:$kind:${env.demo}:$profile"
@@ -173,9 +191,10 @@ private fun LibraryHome(kind: String, word: String, width: Int, header: @Composa
         runCatching { Books.get(waysKey, waysKey) { libraryWays(env.catalog, profile, kind) } }.onSuccess { value = it }
     }
     val list = rememberLazyListState()
+    ToTop { list.animateScrollToItem(0) }
     val open: (Door) -> Unit = { d -> d.way?.let(nav::go) ?: d.filter?.let { nav.open(Page.Browse(it)) } }
-    when (val s = load.state) {
-        Load.Waiting -> Column(Modifier.fillMaxSize()) { header(); Waiting() }
+    Arrive(load.state, { it::class }) { s -> when (s) {
+        Load.Waiting -> Box(Modifier.fillMaxSize()) { Waiting(bones = app.aurora.touch.design.Bones.Home); header() }
         is Load.Failed -> Column(Modifier.fillMaxSize()) { header(); Problem(s.message, onRetry = load::retry) }
         is Load.Done -> {
             val rows = s.value.rows.filter { it.items.isNotEmpty() }
@@ -184,39 +203,31 @@ private fun LibraryHome(kind: String, word: String, width: Int, header: @Composa
                     header()
                     EmptyNote(if (kind == MOVIES) "No films yet" else "No series yet", "Add a ${if (kind == MOVIES) "film" else "series"} library in Silo to fill this page.")
                 }
-                return
+                return@Arrive
             }
             val featured = remember(rows) { featuredOf(rows) }
             val shelf = remember(rows) { shelfRow(rows) }
             val card = cardWidthDp(width).dp
             CompositionLocalProvider(LocalTopTen provides emptyMap()) {
-                LazyColumn(Modifier.fillMaxSize(), state = list) {
+                PicturePage(word, list) { m -> LazyColumn(m, state = list) {
                     item(key = "billboard") {
-                        Box {
-                            if (featured != null) Billboard(featured, width) else Spacer(Modifier.height(120.dp))
-                            header()
-                        }
-                    }
-                    item(key = "all") {
-                        Row(Modifier.padding(horizontal = G.gutter, vertical = 4.dp)) {
-                            PillButton("All ${word.lowercase()}", Icons.Filled.GridView, onClick = onAll)
-                        }
+                        HeadOver(featured, width, if (app.aurora.touch.design.LocalRoomy.current) 160.dp else 136.dp, header)
                     }
                     s.value.doors?.genres?.takeIf { it.isNotEmpty() }?.let { g -> item(key = "genres") { DoorStrip("Genres", g, word, open) } }
                     items(rows, key = { it.id }) { sec -> SectionRow(sec, sec.id == shelf, card) }
-                    libraryStrips(kind, word, s.value.doors?.decades.orEmpty(), ways, open)
-                    item(key = "end") { Spacer(Modifier.height(32.dp)) }
-                }
+                    libraryStrips(kind, word, s.value.doors?.decades.orEmpty(), ways, rows.flatMap { it.items }.filter { i -> featured?.id != i.id }, open)
+                    item(key = "end") { Spacer(Modifier.height(foot(32))) }
+                } }
             }
         }
-    }
+    } }
 }
 
 /**
  * The strips under the rows, in the TV's order: networks on Series, decades, then studios,
  * directors and sagas on Films, then More ways in.
  */
-private fun androidx.compose.foundation.lazy.LazyListScope.libraryStrips(kind: String, word: String, decades: List<Door>, ways: LibraryWays, open: (Door) -> Unit) {
+private fun androidx.compose.foundation.lazy.LazyListScope.libraryStrips(kind: String, word: String, decades: List<Door>, ways: LibraryWays, shown: List<Item>, open: (Door) -> Unit) {
     val films = kind == MOVIES
     if (!films && ways.makers.isNotEmpty()) item(key = "networks") {
         val nav = LocalNav.current
@@ -235,54 +246,66 @@ private fun androidx.compose.foundation.lazy.LazyListScope.libraryStrips(kind: S
         val nav = LocalNav.current
         SagaStrip("Sagas", ways.sagas, onAll = { nav.go(Way.Sagas) }) { nav.open(Page.Saga(it.saga.id)) }
     }
-    val more = moreDoors(kind)
+    val more = pictured(moreDoors(kind), shown, decades.mapNotNull { it.art }.toSet())
     if (more.isNotEmpty()) item(key = "more") { DoorStrip("More ways in", more, word, open) }
 }
 
-/** All: every title of the kind, in the order chosen. */
+/** [doors] with a picture each: of a title on this page, a different one for each and none in [used], as the strips above have. The best scored one hangs on Best Picture. */
+internal fun pictured(doors: List<Door>, shown: List<Item>, used: Set<String> = emptySet()): List<Door> {
+    val art = shown.sortedByDescending { it.ratingImdb ?: it.ratingTmdb ?: 0.0 }.mapNotNull { it.backdropUrl ?: it.seriesBackdropUrl }.filter { it.isNotBlank() }.distinct()
+    val left = (art.filter { it !in used } + art.filter { it in used }).toMutableList()
+    return doors.sortedBy { it.key != "more:bestpicture" }.associate { it.key to left.removeFirstOrNull() }.let { pick -> doors.map { it.wearing(pick[it.key]) } }
+}
+
+/** All: every title of the kind, in the order chosen, with the same filters as every other grid. From A to Z the letters stand at its right. */
 @Composable
 private fun AllGrid(kind: String, width: Int) {
     val env = LocalEnv.current
     val sorts = remember(kind) { gridSorts(kind) }
-    var sort by rememberSaveable(kind) { mutableStateOf(sorts.first().first) }
-    var open by remember { mutableStateOf(false) }
-    val pager = remember(kind, sort, env.demo, env.store.profile?.id) {
-        Pager { cursor ->
-            val q = CatalogQuery(type = typeOf(kind), sort = sort, desc = sortDescending(sort), cursor = cursor, limit = GRID_PAGE, skipTotal = true).englishOnly()
-            val p = env.catalog.query(q)
-            p.items to p.page?.nextCursor?.takeIf { p.page?.hasMore == true }
-        }
-    }
+    var f by rememberSaveable(kind, stateSaver = FilterSaver) { mutableStateOf(BrowseFilter(type = typeOf(kind), sort = sorts.first().first)) }
+    var letter by rememberSaveable(kind) { mutableStateOf<String?>(null) }
+    val asked = f.toQuery(foreignApart = Prefs.foreignApart).copy(skipTotal = true)
+    val letters by produceState(emptyList<app.aurora.silo.Letter>(), f, env.demo, Prefs.foreignApart) { value = if (f.sort != "title") emptyList() else runCatching { env.catalog.letters(asked) }.getOrDefault(emptyList()) }
+    val start = letters.firstOrNull { it.letter == letter }?.position ?: 0
+    val pager = rememberPager("all", kind, f, start, Prefs.foreignApart, env.demo, env.store.profile?.id) { cursor ->
+        val p = env.catalog.query(asked.copy(cursor = cursor, seek = start.takeIf { it > 0 && cursor == null }))
+        p.items to p.page?.nextCursor?.takeIf { p.page?.hasMore == true }
+    }.let { p -> if (start == 0) p else p.from(start) { from, count -> env.catalog.query(asked.copy(seek = from.takeIf { it > 0 }, limit = count)).items } }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.padding(horizontal = G.gutter, vertical = 4.dp)) {
-            Chip("Sort: " + (sorts.firstOrNull { it.first == sort }?.second ?: ""), opens = true) { open = true }
+        FilterChips(f, sorts) { if (it != f) letter = null; f = it }
+        // The letters have a lane of their own: the page's margin and a little of the posters' room.
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            val strip = letters.size > 1
+            Box(Modifier.fillMaxSize()) {
+                PagedGrid(pager, width, androidx.compose.runtime.key(f, start) { rememberLazyGridState() }, lane = if (strip) LANE - G.gutter else 0.dp, caption = { gridCaption(it, f.sort) ?: if (strip && width < 600) it.year?.toString().orEmpty() else null },
+                    empty = if (f.activeCount > 0) "Nothing matches" to "No ${if (kind == MOVIES) "films" else "series"} on your server fit these filters. Take one off to see more." else "Nothing here" to "Silo returned no titles.")
+            }
+            if (strip) Box(Modifier.align(Alignment.CenterEnd)) { LetterStrip(letters, letter ?: letters.first().letter) { letter = it.letter } }
         }
-        PagedGrid(pager, width, rememberLazyGridState(), caption = { gridCaption(it, sort) })
     }
-    ChoiceSheet(if (open) "Sort ${if (kind == MOVIES) "films" else "series"} by" else null, sorts, sort, { sort = it }) { open = false }
 }
+
+private const val OTHER = "tmdb:"
 
 /** An in-place tab answered by Silo across the whole server: Continue, Best of, Unwatched, My List. */
 @Composable
 private fun TabGrid(kind: String, id: String, width: Int) {
     val env = LocalEnv.current
     val ask = LibraryTabs.ask(kind, id) ?: return
-    val pager = remember(kind, id, env.demo, env.store.profile?.id) {
-        var q = CatalogQuery(type = typeOf(kind), rules = ask.rules, sort = ask.sort, desc = ask.desc, limit = GRID_PAGE).let { if (ask.englishOnly) it.englishOnly() else it }
-        var first = true
-        Pager { cursor ->
-            var p = env.catalog.query(q.copy(cursor = cursor))
-            // Best of with no IMDb scores on the server asks by TMDB score instead, as the TV does.
-            if (first && p.items.isEmpty() && id == LibraryTabs.BEST) {
-                val b = LibraryTabs.bestByTmdb(kind)
-                q = q.copy(rules = q.rules.filter { it.field != "rating_imdb" } + b.rules, sort = b.sort, desc = b.desc)
-                p = env.catalog.query(q)
-            }
-            first = false
-            p.items to p.page?.nextCursor?.takeIf { p.page?.hasMore == true }
-        }
+    val plays by env.playbacks.collectAsState()
+    // Continue is asked again after each playback: what you watched last moves to the front.
+    val pager = rememberPager("tab", kind, id, Prefs.foreignApart, env.demo, env.store.profile?.id, if (id == LibraryTabs.CONTINUE) plays else 0) { cursor ->
+        if (id == LibraryTabs.CONTINUE) return@rememberPager Continue.cards(env.catalog, kind) to null
+        val q = CatalogQuery(type = typeOf(kind), rules = ask.rules, sort = ask.sort, desc = ask.desc, limit = GRID_PAGE).let { if (ask.englishOnly) it.englishOnly(Prefs.foreignApart) else it }
+        // Best of with no IMDb scores on the server asks by TMDB score instead, as the TV does. Its cursors say which was asked.
+        val b = LibraryTabs.bestByTmdb(kind)
+        val other = q.copy(rules = q.rules.filter { it.field != "rating_imdb" } + b.rules, sort = b.sort, desc = b.desc)
+        var swapped = cursor?.startsWith(OTHER) == true
+        var p = env.catalog.query((if (swapped) other else q).copy(cursor = cursor?.removePrefix(OTHER)))
+        if (cursor == null && p.items.isEmpty() && id == LibraryTabs.BEST) { swapped = true; p = env.catalog.query(other) }
+        p.items to p.page?.nextCursor?.takeIf { p.page?.hasMore == true }?.let { if (swapped) OTHER + it else it }
     }
-    PagedGrid(pager, width, rememberLazyGridState(), caption = { tabCaption(it, id) }, empty = LibraryTabs.empty(kind, id))
+    PagedGrid(pager, width, rememberLazyGridState(), caption = { tabCaption(it, id) }, empty = LibraryTabs.empty(kind, id), resume = id == LibraryTabs.CONTINUE, lead = if (id == LibraryTabs.BEST) "Best of all" else null)
 }
 
 /** For you: the titles your taste ranks highest, foreign-language titles apart. */
@@ -290,11 +313,12 @@ private fun TabGrid(kind: String, id: String, width: Int) {
 private fun ForYouGrid(kind: String, width: Int) {
     val env = LocalEnv.current
     val profile = env.store.profile?.id
-    val load = rememberLoad(kind, env.demo, profile) {
-        val d = Shelves.discovery(env.catalog, profile, true)
-        d.taste to d.taste.topPicks(kind, 60).filter { !it.isForeign }
+    val load = rememberLoad(kind, env.demo, profile, Prefs.foreignApart) {
+        val apart = Prefs.foreignApart
+        val d = Shelves.discovery(env.catalog, profile, apart)
+        d.taste to d.taste.topPicks(kind, 60).filter { !apart || !it.isForeign }.sure(env.catalog) { it.isEmpty() }
     }
-    when (val s = load.state) {
+    Arrive(load.state, { it::class }) { s -> when (s) {
         Load.Waiting -> Waiting()
         is Load.Failed -> Problem(s.message, onRetry = load::retry)
         is Load.Done -> {
@@ -302,7 +326,7 @@ private fun ForYouGrid(kind: String, width: Int) {
             val pager = remember(items) { Pager.of(items) }
             PagedGrid(pager, width, rememberLazyGridState(), caption = { taste.match(it)?.let { m -> "$m% match" } }, empty = LibraryTabs.empty(kind, LibraryTabs.FOR_YOU))
         }
-    }
+    } }
 }
 
 /** My List: what the profile saved, as a grid with a sort that stays put. */
@@ -311,6 +335,8 @@ fun MyListScreen(width: Int) {
     val env = LocalEnv.current
     var sort by rememberSaveable { mutableStateOf("added") }
     var shelf by rememberSaveable { mutableStateOf("saved") }
+    var type by rememberSaveable { mutableStateOf<String?>(null) }
+    var unseen by rememberSaveable { mutableStateOf(false) }
     var open by remember { mutableStateOf(false) }
     val plays by env.playbacks.collectAsState()
     var tick by remember { mutableStateOf(0) }
@@ -325,67 +351,110 @@ fun MyListScreen(width: Int) {
     val extra = (extras.state as? Load.Done)?.value
     val requests = rememberLoad(env.demo, tick, shelf == "requests") { if (shelf == "requests") env.catalog.myRequests() else emptyList() }
     val savedTitles = rememberLoad(env.demo, tick, shelf == "notonserver") { if (shelf == "notonserver") env.catalog.watchlistTitles() else emptyList() }
-    val load = rememberLoad(env.store.profile?.id, env.demo, plays) {
-        val home = env.catalog.home()
-        val s = home.firstOrNull { it.sectionType.contains("watchlist") || it.title.equals("My List", true) || it.title.equals("Watchlist", true) }
-        when {
-            s == null -> env.catalog.browse(app.aurora.silo.BrowseQuery(source = "watchlist", sort = null)).items
-            s.hasMore -> env.catalog.browse(app.aurora.silo.BrowseQuery(source = "section", sectionId = s.id, sort = null, limit = 200)).items
-            else -> s.items
-        }
+    // Page after page, however long the list is. A list a server keeps as a row of Home is read from that row.
+    val pager = rememberPager("mylist", env.store.profile?.id, env.demo, plays) { cursor ->
+        val (row, at) = if (cursor == null) null to null else cursor.substringBefore('|').ifEmpty { null } to cursor.substringAfter('|')
+        val s = if (cursor != null) null else env.catalog.home().firstOrNull { it.sectionType.contains("watchlist") || it.title.equals("My List", true) || it.title.equals("Watchlist", true) }
+        if (s != null && !s.hasMore) return@rememberPager s.items to null
+        val from = row ?: s?.id
+        val p = env.catalog.browse(app.aurora.silo.BrowseQuery(source = if (from == null) "watchlist" else "section", sectionId = from, sort = null, cursor = at, limit = 100))
+        p.items to p.page?.nextCursor?.takeIf { p.page?.hasMore == true }?.let { "${from.orEmpty()}|$it" }
     }
-    val sorts = listOf("added" to "Order added", "az" to "A to Z", "score" to "IMDb score", "tmdb" to "TMDB score", "unwatched" to "Not watched")
-    SkyBox { Column(Modifier.fillMaxSize()) {
-        T("My List", Type.page, Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(start = G.gutter, top = 8.dp, end = G.gutter, bottom = 8.dp))
-        // The TV's chips: the saved titles with their order, then what was watched and what was hidden.
-        Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = G.gutter, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Chip("Saved", selected = shelf == "saved") { shelf = "saved" }
-            if (extra?.collections == true) Chip("Collections", selected = shelf == "collections") { shelf = "collections" }
-            Chip("Watched", selected = shelf == "watched") { shelf = "watched" }
-            Chip("Hidden", selected = shelf == "hidden") { shelf = "hidden" }
-            if (extra?.requests == true) Chip("Requests", selected = shelf == "requests") { shelf = "requests" }
-            if (extra?.titles == true) Chip("Not on server", selected = shelf == "notonserver") { shelf = "notonserver" }
-            if (shelf == "saved") Chip("Sort: " + sorts.first { it.first == sort }.second, opens = true) { open = true }
+    val sorts = listOf("added" to "Order added", "az" to "A to Z", "score" to "IMDb score", "tmdb" to "TMDB score")
+    val parts = buildList {
+        add("saved" to "Titles")
+        if (extra?.collections == true) add("collections" to "Collections")
+        if (extra?.requests == true) add("requests" to "Requests")
+        if (extra?.titles == true) add("notonserver" to "Not on server")
+    }
+    SkyBox { Headed("My List", back = false) { Column(Modifier.fillMaxSize()) {
+        // What was watched and what was hidden live on History; this page holds only what was saved and asked for.
+        val tabs: @Composable RowScope.() -> Unit = { if (parts.size > 1) parts.forEach { (id, label) -> SectionTab(label, shelf == id) { shelf = id } } }
+        val sift: @Composable RowScope.() -> Unit = {
+            Chip("Sort: " + sorts.first { it.first == sort }.second, opens = true) { open = true }
+            Chip("Films", selected = type == "movie") { type = if (type == "movie") null else "movie" }
+            Chip("Series", selected = type == "series") { type = if (type == "series") null else "series" }
+            Chip("Not watched", selected = unseen) { unseen = !unseen }
         }
-        if (shelf == "watched") WatchedGrid(width)
-        else if (shelf == "hidden") HiddenGrid(width)
-        else if (shelf == "collections") CollectionsGrid(width)
-        else if (shelf == "requests") when (val l = requests.state) {
+        // One line where there is room. A phone's tabs fill theirs, and chips behind them would never be seen.
+        if (width >= 600 || parts.size <= 1) ChipRow(gap = 4) {
+            tabs()
+            if (parts.size > 1) Gap(w = 8.dp)
+            if (shelf == "saved") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { sift() }
+        } else {
+            ChipRow(gap = 4) { tabs() }
+            if (shelf == "saved") ChipRow(Modifier.padding(bottom = 8.dp)) { sift() }
+        }
+        if (shelf == "collections") CollectionsGrid(width)
+        else if (shelf == "requests") Arrive(requests.state, { it::class }) { l -> when (l) {
             Load.Waiting -> Waiting()
             is Load.Failed -> Problem(l.message, onRetry = requests::retry)
             is Load.Done -> RequestsGrid(l.value, width) { asking = it.asMedia() }
-        }
-        else if (shelf == "notonserver") when (val l = savedTitles.state) {
+        } }
+        else if (shelf == "notonserver") Arrive(savedTitles.state, { it::class }) { l -> when (l) {
             Load.Waiting -> Waiting()
             is Load.Failed -> Problem(l.message, onRetry = savedTitles::retry)
             is Load.Done -> SavedTitlesGrid(l.value, width) { asking = it.asRequest() }
+        } }
+        else {
+            val chosen = type != null || unseen
+            val key = Triple(sort, type, unseen)
+            PagedGrid(pager, width, rememberLazyGridState(),
+                caption = when (sort) { "score" -> { it -> it.ratingImdb?.let { r -> "$r IMDb" } }; "tmdb" -> { it -> it.ratingTmdb?.let { r -> "$r TMDB" } }; else -> null },
+                lead = "Next on your list",
+                empty = if (!chosen) "Your list is empty" to "Hold any title, or open its page, and press My List to save it here."
+                    else "Nothing matches" to "No title on your list fits these choices. Take one off to see more.",
+                keep = { Listed.of(it.detailTarget, true) },
+                arrange = if (sort == "added" && !chosen) null else remember(key) { { l -> listOrder(l, sort, type, unseen) } })
         }
-        else when (val s = load.state) {
-            Load.Waiting -> Waiting()
-            is Load.Failed -> Problem(s.message, onRetry = load::retry)
-            is Load.Done -> {
-                val all = s.value.filter { Listed.of(it.detailTarget, true) }
-                val items = when (sort) {
-                    "az" -> all.sortedBy { it.title.removePrefix("The ").lowercase() }
-                    "score" -> all.sortedByDescending { it.ratingImdb ?: 0.0 }
-                    "tmdb" -> all.sortedByDescending { it.ratingTmdb ?: 0.0 }
-                    "unwatched" -> all.filter { !it.played }
-                    else -> all
-                }
-                val pager = remember(items) { Pager.of(items) }
-                PagedGrid(pager, width, rememberLazyGridState(),
-                    caption = when (sort) { "score" -> { it -> it.ratingImdb?.let { r -> "IMDb $r" } }; "tmdb" -> { it -> it.ratingTmdb?.let { r -> "TMDB $r" } }; else -> null },
-                    empty = if (all.isEmpty()) "Your list is empty" to "Press My List on a title's page, or + on the billboard, to save it here."
-                        else "Everything here is watched" to "Choose Order added to see your whole list.")
-            }
-        }
-    } }
+    } } }
     ChoiceSheet(if (open) "Sort My List by" else null, sorts, sort, { sort = it }) { open = false }
     RequestSheet(asking, onClose = { asking = null }, onChanged = { tick++ })
 }
 
+/** My List in the [sort] chosen, with only the [type] and only what is [unseen] where that is asked for. */
+internal fun listOrder(all: List<Item>, sort: String, type: String?, unseen: Boolean): List<Item> {
+    val some = all.filter { (type == null || (it.isSeries || it.isEpisode) == (type == "series")) && (!unseen || !Changed.played(it)) }
+    return when (sort) {
+        "az" -> some.sortedBy { it.title.removePrefix("The ").lowercase() }
+        "score" -> some.sortedByDescending { it.ratingImdb ?: 0.0 }
+        "tmdb" -> some.sortedByDescending { it.ratingTmdb ?: 0.0 }
+        else -> some
+    }
+}
+
 /** Which of My List's extra chips this server and profile have. */
 private class ListExtras(val collections: Boolean, val requests: Boolean, val titles: Boolean)
+
+/** What a collection shows of itself: its own picture, else the one of the first title in it. */
+@Composable
+private fun rememberCover(c: app.aurora.silo.PersonalCollection): String? {
+    val env = LocalEnv.current
+    val own = c.posterUrl.takeIf { it.isNotBlank() }?.let { env.catalog.imageUrl(it) }
+    val lent by androidx.compose.runtime.produceState<String?>(null, c.id) {
+        if (own == null) value = runCatching { env.catalog.personalCollectionItems(c.id, null, 1).items.firstOrNull()?.let { it.backdropUrl ?: it.posterUrl } }.getOrNull()
+    }
+    return own ?: env.catalog.imageUrl(lent)
+}
+
+private fun saidOf(c: app.aurora.silo.PersonalCollection) = listOfNotNull("${c.itemCount} titles", "From MDBList, a list site".takeIf { c.fromMdbList }, "Shared".takeIf { c.shared }).joinToString(" · ")
+
+/** One of a few collections on a tablet: its picture across the page, its name on the calm side of it. */
+@Composable
+private fun WideCollection(c: app.aurora.silo.PersonalCollection, modifier: Modifier) {
+    val nav = LocalNav.current
+    val lift = rememberLift()
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(G.rPanel)
+    Box(modifier.lifts(lift).tap("${c.name}, ${c.itemCount} titles", null) { nav.open(Page.Collection(c.id, c.name, server = false)) }) {
+        Lifted(lift, Modifier.fillMaxSize().background(G.surface, shape), shape) {
+            app.aurora.touch.design.HeroArt(rememberCover(c), c.name, Modifier.fillMaxSize(), androidx.compose.ui.geometry.Rect(0.56f, 0.2f, 0.9f, 0.7f), app.aurora.touch.design.Melt(left = 0.36f), grey = G.mono, words = app.aurora.touch.design.Words(0.40f, 0.4f))
+            Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(0.42f).padding(24.dp)) {
+                T(c.name, Type.page, maxLines = 2)
+                T(saidOf(c), Type.meta, Modifier.padding(top = 4.dp), maxLines = 2)
+            }
+        }
+    }
+}
 
 /** My List's Collections view: the profile's own collections and those shared with it, as tiles. */
 @Composable
@@ -393,25 +462,37 @@ private fun CollectionsGrid(width: Int) {
     val env = LocalEnv.current
     val nav = LocalNav.current
     val load = rememberLoad(env.store.profile?.id, env.demo) { env.catalog.personalCollections() }
-    when (val s = load.state) {
+    Arrive(load.state, { it::class }) { s -> when (s) {
         Load.Waiting -> Waiting()
         is Load.Failed -> Problem(s.message, onRetry = load::retry)
-        is Load.Done -> if (s.value.isEmpty()) EmptyNote("No collections yet", "Open a title, then tap More, then Add to a collection.")
+        is Load.Done -> if (s.value.isEmpty()) {
+            var naming by remember { mutableStateOf(false) }
+            EmptyNote("No collections yet", "Make one here, then fill it from any title: More, then Add to a collection.") {
+                Gap(h = 24.dp)
+                PillButton("New collection", Icons.plus, primary = true, onClick = { naming = true })
+            }
+            if (naming) NewCollection({ naming = false }) { load.retry() }
+        }
+        // Two or three on a tablet share the page's height, each a picture as wide as the page.
+        else if (width >= 840 && windowHigh() >= 600 && s.value.size <= 3) Column(Modifier.fillMaxSize().padding(start = G.gutter, end = G.gutter, top = 8.dp, bottom = foot(24)), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            s.value.forEach { c -> WideCollection(c, Modifier.weight(1f).fillMaxWidth()) }
+        }
         else androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
-            androidx.compose.foundation.lazy.grid.GridCells.Fixed(if (isWide(width)) 4 else 2), Modifier.fillMaxSize(),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(start = G.gutter, end = G.gutter, top = 8.dp, bottom = 24.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
+            androidx.compose.foundation.lazy.grid.GridCells.Fixed(if (isWide(width)) evenColumns(4, s.value.size) else 2), Modifier.fillMaxSize(),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(start = G.gutter, end = G.gutter, top = 8.dp, bottom = foot(24)),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             items(s.value.size) { i ->
                 val c = s.value[i]
-                Column(Modifier.tap("${c.name}, ${c.itemCount} titles", null) { nav.open(Page.Collection(c.id, c.name, server = false)) }) {
-                    Art(c.posterUrl.takeIf { it.isNotBlank() }?.let { env.catalog.imageUrl(it) }, c.name, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp)))
-                    Gap(h = 4.dp)
-                    T(c.name, Type.label, maxLines = 1)
-                    T(listOfNotNull("${c.itemCount} titles", "MDBList".takeIf { c.fromMdbList }, "Shared".takeIf { c.shared }).joinToString(" · "), Type.caption, maxLines = 1)
+                val lift = rememberLift()
+                Column(Modifier.lifts(lift).tap("${c.name}, ${c.itemCount} titles", null) { nav.open(Page.Collection(c.id, c.name, server = false)) }) {
+                    Lifted(lift, Modifier.fillMaxWidth().aspectRatio(16f / 9f), androidx.compose.foundation.shape.RoundedCornerShape(G.rCard)) { Art(rememberCover(c), c.name, Modifier.fillMaxSize().ink(lift), placeholder = G.surface, grey = false) }
+                    Gap(h = 8.dp)
+                    T(c.name, Type.title, maxLines = 2)
+                    T(saidOf(c), Type.caption, maxLines = 1)
                 }
             }
         }
-    }
+    } }
 }
 

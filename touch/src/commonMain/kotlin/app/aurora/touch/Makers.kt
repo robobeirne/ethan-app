@@ -1,5 +1,7 @@
 package app.aurora.touch
 
+import app.aurora.touch.design.Headed
+import app.aurora.touch.design.Icons
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,8 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.GridView
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -42,11 +42,10 @@ fun MakersScreen(studios: Boolean, width: Int) {
     val env = LocalEnv.current
     val nav = LocalNav.current
     val profile = env.store.profile?.id
-    val load = rememberLoad(studios, env.demo, profile) { if (studios) Shelves.studios(env.catalog, profile) else Shelves.networks(env.catalog, profile) }
+    val load = rememberLoad(studios, env.demo, profile) { (if (studios) Shelves.studios(env.catalog, profile) else Shelves.networks(env.catalog, profile)).sure(env.catalog) { it.isEmpty() } }
     val word = if (studios) "Studios" else "Networks"
     val columns = when { width >= 840 -> 4; width >= 600 -> 3; else -> 2 }
-    SkyBox { Column(Modifier.fillMaxSize()) {
-        BackBar(word)
+    SkyBox { Headed(word) {
         when (val s = load.state) {
             Load.Waiting -> Waiting()
             is Load.Failed -> Problem(s.message, onRetry = load::retry)
@@ -55,7 +54,7 @@ fun MakersScreen(studios: Boolean, width: Int) {
                 else EmptyNote("No networks yet", "Networks show once your server holds a series with a channel on record.")
             } else {
                 val shelves = remember(s.value) { Networks.shelves(s.value) }
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = G.gutter, end = G.gutter, bottom = 32.dp)) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = G.gutter, end = G.gutter, bottom = foot(32))) {
                     item(key = "blurb") {
                         T(if (studios) "Every studio your server holds films from. ${s.value.size} in all." else "Every channel and streaming service your server holds series from. ${s.value.size} in all.",
                             Type.body, color = G.inkDim)
@@ -63,7 +62,7 @@ fun MakersScreen(studios: Boolean, width: Int) {
                     shelves.forEach { (shelf, list) ->
                         item(key = "head-${shelf.name}") { ShelfHeading(shelf.title, list.size) }
                         itemsIndexed(list.chunked(columns), key = { i, _ -> "${shelf.name}-$i" }) { _, row ->
-                            Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 row.forEach { t -> NetworkCard(t, Modifier.weight(1f).height(84.dp)) { nav.open(Page.Brand(t.filter())) } }
                                 repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                             }
@@ -85,18 +84,17 @@ fun BrandScreen(filter: BrowseFilter, width: Int) {
     val nav = LocalNav.current
     val films = filter.type == "movie"
     val word = if (films) "films" else "series"
-    val load = rememberLoad(filter, env.demo) {
+    val load = rememberLoad(filter, env.demo, Prefs.foreignApart) {
         coroutineScope {
             brandRows(films).map { (id, heading, sort) ->
                 async {
-                    val items = runCatching { env.catalog.query(filter.copy(sort = sort).toQuery(foreignApart = true).copy(limit = 30, skipTotal = true)).items }.getOrDefault(emptyList())
+                    val items = runCatching { env.catalog.query(filter.copy(sort = sort).toQuery(foreignApart = Prefs.foreignApart).copy(limit = 30, skipTotal = true)).items }.getOrDefault(emptyList())
                     HomeSection("brand-$id", heading, id, items = items)
                 }
-            }.awaitAll().filter { it.items.isNotEmpty() }
+            }.awaitAll().filter { it.items.isNotEmpty() }.sure(env.catalog) { it.isEmpty() }
         }
     }
-    SkyBox(follow = true) { Column(Modifier.fillMaxSize()) {
-        BackBar(filter.title ?: "")
+    SkyBox(follow = true) { Headed(filter.title ?: "") {
         when (val s = load.state) {
             Load.Waiting -> Waiting()
             is Load.Failed -> Problem(s.message, onRetry = load::retry)
@@ -105,11 +103,11 @@ fun BrandScreen(filter: BrowseFilter, width: Int) {
                 LazyColumn(Modifier.fillMaxSize()) {
                     item(key = "all") {
                         Row(Modifier.padding(horizontal = G.gutter, vertical = 4.dp)) {
-                            PillButton("All ${filter.title.orEmpty()} $word".replace("  ", " "), Icons.Filled.GridView, onClick = { nav.open(Page.Browse(filter)) })
+                            PillButton("All ${filter.title.orEmpty()} $word".replace("  ", " "), Icons.grid, onClick = { nav.open(Page.Browse(filter)) })
                         }
                     }
                     items(s.value, key = { it.id }) { sec -> SectionRow(sec, shelf = false, card = card) }
-                    item(key = "end") { Spacer(Modifier.height(32.dp)) }
+                    item(key = "end") { Spacer(Modifier.height(foot(32))) }
                 }
             }
         }

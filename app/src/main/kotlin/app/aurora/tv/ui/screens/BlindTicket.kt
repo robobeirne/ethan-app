@@ -78,20 +78,20 @@ fun BlindTicketScreen() {
             is Load.Failed -> Centered { ErrorPanel(l.error, { loader.retry() }) }
             is Load.Ready -> {
                 val ticket = l.value
-                if (ticket == null) Centered { EmptyNote("No tickets left", "A blind ticket needs a film this profile has not seen. Add more to Silo and come back.") }
+                if (ticket == null) app.aurora.tv.ui.components.EmptySpot("No tickets left", "A blind ticket needs a film this profile has not seen. Add more to Silo and come back.", app.aurora.tv.ui.components.Icons.film)
                 else {
-                    Column(Modifier.fillMaxSize().padding(start = G.contentX, end = G.safeX, top = G.safeTop)) {
-                        MarqueeText("Blind Ticket", 50.sp)
+                    Column(Modifier.fillMaxSize().padding(start = G.contentX, end = G.safeX, top = G.safeTop + 8.dp)) {
+                        MarqueeText("Blind Ticket", 40.sp)
                         T("A film picked for you. No name, no poster, no trailer. Take your seat and find out.", Type.body)
-                        Gap(h = 22.dp)
+                        Gap(h = 24.dp)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Stub(ticket, revealed)
                             if (revealed) {
                                 Gap(w = 24.dp)
-                                Art(ticket.item.posterUrl, Modifier.width(150.dp).height(225.dp).clip(RoundedCornerShape(8.dp)))
+                                Art(ticket.item.posterUrl, Modifier.width(150.dp).height(225.dp).clip(RoundedCornerShape(G.rCard)))
                             }
                         }
-                        Gap(h = 22.dp)
+                        Gap(h = 24.dp)
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             PillButton("Start the film", Icons.play, focusRequester = play, onClick = { nav.go(Route.Player(PlayRequest(ticket.item.playTarget))) })
                             PillButton("Another ticket", Icons.shuffle, onClick = { n += 1 })
@@ -113,23 +113,37 @@ fun BlindTicketScreen() {
 @Composable
 private fun Stub(ticket: BlindTicket, revealed: Boolean) {
     val number = "%04d".format(Math.floorMod(ticket.item.id.hashCode(), 10000))
-    Row(Modifier.width(600.dp).height(248.dp).clip(RoundedCornerShape(14.dp)).background(Paper)) {
+    Row(Modifier.width(600.dp).height(280.dp).clip(RoundedCornerShape(G.rCard)).background(Paper)) {
         Column(Modifier.width(150.dp).fillMaxHeight().background(StubRed), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(Icons.ticket, 38.dp, Color.White)
             Gap(h = 8.dp)
-            MarqueeText("Admit", 30.sp, color = Color.White)
-            MarqueeText("One", 30.sp, color = Color.White)
+            MarqueeText("Admit", 28.sp, color = Color.White)
+            MarqueeText("One", 28.sp, color = Color.White)
             Gap(h = 8.dp)
             T("No. $number", Type.label, color = Color(0xFFF6D9D6))
         }
         Canvas(Modifier.width(2.dp).fillMaxHeight()) {
             drawLine(Color(0x662A2018), Offset(size.width / 2, 8f), Offset(size.width / 2, size.height - 8f), strokeWidth = 2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 9f)))
         }
-        Column(Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            T(if (revealed) "TONIGHT'S FILM IS" else "TONIGHT'S FILM", Type.label, color = StubRed)
-            MarqueeText(if (revealed) ticket.item.title else "? ? ?", 36.sp, color = PaperInk, maxLines = 2)
+        Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 16.dp).padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            T(if (revealed) "Tonight’s film is" else "Tonight’s film", Type.label, color = StubRed)
+            MarqueeText(if (revealed) ticket.item.title else "? ? ?", 40.sp, color = PaperInk, maxLines = 2)
             Gap(h = 2.dp)
-            ticket.clues.forEach { T(it, Type.title, color = PaperInk, maxLines = 2, size = 15.sp) }
+            // Whole lines or none: a clue the ticket has no room for is left off.
+            Whole(4.dp) { ticket.clues.forEach { T(it, Type.title, color = PaperInk, maxLines = 2, size = 16.sp) } }
         }
     }
+}
+
+/** Lines under one another, [gap] apart, as many as fit whole. */
+@Composable
+private fun Whole(gap: androidx.compose.ui.unit.Dp, lines: @Composable () -> Unit) = androidx.compose.ui.layout.Layout(lines) { found, c ->
+    val g = gap.roundToPx(); var y = 0
+    val put = ArrayList<Pair<androidx.compose.ui.layout.Placeable, Int>>()
+    for (m in found) {
+        val p = m.measure(c.copy(minWidth = 0, minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
+        if (y + p.height > c.maxHeight) break
+        put += p to y; y += p.height + g
+    }
+    layout(c.maxWidth, (y - g).coerceAtLeast(0)) { put.forEach { (p, at) -> p.place(0, at) } }
 }

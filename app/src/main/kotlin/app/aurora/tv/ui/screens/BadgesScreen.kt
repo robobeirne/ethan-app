@@ -80,17 +80,17 @@ fun BadgesScreen() {
             is Load.Ready -> {
                 val badges = l.value
                 val earned = badges.count { it.earned }
-                Column(Modifier.fillMaxSize().padding(start = G.contentX, end = G.safeX, top = G.safeTop)) {
-                    MarqueeText("Badges", 50.sp)
+                Column(Modifier.fillMaxSize().padding(start = G.contentX, end = G.safeX, top = G.safeTop + 8.dp)) {
+                    MarqueeText("Badges", 40.sp)
                     T("$earned of ${badges.size} earned" + if (earned == badges.size) ". A full set." else "", Type.body)
-                    Gap(h = 6.dp)
+                    Gap(h = 8.dp)
                     // The badge in focus, in words: what it asks and how far along it is.
                     val b = focused ?: badges.first()
                     T(b.name + ": " + b.how + ". " + (if (b.earned) "Earned." else (b.count ?: "Not yet") + "."), Type.meta, color = G.ink, maxLines = 1)
                     Gap(h = 12.dp)
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         badges.chunked(6).forEachIndexed { r, row ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 row.forEachIndexed { i, badge ->
                                     BadgeCell(badge, BADGE_TINTS[(r * 6 + i) % BADGE_TINTS.size], if (r == 0 && i == 0) first else null) { if (it) focused = badge }
                                 }
@@ -108,9 +108,9 @@ fun BadgesScreen() {
 private fun BadgeCell(b: Badge, tint: Color, fr: FocusRequester?, onFocus: (Boolean) -> Unit) {
     val state = if (b.earned) "earned" else b.count ?: "not yet earned"
     Focusable({ Toast.show(if (b.earned) "${b.name}: earned." else "${b.name}: ${b.how.replaceFirstChar { it.lowercase() }}.") },
-        Modifier.size(128.dp, 116.dp), shape = RoundedCornerShape(10.dp), focusRequester = fr, onFocus = onFocus, label = "${b.name}, $state. ${b.how}") { f ->
+        Modifier.size(128.dp, 116.dp), shape = RoundedCornerShape(G.rCard), focusRequester = fr, onFocus = onFocus, label = "${b.name}, $state. ${b.how}") { f ->
         Box(Modifier.fillMaxSize().background(if (b.earned) tint.copy(alpha = 0.16f).compositeOver(G.surface) else Color(0xFF17171A)))
-        Column(Modifier.fillMaxSize().padding(top = 10.dp, start = 6.dp, end = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxSize().padding(top = 8.dp, start = 8.dp, end = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(58.dp), contentAlignment = Alignment.Center) {
                 Canvas(Modifier.fillMaxSize()) {
                     val w = 4.dp.toPx()
@@ -128,7 +128,7 @@ private fun BadgeCell(b: Badge, tint: Color, fr: FocusRequester?, onFocus: (Bool
                 }
                 Icon(badgeIcon(b.icon), 24.dp, if (b.earned) Color(0xFF1A1A1C) else G.muted)
             }
-            Gap(h = 7.dp)
+            Gap(h = 8.dp)
             T(b.name, Type.label, size = 14.sp, maxLines = 1, align = TextAlign.Center, color = if (b.earned) G.ink else G.inkDim)
             T(if (b.earned) "Earned" else b.count ?: "Not yet", Type.caption, size = 14.sp, maxLines = 1, color = if (b.earned) tint else G.muted)
         }

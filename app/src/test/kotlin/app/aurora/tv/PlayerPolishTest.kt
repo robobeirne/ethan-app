@@ -47,6 +47,8 @@ class PlayerPolishTest {
     @OptIn(coil3.annotation.DelicateCoilApi::class)
     @Before fun setUp() {
         coil3.SingletonImageLoader.reset()
+        // An offer to undo from the test before would take this one's Menu key.
+        app.aurora.tv.ui.components.Undo.flush()
         app.aurora.tv.ui.components.loaderDispatcher = kotlinx.coroutines.Dispatchers.Main
         graph = (ApplicationProvider.getApplicationContext<AuroraApp>()).graph
         graph.enterDemo(true)
@@ -86,7 +88,9 @@ class PlayerPolishTest {
         show(Route.Player(PlayRequest("m3", startAt = 600.0)), 5000)
         keys(listOf(Key.Info))
         assertTrue(has("Picture"))
-        assertTrue("speeds reach three times", has("3×") && has("2.5×"))
+        keys(List(1) { Key.DirectionRight } + List(8) { Key.DirectionDown }, after = 500)
+        assertTrue("speeds reach three times: ${focusedLabel()}", focusedLabel().startsWith("3×"))
+        keys(listOf(Key.DirectionLeft), after = 500)
         // 0.37: the panel lists its parts on the left. A part's choices show when it is opened.
         click("Picture")
         assertTrue("Fit explains itself", has("The whole picture"))
@@ -94,6 +98,8 @@ class PlayerPolishTest {
         click("Fill")
         assertEquals("fill", graph.settings.pictureFit)
         assertTrue("and says so: ${app.aurora.tv.ui.components.Toast.message}", app.aurora.tv.ui.components.Toast.message == "Picture: Fill")
+        assertTrue("the sheet stays, and explains Fill", has("trims the edges"))
+        keys(listOf(Key.Info)); assertFalse("Info puts it away", has("trims the edges"))
         keys(listOf(Key.Info))
         assertTrue("the panel comes back on Fill", has("trims the edges"))
     }
@@ -136,9 +142,10 @@ class PlayerPolishTest {
         show(Route.Player(PlayRequest("m3", startAt = 600.0)), 5000)
         keys(listOf(Key.Captions))
         snap("179-track-details")
-        assertTrue("the codec in plain words", has("Dolby Digital+ · 5.1 · Default"))
-        assertTrue(has("AAC · Stereo"))
-        assertTrue("subtitle formats too", has("SRT"))
+        assertTrue("the name on the box, and how many speakers", has("Dolby Digital+ · 5.1"))
+        assertTrue(has("Stereo"))
+        assertFalse("no word only an engineer knows", has("AAC") || has("SRT"))
+        assertTrue("what the third one does is said in its name", has("English, sounds described"))
         snap("179-track-details")
     }
 
@@ -146,14 +153,14 @@ class PlayerPolishTest {
         show(Route.Player(PlayRequest("m3", startAt = 600.0)), 5000)
         keys(listOf(Key.Captions))
         click("French")
-        keys(listOf(Key.Captions))
-        click("Subtitles early or late?")
+        assertTrue("the sheet stays after a pick", has("How subtitles look"))
+        click("Too early or too late?")
         assertTrue(has("Subtitle timing"))
         assertTrue(has("Original timing"))
         assertFalse("nothing to save yet", has("Use "))
         click("0.1 s later"); click("0.1 s later"); click("0.1 s later")
         assertTrue("the draft shows", has("0.3 s later"))
-        assertTrue("and waits for a yes", has("Not saved yet"))
+        assertTrue("it is on the film at once, and says what Back does", has("On the film now. Back keeps it"))
         assertTrue(has("Use 0.3 s later"))
         snap("180-subtitle-delay")
         click("1 s earlier")
@@ -184,7 +191,7 @@ class PlayerPolishTest {
         snap("182-intro-skipped-undo")
         click("Watch the intro", after = 1200)
         assertFalse(has("Intro skipped"))
-        assertTrue("back in the intro, with the button to leave it", has("Skip Intro"))
+        assertTrue("back in the intro, with the button to leave it", has("Skip intro"))
     }
 
     @Test fun theButtonsUseSilosOwnIntervals() {
@@ -192,17 +199,23 @@ class PlayerPolishTest {
         // Set after the profile's settings load, as a change made on another screen would arrive.
         rule.runOnUiThread { graph.features = graph.features.copy(skipBackSeconds = 15, skipForwardSeconds = 30) }
         keys(listOf(Key.DirectionDown), after = 800)
-        assertTrue(said("Back 15 seconds"))
-        assertTrue(said("Forward 30 seconds"))
-        assertFalse(said("Forward 10 seconds"))
+        // The bar no longer holds two buttons for this: the remote's own keys take the steps.
+        fun at() = Regex("(\\d+) minutes?(?: (\\d+) seconds?)?").find(focusedLabel())?.let { it.groupValues[1].toInt() * 60 + (it.groupValues[2].toIntOrNull() ?: 0) } ?: -1
+        keys(listOf(Key.MediaPause, Key.MediaRewind), after = 400)
+        val start = at()
+        assertTrue("the bar has the place: ${focusedLabel()}", start in 560..600)
+        keys(listOf(Key.MediaRewind), after = 400)
+        assertEquals(start - 15, at())
+        keys(listOf(Key.MediaFastForward), after = 400)
+        assertEquals(start + 15, at())
         snap("183-skip-intervals")
     }
 
-    @Test fun tenSecondsKeepsItsOwnIcons() {
+    @Test fun theBarHoldsNoButtonsForWhatTheArrowsDo() {
         show(Route.Player(PlayRequest("m3", startAt = 600.0)), 5000)
-        rule.runOnUiThread { graph.features = graph.features.copy(skipBackSeconds = 10, skipForwardSeconds = 10) }
         keys(listOf(Key.DirectionDown), after = 800)
-        assertTrue(said("Back 10 seconds") && said("Forward 10 seconds"))
+        assertFalse(said("Back 10 seconds") || said("Forward 10 seconds"))
+        assertTrue("sound and subtitles, and how it plays, stay in reach", said("Subtitles") && said("Playback"))
     }
 
     @Test fun previousGoesToTheEpisodeBeforeFromTheStart() {
@@ -211,6 +224,7 @@ class PlayerPolishTest {
         val two = read { graph.demoCatalog.watch("s0e1x2") }
         assertTrue("episode two is up: ${two.title}", has(two.title))
         keys(listOf(Key.MediaPrevious), after = 3000)
+        keys(listOf(Key.DirectionDown), after = 600) // the name stands with the controls
         assertTrue("episode one plays: ${one.title}", has(one.title))
         assertFalse(has(two.title))
     }

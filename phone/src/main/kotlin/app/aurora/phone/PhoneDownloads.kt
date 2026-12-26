@@ -99,6 +99,7 @@ class PhoneDownloads(private val graph: PhoneGraph, private val app: Context) : 
     }
 
     override fun freeBytes(): Long = (dir.takeIf { it.exists() } ?: app.filesDir).usableSpace
+    override fun wholeBytes(): Long = (dir.takeIf { it.exists() } ?: app.filesDir).totalSpace
 
     override fun device(): DeviceProfile = PhoneCapabilities.measure(app, BuildConfig.VERSION_NAME)
 
@@ -175,7 +176,7 @@ class PhoneDownloads(private val graph: PhoneGraph, private val app: Context) : 
         val live = now?.let { library.live.value[it.key] }
         val b = builder().setOngoing(true).setOnlyAlertOnce(true).setCategory(Notification.CATEGORY_PROGRESS)
             .setContentTitle(now?.let { name(it) } ?: "Downloads")
-            .setContentText(now?.let { OfflineRules.line(it, live) } ?: "Getting ready")
+            .setContentText(now?.let { OfflineRules.line(it, live) } ?: "Downloading")
         if (waiting.size > 1) b.setSubText("${waiting.size - 1} more")
         if (now != null && now.bytes > 0 && now.stage == Stage.Transferring) b.setProgress(1000, ((live?.done ?: now.done) * 1000 / now.bytes).toInt(), false)
         else b.setProgress(0, 0, now != null)

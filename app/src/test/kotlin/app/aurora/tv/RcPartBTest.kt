@@ -38,6 +38,8 @@ class RcPartBTest {
     @OptIn(coil3.annotation.DelicateCoilApi::class)
     @Before fun setUp() {
         coil3.SingletonImageLoader.reset()
+        // An offer to undo from the test before would take this one's Menu key.
+        app.aurora.tv.ui.components.Undo.flush()
         app.aurora.tv.ui.components.loaderDispatcher = kotlinx.coroutines.Dispatchers.Main
         graph = (ApplicationProvider.getApplicationContext<AuroraApp>()).graph
         graph.enterDemo(true)
@@ -62,15 +64,17 @@ class RcPartBTest {
         n.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString() ?: n.config.getOrNull(SemanticsProperties.Text)?.joinToString() ?: n.boundsInRoot.toString()
     } ?: "nothing"
 
-    /** "Who's watching?" opened from the profile's page with nothing in focus, so the first Back did nothing. */
+    /** "Who’s watching?" opened from the profile's page with nothing in focus, so the first Back did nothing. */
     @Test fun whosWatchingOpensWithAProfileInFocusAndBackLeavesAtOnce() {
         show(Route.Main(Tab.You))
-        rule.onNodeWithText("SWITCH PROFILE").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus); settle(600)
+        // Focus waits on the first door. Up is the next face, and your own, left of it, opens the page of them all.
+        key(Key.DirectionUp); key(Key.DirectionLeft)
+        assertTrue("your own face: ${focusedLabel()}", focusedLabel().startsWith("Alex, watching now"))
         key(Key.Enter, 3000)
-        assertTrue("${panes()}", "Who's watching" in panes())
+        assertTrue("${panes()}", "Who’s watching" in panes())
         assertTrue("a profile holds focus: ${focusedLabel()}", focusedLabel() != "nothing")
         back()
-        assertTrue("one Back returns to the profile's page: ${panes()}", "Who's watching" !in panes())
+        assertTrue("one Back returns to the profile's page: ${panes()}", "Who’s watching" !in panes())
     }
 
     /** Back at the top of Home asks once, and the second Back leaves the app. */

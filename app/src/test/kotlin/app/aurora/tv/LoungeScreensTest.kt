@@ -49,6 +49,8 @@ class LoungeScreensTest {
     @OptIn(coil3.annotation.DelicateCoilApi::class)
     @Before fun setUp() {
         coil3.SingletonImageLoader.reset()
+        // An offer to undo from the test before would take this one's Menu key.
+        app.aurora.tv.ui.components.Undo.flush()
         app.aurora.tv.ui.components.loaderDispatcher = kotlinx.coroutines.Dispatchers.Main
         Today.now = { LocalDate.of(2026, 12, 9) }
         graph = (ApplicationProvider.getApplicationContext<AuroraApp>()).graph
@@ -82,7 +84,7 @@ class LoungeScreensTest {
             ?: c.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.joinToString().orEmpty()
     }
     private fun snap(name: String) = rule.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
-    private fun has(text: String) = rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+    private fun has(text: String) = rule.onAllNodesWithText(text, substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty()
 
     /** A year of plays from the demo library: every title once, spread over the months, a few late at night. */
     private fun richYear(): List<Item> = kotlinx.coroutines.runBlocking {
@@ -101,12 +103,13 @@ class LoungeScreensTest {
     @Test fun loungeShowsWhereYouStand() {
         show(Route.Main(Tab.Lounge)); settle(2000)
         assertTrue(has("THE LOUNGE"))
-        listOf("SAGAS", "ADVENT CALENDAR", "MOVIE NIGHT", "YOUR 2026", "BADGES", "CAN'T DECIDE?").forEach { assertTrue("no $it tile", has(it)) }
-        assertTrue("the saga tile says where the road stands", has("Tideline: 1 of 3 watched"))
-        assertTrue("the advent tile names today's door", has("Door 9 is ready to open"))
-        assertTrue("focus starts on the first tile: ${focusedLabel()}", focusedLabel().startsWith("Sagas"))
+        // The rest of the doors stand further along the row: CinemaNightTest walks past every one.
+        listOf("CHANNELS", "SAGAS", "ADVENT CALENDAR", "DIRECTORS", "MOVIE NIGHT", "QUIZ NIGHT").forEach { assertTrue("no $it tile", has(it)) }
+        assertTrue("the saga tile says where the road stands", has("Tideline, 1 of 3"))
+        assertTrue("the advent tile names today's door", has("Door 9 is ready"))
+        assertTrue("focus starts on the leading door: ${focusedLabel()}", focusedLabel().startsWith("Channels"))
         snap("102-lounge")
-        keys(listOf(Key.Enter))
+        keys(listOf(Key.DirectionRight, Key.Enter))
         assertTrue("OK on the Sagas tile opens the sagas", has("roads on your server"))
     }
 
@@ -215,7 +218,7 @@ class LoungeScreensTest {
         assertTrue(has("THE FINAL"))
         snap("111-movie-night-final")
         keys(listOf(Key.Enter), after = 3000)
-        assertTrue(has("TONIGHT'S WINNER"))
+        assertTrue(has("TONIGHT’S WINNER"))
         assertEquals("Play", focusedLabel())
         assertEquals(1, graph.settings.movieNights)
         assertTrue(has("It saw off"))
@@ -223,7 +226,7 @@ class LoungeScreensTest {
         // More info and back: the winner still stands, and counts once.
         keys(listOf(Key.DirectionRight, Key.Enter), after = 3000)
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; settle(3000)
-        assertTrue(has("TONIGHT'S WINNER"))
+        assertTrue(has("TONIGHT’S WINNER"))
         assertEquals(1, graph.settings.movieNights)
     }
 
@@ -232,7 +235,7 @@ class LoungeScreensTest {
     @Test fun theYearIsToldInCards() {
         graph.lounge.historySource = ::richYearSuspend
         show(Route.YearReview); settle(2000)
-        assertTrue(has("ALEX'S YEAR SO FAR"))
+        assertTrue(has("ALEX’S YEAR SO FAR"))
         assertTrue(has("28 titles"))
         snap("113-year")
         keys(listOf(Key.DirectionRight)); assertTrue(has("THE NUMBERS")); snap("114-year-numbers")
@@ -257,7 +260,7 @@ class LoungeScreensTest {
 
     @Test fun theDemoYearBuildsFromSilosHistory() {
         show(Route.YearReview); settle(2000)
-        assertTrue("the demo's own history fills the first card", has("ALEX'S YEAR SO FAR") && has("titles"))
+        assertTrue("the demo's own history fills the first card", has("ALEX’S YEAR SO FAR") && has("titles"))
     }
 
     // ---- Badges

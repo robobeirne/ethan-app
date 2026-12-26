@@ -1,5 +1,6 @@
 package app.aurora.tv.ui.screens
 
+import app.aurora.tv.ui.components.CardRow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,6 +27,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.aurora.silo.HomeSection
@@ -154,8 +155,8 @@ fun kidsAgeDoors(type: String, makers: KidsMakers): List<KidsDoor> {
     }
     return listOfNotNull(
         band("little", "Little Ones", 0xFFE0A526, 0..KidsLevel.Little.maxCert),
-        band("middle", "Ages 7 and Up", 0xFF2E9E5B, KidsLevel.Little.maxCert + 1..KidsLevel.Kids.maxCert),
-        band("older", "Ages 12 and Up", 0xFF2A7FBF, KidsLevel.Kids.maxCert + 1..KidsLevel.Older.maxCert),
+        band("middle", "Ages 7+", 0xFF2E9E5B, KidsLevel.Little.maxCert + 1..KidsLevel.Kids.maxCert),
+        band("older", "Ages 12+", 0xFF2A7FBF, KidsLevel.Kids.maxCert + 1..KidsLevel.Older.maxCert),
     )
 }
 
@@ -359,20 +360,22 @@ fun KidsTab() {
             is Load.Ready -> {
                 val page = l.value
                 val tiles = page.makers.tiles
+                val faces = remember(page) { makerFaces(page.makers) }
                 val open: (KidsTile) -> Unit = { nav.go(Route.Browse(makerFilter(type, page.makers, it, word))) }
                 val enter: (KidsDoor) -> Unit = { nav.go(it.target) }
                 val strips = tiles.isNotEmpty() || page.genres.isNotEmpty() || page.decades.isNotEmpty()
-                if (page.rows.isEmpty()) Column(Modifier.fillMaxSize().padding(top = G.safeTop + 2.dp)) {
+                if (page.rows.isEmpty()) Column(Modifier.fillMaxSize().padding(top = G.safeTop + 8.dp)) {
                     Row(Modifier.padding(start = G.contentX), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        T("Kids", Type.page, size = 24.sp, shadow = true); chips()
+                        T("Kids", Type.page, size = 28.sp); chips()
                     }
                     Gap(h = 48.dp)
-                    if (tiles.isEmpty()) EmptyNote(
+                    if (tiles.isEmpty()) app.aurora.tv.ui.components.EmptyPage(
                         "No ${cut.word.lowercase()}kids ${if (films) "films" else "series"} yet",
-                        if (cut == KidsCut.All) "Animated, family and children's ${if (films) "films" else "series"} on your server show here."
-                        else "Press ${cut.chip} again to see every kids ${if (films) "film" else "series"}.",
-                        Modifier.padding(start = G.contentX - G.safeX),
-                    ) else MakerStrip(tiles, films, null, {}, open)
+                        if (cut == KidsCut.All) "Animated, family and children’s ${if (films) "films" else "series"} on your server show here."
+                        else "Your server holds others for kids.",
+                        app.aurora.tv.ui.components.Icons.kids, if (cut == KidsCut.All) "Look again" else "Every kids ${if (films) "film" else "series"}",
+                        Modifier.padding(start = G.contentX), grab = false,
+                    ) { if (cut == KidsCut.All) { RowsMemo.expire(); loader.retry() } else { pressed = "kind"; switched = true; cut = KidsCut.All } } else MakerStrip(tiles, films, emptyMap(), null, {}, open)
                     LaunchedEffect(films, cut) { if (switched) { chip.focusSoon(); switched = false } }
                 } else key(films, cut) {
                     RowsPage(
@@ -380,22 +383,22 @@ fun KidsTab() {
                         browse = {
                             chips()
                             ChipRule()
-                            Chip("All ${cut.word}Kids $word", icon = Icons.grid) {
-                                nav.go(Route.Browse(BrowseFilter(type = type, title = "All ${cut.word}Kids $word", preset = page.makers.base.encode())))
+                            Chip("All ${cut.word.lowercase()}kids ${word.lowercase()}", icon = Icons.grid) {
+                                nav.go(Route.Browse(BrowseFilter(type = type, title = "All ${cut.word.lowercase()}kids ${word.lowercase()}", preset = page.makers.base.encode())))
                             }
                         },
                         strip = if (!strips) null else { restore, onTile ->
                             Column {
-                                if (tiles.isNotEmpty()) MakerStrip(tiles, films, restore, onTile, open)
-                                if (page.genres.isNotEmpty()) DoorStrip("Genres", page.genres, word, restore, onTile, enter)
-                                if (page.decades.isNotEmpty()) DoorStrip("Decades", page.decades, word, restore, onTile, enter)
+                                if (tiles.isNotEmpty()) MakerStrip(tiles, films, faces, restore, onTile, open)
+                                if (page.genres.isNotEmpty()) DoorStrip("Genres", page.genres.placed(), word, restore, onTile, enter)
+                                if (page.decades.isNotEmpty()) DoorStrip("Decades", page.decades.placed(), word, restore, onTile, enter)
                             }
                         },
                         // Three more ways in, each between rows: the top of the page stays three strips deep.
                         midStrips = listOfNotNull(
-                            page.worlds.takeIf { it.isNotEmpty() }?.let { MidStrip(2, "worlds") { restore, onTile -> DoorStrip("Characters and Worlds", it, word, restore, onTile, enter) } },
-                            page.ages.takeIf { it.isNotEmpty() }?.let { MidStrip(4, "ages") { restore, onTile -> DoorStrip("Ages", it, word, restore, onTile, enter) } },
-                            page.languages.takeIf { it.isNotEmpty() }?.let { MidStrip(6, "languages") { restore, onTile -> DoorStrip("Languages", it, word, restore, onTile, enter) } },
+                            page.worlds.takeIf { it.isNotEmpty() }?.let { MidStrip(2, "worlds") { restore, onTile -> DoorStrip("Characters and worlds", it, word, restore, onTile, enter) } },
+                            page.ages.takeIf { it.isNotEmpty() }?.let { MidStrip(4, "ages") { restore, onTile -> DoorStrip("Ages", it.placed(), word, restore, onTile, enter) } },
+                            page.languages.takeIf { it.isNotEmpty() }?.let { MidStrip(6, "languages") { restore, onTile -> DoorStrip("Languages", it.placed(), word, restore, onTile, enter) } },
                         ),
                         startFocus = chip.takeIf { switched },
                     )
@@ -406,24 +409,72 @@ fun KidsTab() {
     }
 }
 
+/** The studios and channels, and the characters and worlds, for a child's own Films and Series. Read beside the rows and kept. */
+@Composable
+internal fun kidsMidStrips(type: String, word: String): List<MidStrip> {
+    val graph = LocalGraph.current
+    val nav = LocalNav.current
+    val key = kidsMemo(graph, type) + "|strips"
+    val held by androidx.compose.runtime.produceState(RowsMemo.get<KidsWays>(key) ?: RowsMemo.last<KidsWays>(key), key, graph.homeTick) {
+        val makers = runCatching { withContext(loaderDispatcher) { graph.kidsBook.makers(type) } }.getOrNull() ?: return@produceState
+        value = KidsWays(makers, value?.worlds.orEmpty())
+        val worlds = runCatching { withContext(loaderDispatcher) { kidsWorldDoors(graph, type) } }.getOrDefault(emptyList())
+        value = KidsWays(makers, worlds).also { RowsMemo.put(key, it) }
+    }
+    val ways = held ?: return emptyList()
+    val faces = remember(ways.makers) { makerFaces(ways.makers) }
+    return listOfNotNull(
+        ways.makers.tiles.takeIf { it.isNotEmpty() }?.let { tiles -> MidStrip(2, "kids-makers") { restore, onTile -> MakerStrip(tiles, type == "movie", faces, restore, onTile) { nav.go(Route.Browse(makerFilter(type, ways.makers, it, word))) } } },
+        ways.worlds.takeIf { it.isNotEmpty() }?.let { doors -> MidStrip(4, "kids-worlds") { restore, onTile -> DoorStrip("Characters and worlds", doors, word, restore, onTile) { nav.go(it.target) } } },
+    )
+}
+private class KidsWays(val makers: KidsMakers, val worlds: List<KidsDoor>)
+
+/** In a child's place every tile is cut from the place's own colours, deep enough for white letters. Elsewhere a maker keeps its own. */
+@Composable
+private fun placeTint(i: Int, own: Long): Long {
+    val look = app.aurora.tv.ui.theme.Look.now
+    if (look.spec !in app.aurora.silo.look.Looks.children) return own
+    val marks = look.marks.ifEmpty { listOf(look.accent, look.accentTo) }
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(marks[i.coerceAtLeast(0) % marks.size].toArgb(), hsv)
+    // Yellow and green are bright at a value where blue is dark: they go down further.
+    val top = (if (hsv[0] in 35f..190f) 0.52f else 0.68f) + if (look.spec.light) 0.2f else 0f
+    return android.graphics.Color.HSVToColor(floatArrayOf(hsv[0], hsv[1].coerceIn(0.55f, 0.85f), top)).toLong() and 0xFFFFFFFFL
+}
+
+@Composable
+private fun List<KidsDoor>.placed(): List<KidsDoor> = mapIndexed { i, d -> KidsDoor(d.key, d.name, d.filter, placeTint(i, d.tint), d.art, d.route) }
+
+/** The picture each maker's tile wears: its best title's own, and no title on two tiles while another is left. */
+internal fun makerFaces(makers: KidsMakers): Map<String, String> {
+    val used = HashSet<String>()
+    return makers.tiles.mapNotNull { t ->
+        val best = makers.samples[t.name].orEmpty().sortedByDescending { it.ratingImdb ?: 0.0 }
+        val face = best.firstOrNull { it.id !in used && (it.backdropUrl ?: it.posterUrl) != null } ?: best.firstOrNull { (it.backdropUrl ?: it.posterUrl) != null } ?: return@mapNotNull null
+        used += face.id
+        t.name to (face.backdropUrl ?: face.posterUrl)!!
+    }.toMap()
+}
+
 /**
  * The makers as a row of tiles. [restore] names the tile Back returns to. [onTile] tells the
  * page which tile focus is on, so the page knows where to come back to.
  */
 @Composable
-private fun MakerStrip(tiles: List<KidsTile>, films: Boolean, restore: String?, onTile: (String) -> Unit, onOpen: (KidsTile) -> Unit) {
+private fun MakerStrip(tiles: List<KidsTile>, films: Boolean, faces: Map<String, String>, restore: String?, onTile: (String) -> Unit, onOpen: (KidsTile) -> Unit) {
     val back = remember { FocusRequester() }
     val at = remember(tiles) { tiles.indexOfFirst { it.name == restore }.coerceAtLeast(0) }
     val state = rememberLazyListState(at)
     // The chips say Films or Series. A tile says who made them: a logo over the name, or the name alone.
     val word = if (films) "Films" else "Series"
-    Column(Modifier.padding(bottom = 16.dp)) {
+    Column(Modifier.padding(bottom = 32.dp)) {
         RowHeading("Studios and Channels", count = tiles.size)
-        LazyRow(state = state, contentPadding = PaddingValues(start = G.contentX, end = 240.dp, top = 6.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 2.dp)) {
+        CardRow(state = state, contentPadding = PaddingValues(start = G.contentX, end = 240.dp, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 2.dp)) {
             items(tiles, key = { it.name }) { t ->
                 BrandCard(
-                    t.name, t.tint, "", if (films) Icons.film else Icons.tv, Modifier.size(172.dp, 86.dp),
-                    fr = if (t.name == restore) back else null, nameSize = 20, spoken = "${t.name}, $word",
+                    t.name, placeTint(tiles.indexOf(t), t.tint), "", if (films) Icons.film else Icons.tv, Modifier.size(172.dp, 86.dp),
+                    fr = if (t.name == restore) back else null, nameSize = 20, spoken = "${t.name}, $word", art = faces[t.name], among = tiles.map { it.name },
                     onFocus = { if (it) onTile(t.name) },
                 ) { onOpen(t) }
             }

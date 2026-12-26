@@ -5,6 +5,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -38,9 +39,9 @@ class TouchLabelsTest {
     /** Tappable items looked at, so a walk that checked nothing fails. */
     private var looked = 0
 
-    @org.junit.Before fun freshNight() { app.aurora.touch.Lounge.night = null; app.aurora.touch.Lounge.nightCounted = false }
+    @org.junit.Before fun freshNight() { app.aurora.touch.clearTheTable(); app.aurora.touch.Lounge.night = null; app.aurora.touch.Lounge.nightCounted = false }
 
-    private fun waitFor(text: String) = rule.waitUntilAtLeastOneExists(hasText(text, substring = true), 10_000)
+    private fun waitFor(text: String) = rule.orPicture(this) { rule.waitUntilAtLeastOneExists(hasText(text, substring = true) or androidx.compose.ui.test.hasContentDescription(text, substring = true), 10_000) }
     private fun press(m: SemanticsMatcher) = rule.onAllNodes(m and hasClickAction()).onFirst().performSemanticsAction(SemanticsActions.OnClick)
     private fun press(text: String) = press(hasText(text) or hasContentDescription(text))
 
@@ -85,21 +86,20 @@ class TouchLabelsTest {
         press("Alex")
         waitFor("More info")
         check("home")
-        rule.onAllNodesWithText("More info").onFirst().performSemanticsAction(SemanticsActions.OnClick)
-        waitFor("Trailer")
+        rule.onAllNodesWithContentDescription("More info").onFirst().performSemanticsAction(SemanticsActions.OnClick)
+        waitFor("Rate")
         check("title")
         press(hasContentDescription("Back"))
         press("Films")
-        waitFor("All films")
+        waitFor("Genres")
         check("films")
         press("Series")
         waitFor("Fernhill")
         check("series")
-        press("You")
-        waitFor("Leave the demo")
+        rule.place("You", "Leave the demo")
         check("you")
         press("Settings")
-        waitFor("Navigation & Cards")
+        waitFor("Autoplay")
         check("settings")
         press("Search")
         waitFor("Top picks for you")

@@ -26,7 +26,7 @@ fun AllowancesPanel(item: Item?, onClose: () -> Unit) {
         val id = item?.detailTarget ?: return@LaunchedEffect
         rows = null
         rows = runCatching { graph.catalog.titleAllowances(id) }.getOrElse {
-            Toast.show("Couldn't read who can watch. Try again."); onClose(); null
+            Toast.show("Couldn’t read who can watch. Try again."); onClose(); null
         }
     }
     val list = rows
@@ -48,7 +48,7 @@ fun AllowancesPanel(item: Item?, onClose: () -> Unit) {
             scope.launch {
                 runCatching { graph.catalog.setTitleAllowed(pid, id, on) }
                     .onSuccess { Toast.show(if (on) "${row.name} can watch ${item.title}" else "${row.name} can no longer watch ${item.title}") }
-                    .onFailure { rows = list; Toast.show("Couldn't reach Silo. Try again.") }
+                    .onFailure { rows = list; Toast.show("Couldn’t reach Silo. Try again.") }
             }
         }, onClose = onClose)
 }

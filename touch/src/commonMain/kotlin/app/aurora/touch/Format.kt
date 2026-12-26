@@ -43,5 +43,16 @@ fun posterColumns(widthDp: Int): Int = when {
     else -> (widthDp / 112).coerceIn(3, 4)
 }
 
+/**
+ * The columns of a grid that is all here: on a tablet a short list gets larger posters and a last row
+ * as full as can be, so no poster stands alone under a full row. [base] is what the width asks for.
+ */
+fun evenColumns(base: Int, count: Int): Int {
+    if (base < 4 || count == 0 || count > base * 3) return base
+    val least = maxOf(3, base - 2)
+    if (count <= least) return least
+    return (least..base + 1).minWith(compareBy({ (it - count % it) % it }, { kotlin.math.abs(base - it) }))
+}
+
 /** A tablet or an unfolded phone: the side rail replaces the bottom bar. */
 fun isWide(widthDp: Int): Boolean = widthDp >= 600

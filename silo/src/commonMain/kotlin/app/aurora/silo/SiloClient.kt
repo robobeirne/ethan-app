@@ -10,6 +10,7 @@ import app.aurora.silo.offline.ProgressEvent
 import app.aurora.silo.offline.ProgressResult
 import app.aurora.silo.offline.StatusEvent
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -275,6 +276,31 @@ class SiloClient(
         adopt(server, pair)
         refuseTemporaryPassword(pair)
         return pair
+    }
+
+    /** The name this account signs in with, when the server told it. A sign-in with a code may not. */
+    val username: String? get() = store.account?.username?.takeIf { it.isNotBlank() }
+
+    /**
+     * True when [password] is the one of the account that is signed in here. It asks the server the way sign-in
+     * does, under a device name of its own, so the session of this device stays as it is; the one that the answer
+     * brings is ended at once. [name] is the account's name where [username] does not know it. With no server in reach it throws.
+     */
+    suspend fun checkPassword(password: String, name: String = username.orEmpty()): Boolean {
+        val asker = mapOf("X-Silo-Device-Id" to store.deviceId + "-check")
+        val body = SiloJson.encodeToString(LoginBody.serializer(), LoginBody(name.trim(), password))
+        val pair: TokenPair = try { call("POST", "/auth/login", body, serializer(), auth = false, headers = asker) }
+        catch (e: SiloException) { if (e.status == 401 || e.status == 400) return false else throw e }
+        val signed = asker + ("Authorization" to "Bearer ${pair.accessToken}")
+        return try {
+            val mine = store.account?.id?.takeIf { it.isNotBlank() }
+            val theirs = pair.user?.id?.takeIf { it.isNotBlank() }
+            // The right password of somebody else's account opens nothing here.
+            if (mine != null && theirs != null) mine == theirs
+            else call<ProfileList>("GET", "/profiles", null, serializer(), auth = false, headers = signed).items.any { it.id == store.profile?.id }
+        } finally {
+            withContext(NonCancellable) { runCatching { callRaw("POST", "/auth/logout", null, auth = false, retry = false, headers = signed).close() } }
+        }
     }
 
     /**
@@ -581,6 +607,14 @@ class SiloClient(
     // Not retry-safe on the server: a second send could clear a position saved in between. The app never repeats it.
     override suspend fun clearProgress(id: String) { callRaw("DELETE", "/progress/${enc(id)}/position", null).close() }
 
+    // Without a time of its own a write counts as made now, so an older one on its way cannot win over it.
+    override suspend fun putProgress(places: List<ResumePlace>): List<String> = places.chunked(100).flatMap { some ->
+        val body = PlaceBatch(some.map { PlaceWrite(it.id, (it.seconds * 1000).toLong(), (it.duration * 1000).toLong()) })
+        val taken = call<ProgressAnswer>("POST", "/sync/progress", SiloJson.encodeToString(PlaceBatch.serializer(), body), serializer()).items
+            .filter { it.status == "success" }.map { it.index }.toSet()
+        some.filterIndexed { i, _ -> i !in taken }.map { it.id }
+    }
+
     override suspend fun serverCollectionItems(id: String, cursor: String?, limit: Int): ItemPage =
         browsePage(BrowseQuery(source = "library_collection", collectionId = id, sort = null, cursor = cursor, limit = limit))
 
@@ -690,6 +724,9 @@ class SiloClient(
         val path = "/collections/${enc(collection.id)}/items/${enc(itemId)}"
         if (on) callRaw("PUT", path, """{"position":${collection.itemCount}}""").close() else callRaw("DELETE", path, null).close()
     }
+
+    override suspend fun createCollection(name: String): PersonalCollection =
+        post("/collections", SiloJson.encodeToString(CollectionBody.serializer(), CollectionBody(name)))
 
     override suspend fun subtitleSyncOn(): Boolean = runCatching {
         get<FeatureState>("/subtitles/sync/status").let { it.allowed && it.state == "available" }
@@ -1122,11 +1159,11 @@ class SiloClient(
 
     private suspend fun <T> call(
         method: String, path: String, body: String?, de: KSerializer<T>,
-        server: String? = null, auth: Boolean = true, acting: Acting? = null,
+        server: String? = null, auth: Boolean = true, acting: Acting? = null, headers: Map<String, String> = emptyMap(),
     ): T = withContext(Dispatchers.IO) {
         // Reading the body touches the socket and decoding can take a while for big
         // libraries: both stay off the UI thread whoever calls.
-        val res = callRaw(method, path, body, server = server, auth = auth, acting = acting)
+        val res = callRaw(method, path, body, server = server, auth = auth, headers = headers, acting = acting)
         val text = try { res.use { it.string() } } catch (e: IOException) {
             throw SiloException(res.code, SiloException.plain(path), SiloException.CUT_SHORT)
         }
@@ -1256,6 +1293,17 @@ class SiloClient(
 private data class ProgressBatch(val items: List<ProgressEvent>)
 
 @kotlinx.serialization.Serializable
+private data class PlaceBatch(val items: List<PlaceWrite>)
+
+@kotlinx.serialization.Serializable
+private data class PlaceWrite(
+    @kotlinx.serialization.SerialName("media_item_id") val id: String,
+    @kotlinx.serialization.SerialName("position_ms") val positionMs: Long,
+    @kotlinx.serialization.SerialName("duration_ms") val durationMs: Long,
+    @kotlinx.serialization.SerialName("force_overwrite") val force: Boolean = true,
+)
+
+@kotlinx.serialization.Serializable
 private data class ProgressAnswer(val items: List<ProgressResult> = emptyList())
 
 @kotlinx.serialization.Serializable
@@ -1263,6 +1311,9 @@ private data class LoginBody(val username: String, val password: String)
 
 @kotlinx.serialization.Serializable
 private data class RefreshBody(@kotlinx.serialization.SerialName("refresh_token") val refreshToken: String)
+
+@kotlinx.serialization.Serializable
+private data class CollectionBody(val name: String)
 
 @kotlinx.serialization.Serializable
 private data class PinBody(val pin: String)

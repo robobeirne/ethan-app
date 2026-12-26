@@ -1,5 +1,10 @@
 package app.aurora.tv.ui.screens
 
+import app.aurora.tv.ui.components.Toast
+import app.aurora.tv.ui.components.Undo
+import app.aurora.tv.ui.components.Side
+import app.aurora.tv.ui.components.sideIn
+import app.aurora.tv.ui.components.sideOut
 import app.aurora.tv.ui.components.modal
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -66,18 +71,17 @@ import app.aurora.tv.ui.theme.T
 import app.aurora.tv.ui.theme.Type
 import kotlinx.coroutines.launch
 
-/** A poster for a title that is not on the server yet, with its request state along the bottom. */
+/** A poster for a title that is not on the server yet, whole, with its request state under it: no word of ours ever covers the title painted on a poster. */
 @Composable
 fun RequestCard(title: String, posterUrl: String?, status: String?, progress: Float?, onClick: () -> Unit, width: Dp = G.posterW, modifier: Modifier = Modifier) {
-    Focusable(onClick, modifier.width(width).aspectRatio(2f / 3f), label = listOfNotNull(title, status).joinToString(", ")) { f ->
-        Art(posterUrl, Modifier.fillMaxSize())
-        if (posterUrl == null) T(title, Type.label, Modifier.align(Alignment.Center).padding(8.dp), maxLines = 3, shadow = true)
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000)))).padding(8.dp)) {
-            Column {
-                T(status ?: "Request", Type.caption, color = if (status == null) G.ink else G.inkDim, size = 14.sp, weight = FontWeight.Bold, maxLines = 1)
-                if (progress != null) { Gap(h = 4.dp); ProgressLine(progress) }
-            }
+    Column(modifier.width(width)) {
+        Focusable(onClick, Modifier.fillMaxWidth().aspectRatio(2f / 3f), label = listOfNotNull(title, status).joinToString(", "), aura = posterUrl) { _ ->
+            Art(posterUrl, Modifier.fillMaxSize())
+            if (posterUrl == null) T(title, Type.label, Modifier.align(Alignment.Center).padding(8.dp), maxLines = 3, shadow = true)
         }
+        Gap(h = 8.dp)
+        T(status ?: "Request", Type.caption, color = if (status == null) G.ink else G.inkDim, maxLines = 1)
+        if (progress != null) { Gap(h = 4.dp); ProgressLine(progress, Modifier.fillMaxWidth()) }
     }
 }
 
@@ -86,14 +90,12 @@ fun RequestCard(title: String, posterUrl: String?, status: String?, progress: Fl
  * button. Once requested, the button gives way to the request's progress.
  */
 @Composable
-fun RequestPanel(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Unit = {}) {
-    AnimatedVisibility(media != null, enter = fadeIn(tween(G.fast)), exit = fadeOut(tween(G.fast))) {
-        Box(Modifier.fillMaxSize().background(Color(0xB3000000)))
-    }
+fun RequestPanel(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Unit = {}) = Side.Panel {
+    Side.Ground(media != null, 460.dp)
     AnimatedVisibility(
         media != null, Modifier.fillMaxSize(),
-        enter = slideInHorizontally(tween(G.normal)) { it / 3 } + fadeIn(tween(G.normal)),
-        exit = slideOutHorizontally(tween(G.fast)) { it / 3 } + fadeOut(tween(G.fast)),
+        enter = sideIn(),
+        exit = sideOut(),
     ) {
         val m = media ?: return@AnimatedVisibility
         val graph = LocalGraph.current
@@ -127,20 +129,21 @@ fun RequestPanel(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Uni
         Row(Modifier.fillMaxSize()) {
             Spacer(Modifier.weight(1f))
             Column(
-                Modifier.fillMaxHeight().width(460.dp).background(Color(0xFA161618)).modal(),
+                Modifier.fillMaxHeight().width(460.dp).modal(),
             ) {
-                Box(Modifier.fillMaxWidth().height(220.dp)) {
+                Box(Modifier.fillMaxWidth().height(168.dp)) {
                     Art(m.backdropUrl ?: m.posterUrl, Modifier.fillMaxSize())
-                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color(0xFA161618))))
+                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to G.panel.copy(alpha = 1f))))
+                    Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to G.panel.copy(alpha = 1f), 0.3f to Color.Transparent)))
                 }
                 Column(Modifier.padding(horizontal = 32.dp)) {
                     T(m.title, Type.headline, maxLines = 2)
-                    Gap(h = 6.dp)
+                    Gap(h = 8.dp)
                     val meta = listOfNotNull(m.year?.toString(), if (m.mediaType == "series") "Series" else "Film", m.voteAverage?.takeIf { it > 0 }?.let { "TMDB %.1f".format(it) })
                     T(meta.joinToString("  ·  "), Type.meta)
                     Gap(h = 12.dp)
-                    m.overview?.let { T(it, Type.body, maxLines = 6) }
-                    Gap(h = 20.dp)
+                    m.overview?.let { T(it, Type.body, maxLines = 5) }
+                    Gap(h = 16.dp)
                     val r = request
                     val missing = detail?.missing.orEmpty().takeIf { m.mediaType == "series" && detail?.request?.requestable != false }.orEmpty()
                     fun ask() {
@@ -166,9 +169,9 @@ fun RequestPanel(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Uni
                             PillButton("Open", Icons.play, { onClose(); nav.go(Route.Details(m.libraryContentId!!)) }, focusRequester = first)
                             // A series here in part: ask for the seasons it lacks.
                             if (missing.isNotEmpty() && (r == null || r.outcome != "active")) {
-                                Gap(h = 14.dp)
+                                Gap(h = 12.dp)
                                 SeasonPicks(missing, picked) { picked = it }
-                                Gap(h = 10.dp)
+                                Gap(h = 8.dp)
                                 PillButton(askLabel, Icons.plus, { ask() })
                             }
                         }
@@ -176,14 +179,14 @@ fun RequestPanel(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Uni
                             T(r.statusText, Type.title)
                             r.download?.percent?.let { Gap(h = 8.dp); ProgressLine(it / 100f, Modifier.width(260.dp)) }
                             detail?.seasons?.filter { it.requested }?.takeIf { it.isNotEmpty() && it.size < (detail?.seasons?.size ?: 0) }?.let { s ->
-                                Gap(h = 6.dp)
+                                Gap(h = 8.dp)
                                 T(s.joinToString(", ", prefix = "Asked for ") { it.label }, Type.meta)
                             }
-                            Gap(h = 14.dp)
+                            Gap(h = 12.dp)
                             val f = following
                             if (f != null) {
                                 // Someone else asked for it: this profile can still be told when it lands.
-                                PillButton(if (f) "You'll be told when it's here" else "Tell me when it's here", if (f) Icons.check else Icons.plus, {
+                                PillButton(if (f) "You’ll be told when it’s here" else "Tell me when it’s here", if (f) Icons.check else Icons.plus, {
                                     following = !f
                                     scope.launch {
                                         runCatching { graph.catalog.followRequest(m.mediaType, m.tmdbId, !f) }
@@ -191,17 +194,35 @@ fun RequestPanel(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Uni
                                             .onFailure { following = f; error = friendly(it) }
                                     }
                                 }, focusRequester = first, active = f)
-                            } else PillButton("Cancel request", Icons.close, {
-                                scope.launch { runCatching { graph.catalog.cancelRequest(r.id) }; request = null; onChanged() }
+                            } else PillButton(if (busy) "Cancelling" else "Cancel request", Icons.close, {
+                                if (!busy) {
+                                    busy = true; error = null
+                                    val seasons = detail?.seasons.orEmpty().filter { it.requested }.map { it.number }.takeIf { it.isNotEmpty() && it.size < detail?.seasons.orEmpty().size }
+                                    scope.launch {
+                                        // The page says cancelled only once the server has said so.
+                                        try {
+                                            graph.catalog.cancelRequest(r.id)
+                                            request = null; onChanged()
+                                            Undo.after("Cancelled your request for ${m.title}") {
+                                                Undo.scope.launch {
+                                                    runCatching { graph.catalog.createRequest(m, seasons) }
+                                                        .onSuccess { request = it; onChanged() }
+                                                        .onFailure { Toast.show("Couldn’t reach your server. The request stays cancelled.") }
+                                                }
+                                            }
+                                        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { error = "Your request still stands. " + friendly(e) }
+                                        busy = false
+                                    }
+                                }
                             }, focusRequester = first)
                         }
                         else -> {
-                            if (missing.isNotEmpty()) { SeasonPicks(missing, picked) { picked = it }; Gap(h = 10.dp) }
+                            if (missing.isNotEmpty()) { SeasonPicks(missing, picked) { picked = it }; Gap(h = 8.dp) }
                             PillButton(askLabel, Icons.plus, { ask() }, focusRequester = first)
                         }
                     }
                     saved?.let { on ->
-                        Gap(h = 10.dp)
+                        Gap(h = 8.dp)
                         PillButton(if (on) "On My List" else "Add to My List", if (on) Icons.check else Icons.plus, {
                             saved = !on
                             scope.launch {
@@ -211,9 +232,9 @@ fun RequestPanel(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Uni
                             }
                         }, active = on)
                     }
-                    error?.let { Gap(h = 10.dp); T(it, Type.meta, color = G.poor) }
+                    error?.let { Gap(h = 8.dp); T(it, Type.meta, color = G.poor) }
                     Gap(h = 16.dp)
-                    T("Silo fetches it through the server's request service. You get it in your library when it's ready.", Type.caption, maxLines = 3)
+                    T("Silo fetches it through the server’s request service. You get it in your library when it’s ready.", Type.caption, maxLines = 3)
                 }
             }
         }
@@ -226,7 +247,7 @@ fun RequestPanel(media: RequestMedia?, onClose: () -> Unit, onChanged: () -> Uni
 @Composable
 private fun SeasonPicks(seasons: List<RequestSeason>, picked: Set<Int>, onChange: (Set<Int>) -> Unit) {
     T("Which seasons", Type.label)
-    Gap(h = 6.dp)
+    Gap(h = 8.dp)
     Row(Modifier.horizontalScroll(rememberScrollState()).focusGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         seasons.forEach { s ->
             val on = s.number in picked
@@ -241,13 +262,14 @@ private fun SeasonPicks(seasons: List<RequestSeason>, picked: Set<Int>, onChange
 @Composable
 fun SavedTitlesGrid(titles: List<WatchlistTitle>, onOpen: (WatchlistTitle) -> Unit) {
     if (titles.isEmpty()) {
-        T("Nothing saved yet. Search for a title that isn't on your server, then press Add to My List.", Type.body, Modifier.padding(start = G.contentX, top = 30.dp))
+        val nav = app.aurora.tv.ui.nav.LocalNav.current
+        app.aurora.tv.ui.components.EmptySpot("Nothing saved yet", "Search for a title that isn’t on your server, then press Add to My List. It waits here until it arrives.", app.aurora.tv.ui.components.Icons.bookmark, "Search", grab = false) { nav.home(app.aurora.tv.ui.nav.Tab.Search) }
         return
     }
     LazyVerticalGrid(
         GridCells.Adaptive(G.posterW + 14.dp),
-        contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = 10.dp, bottom = 60.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = 8.dp, bottom = 60.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         items(titles, key = { it.mediaType + it.tmdbId }) { t ->
@@ -261,17 +283,18 @@ fun SavedTitlesGrid(titles: List<WatchlistTitle>, onOpen: (WatchlistTitle) -> Un
 fun RequestsGrid(requests: List<MediaRequest>, topPad: Dp, onOpen: (MediaRequest) -> Unit, chips: (@Composable () -> Unit)? = null) {
     Column(Modifier.fillMaxSize().padding(top = topPad)) {
         if (chips != null) {
-            T("My List", Type.page, Modifier.padding(start = G.contentX, bottom = 10.dp))
-            Row(Modifier.padding(start = G.contentX, bottom = 6.dp).focusGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { chips() }
+            T("My List", Type.page, Modifier.padding(start = G.contentX, bottom = 8.dp))
+            Row(Modifier.padding(start = G.contentX, bottom = 8.dp).focusGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { chips() }
         }
         if (requests.isEmpty()) {
-            T("No requests yet. Search for a title that isn't on your server, then press Request.", Type.body, Modifier.padding(start = G.contentX, top = 30.dp))
+            val nav = app.aurora.tv.ui.nav.LocalNav.current
+            app.aurora.tv.ui.components.EmptySpot("No requests yet", "Search for a title that isn’t on your server, then press Request. You see here how far it is.", app.aurora.tv.ui.components.Icons.film, "Search", grab = false) { nav.home(app.aurora.tv.ui.nav.Tab.Search) }
             return
         }
         LazyVerticalGrid(
             GridCells.Adaptive(G.posterW + 14.dp),
-            contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = 10.dp, bottom = 60.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = 8.dp, bottom = 60.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             items(requests, key = { it.id }) { r ->

@@ -74,14 +74,14 @@ fun ReportsScreen() {
     }
 
     app.aurora.tv.ui.theme.SkyBox {
-        Column(Modifier.padding(start = G.contentX, top = G.safeTop + 6.dp)) {
+        Column(Modifier.padding(start = G.contentX, top = G.safeTop + 8.dp)) {
             Row(verticalAlignment = Alignment.Bottom) {
                 T("Your reports", Type.page)
-                if (busy) { Gap(w = 14.dp); Spinner(18.dp, G.muted) }
+                if (busy) { Gap(w = 16.dp); Spinner(18.dp, G.muted) }
             }
             Gap(h = 4.dp)
             T("Problems you reported to your server owner, and what they said.", Type.meta)
-            Gap(h = 14.dp)
+            Gap(h = 12.dp)
             when (val l = loader.load) {
                 Load.Loading -> Spinner(28.dp)
                 is Load.Failed -> ErrorPanel(l.error, loader::retry)
@@ -103,7 +103,7 @@ fun ReportsScreen() {
         val options = buildList {
             if (o != null) {
                 val target = o.target?.takeIf { !o.receipt && it.contentId.isNotBlank() }
-                if (o.status == "open") add("resolve" to "It's fixed now") else if (!o.receipt) add("reopen" to "Still wrong: reopen it")
+                if (o.status == "open") add("resolve" to "It’s fixed now") else if (!o.receipt) add("reopen" to "Still wrong: reopen it")
                 if (target != null) add("title" to "Go to the title")
                 add("withdraw" to "Withdraw this report")
             }
@@ -121,7 +121,7 @@ fun ReportsScreen() {
                         list = if (now == null) list?.filterNot { it.id == r.id } else list?.map { if (it.id == r.id) now.copy(activity = emptyList()) else it }
                         // The withdrawn row is gone: put focus on the list's top rather than nowhere.
                         if (now == null && list.orEmpty().isNotEmpty()) first.focusSoon()
-                        Toast.show(when (v) { "resolve" -> "Thanks. Your server owner will see it's fixed."; "reopen" -> "Reopened. Your server owner will see it again."; else -> "Report withdrawn" })
+                        Toast.show(when (v) { "resolve" -> "Thanks. Your server owner will see it’s fixed."; "reopen" -> "Reopened. Your server owner will see it again."; else -> "Report withdrawn" })
                     }
                     .onFailure { Toast.show(actionFailure(it)) }
                 busy = false
@@ -149,7 +149,7 @@ private fun reportPanelTitle(r: IssueReport): String {
 
 private fun actionFailure(e: Throwable): String = when ((e as? SiloException)?.status) {
     429 -> "Too many open reports. Try again once some are fixed."
-    409 -> "That isn't possible now. The report changed."
+    409 -> "That isn’t possible now. The report changed."
     404 -> "That report is gone."
-    else -> "Couldn't reach Silo. Try again."
+    else -> "Couldn’t reach your server. Try again."
 }

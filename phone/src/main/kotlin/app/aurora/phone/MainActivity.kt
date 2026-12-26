@@ -29,8 +29,25 @@ class MainActivity : ComponentActivity() {
                 if (wanted && Build.VERSION.SDK_INT >= 33 && graph.keep[ASKED] == null) { graph.keep[ASKED] = "yes"; ask.launch(Manifest.permission.POST_NOTIFICATIONS) }
             }
         }
+        // In Kids mode the grown-ups' doors open with the phone's own lock. What waits behind it runs after the page has come back.
+        val lock = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r -> val then = behindLock; behindLock = null; if (r.resultCode == RESULT_OK) then?.invoke() }
+        val asks: (() -> Unit) -> Unit = { then ->
+            @Suppress("DEPRECATION") // The one way to ask for finger, face or code alike on every Android this app runs on.
+            val page = getSystemService(android.app.KeyguardManager::class.java).createConfirmDeviceCredentialIntent("Grown-ups only", "Unlock this device to go on.")
+            if (page != null) { behindLock = then; runCatching { lock.launch(page) }.onFailure { behindLock = null; app.aurora.touch.Notice.show("The screen lock did not open. Try again.") } }
+        }
+        graph.askLock = asks; mine = asks
+        // "Make room" with nothing of this app's to delete.
+        app.aurora.touch.MakeRoom.settings = { runCatching { startActivity(Intent(android.provider.Settings.ACTION_INTERNAL_STORAGE_SETTINGS)) } }
         setContent { TouchApp(graph) }
     }
+
+    /** What the screen lock keeps, until it opens. */
+    private var behindLock: (() -> Unit)? = null
+
+    private var mine: ((() -> Unit) -> Unit)? = null
+
+    override fun onDestroy() { if (graph.askLock === mine) graph.askLock = null; super.onDestroy() }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)

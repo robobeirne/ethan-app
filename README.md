@@ -30,25 +30,27 @@ The guide: [docs/server-setup.md](docs/server-setup.md)
 
 ## What it does
 
-A look of its own
-- A sky of northern light behind every page, drawn by the app. Green and violet at rest. On Home, Films, Series and Categories the light takes the colour of the artwork in focus.
-- A display typeface for page names. A green accent. No red.
-- One type scale: six sizes for reading, six for display. Nothing you read is under 28 pixels at 1080p.
-- A page opens out of the card you pressed and folds back into the card on Back. One switch turns the move into a fade.
+Looks
+- Six looks for grown-ups. Aurora: northern light over a night sky. Daylight: ink on warm paper. Picture House: red velvet and brass. Noir: black and white. Neon: violet and pink. Classic: a black ground, larger pictures and one red line. Pick one in Settings, Look.
+- Five places for children: Bedtime, Deep Sea, Outer Space, Jungle and Sweet Shop. A child picks one in Kids mode.
+- The film in focus lights the page.
+- One type scale of six sizes. Nothing you read is under 28 pixels at 1080p.
+- The picture you press grows into the page, and the page into the film. Back plays the move in reverse. One switch turns the move into a fade.
+- How the design was judged, round by round, with every score: [docs/design-scores.md](docs/design-scores.md).
 
 Getting around
-- Seven places in the side menu: Search, Home, Films, Series, Kids, International, My List. Settings sits below.
+- Seven places in the side menu: Search, Home, Films, Series, My List, Kids, International. Settings sits below.
 - Your profile's row at the top opens a page of your own: Switch profile, Notifications, Coming Up, the Lounge. The row shows your unread count.
 - Back returns focus to the card, chip or door you came from.
-- Settings, Interface, Look switches to Classic: a flat ground and a red accent. Classic stays in every later release.
+- Menu opens a menu on every page. After a mark or a removal, Undo is its first line.
 
 Home
 - Opens on the title you are part-way through, with Resume in focus, the time left and the time the title would end. One press continues.
-- A billboard for the focused title: logo, scores, age rating, length, end time, 4K, HDR, Dolby Vision, Atmos, synopsis.
+- One picture, one title, one line of facts and one main button. Further scores, cast and sound formats stand on the title's own page.
 - Tonight: a strip of things to do this evening. The film on air on your first channel, one film pick with its end time, the advent door in December, your saga road, the next date on your calendar, a blind ticket, a film-night bracket, a quiz about your own library, and the door to the Lounge.
-- Continue Watching Films and Continue Watching Series as two rows. One Trending row and one Recently Added row. All films and All series buttons under the big picture.
-- New on Your Server stands as a shelf of posters between the rows of wide cards.
-- Top Picks and Because You Watched rows from a recommendation engine that runs on the Fire TV. Nothing leaves your server.
+- Continue watching, films and series in rows of their own once both fill one. All films, All series and Categories stand at the top of the page.
+- New on your server stands as a shelf of posters between the rows of wide cards.
+- Top picks and Because you watched rows from a recommendation engine that runs on the Fire TV. Nothing leaves your server.
 - Hide rows, reorder them, or build your own row from genre, score and year rules.
 - Hold OK on any card for a menu: play, start over, My List, mark as watched, not interested.
 
@@ -59,7 +61,7 @@ Films and Series
 - A studio or network opens a page of its own: recently added, newest, best rated, and all its titles.
 - Sort by date added, release, title, IMDb, Tomatometer or length.
 - Best-of lists ranked by score, the critics' best of each year from 2020, and roads of Best Picture and Emmy winners.
-- Tabs at the top: Home, All, Continue, For you, Best of, then Sagas on Films and Networks on Series. Categories, Actors and Best Picture sit in More ways in.
+- Tabs at the top: Featured, All, Continue, For you, Best of, then Sagas on Films and Networks on Series. Categories, Actors and Best Picture sit in More ways in.
 
 International
 - Films and Series tiles: every title not in English, newest added first.
@@ -79,16 +81,16 @@ Categories
 - Networks, studios, directors and film sagas each have a page. More than 230 networks, studios and kids' makers show their official logo in white, loaded from TMDB. Directors show a portrait from your server.
 
 Title page
-- The tagline first, then a synopsis with its first sentence set bright.
+- Title, one line of facts, two lines of story, then Play. More holds the rest.
 - Episodes with spoiler protection: stills blurred and descriptions hidden until watched.
-- Up to three of the cast and the director as round portraits with names, above the buttons.
+- Cast and crew, Collections and Details one press down.
 - Cast and crew pages, collections in release order, trailers played inside the app.
-- All scores your server holds, in each site's own colour bands. Plain text marks, no score-site logos.
+- All scores your server holds, on Details. Plain text marks, no score-site logos.
 
 Player
 - Direct play wherever the Fire TV and TV allow. Aurora reports codecs, HDR and surround formats to Silo, so the server transcodes only when it must.
-- Preview thumbnails while scrubbing, chapters, Skip Intro and Skip Recap, next-episode countdown.
-- Audio and subtitle choice, subtitle style and timing, online subtitle search through your server.
+- Preview thumbnails while scrubbing, chapters (press Up over the film for a strip of them while the film goes on), Skip Intro and Skip Recap, next-episode countdown.
+- Sound and subtitles in one place beside the film: tracks, size, style, timing, and online subtitle search through your server.
 - Styled ASS and SSA subtitles. Frame rate matching for 24p films. Hold OK for 2x speed.
 - Text and Blu-ray picture subtitles are fetched and drawn by Aurora, outside the film stream. A slow subtitle file costs the subtitles, not the film.
 - One stream per television at a time. A jump through the server closes the old stream before it opens the next, so quick jumps stay inside your account's stream limit.
@@ -96,7 +98,7 @@ Player
 - One Playback panel with its parts listed and what each stands at: speed, quality, picture, version, sleep timer, sound, stream.
 
 For the household
-- Profiles with PIN lock. Kids mode. Simple mode with large tiles.
+- Profiles with PIN lock. Kids mode, with the grown-ups' PIN or a sum on every way out. Simple mode with large tiles.
 - Requests: search finds titles not on your server, and Silo's request service fetches them.
 - Type a search on your phone: a QR code opens a typing page, on the same Wi-Fi.
 - Movie Night bracket, Watch Tonight, an Advent calendar in December, a year in review, badges.
@@ -164,10 +166,11 @@ Rendered by the test suite against the demo library at 1920x1080. `./gradlew :ap
 | ![](docs/screenshots/215-home-tonight.png) | ![](docs/screenshots/14-top-ten.png) |
 | ![](docs/screenshots/05-details.png) | ![](docs/screenshots/06-episodes.png) |
 | ![](docs/screenshots/33-all-series.png) | ![](docs/screenshots/35-categories-films.png) |
-| ![](docs/screenshots/07-search.png) | ![](docs/screenshots/27-player-chapters.png) |
+| ![](docs/screenshots/07-search.png) | ![](docs/screenshots/230-chapters-over-film.png) |
 | ![](docs/screenshots/220-speed-on-this-fire-tv.png) | ![](docs/screenshots/15-card-menu.png) |
 | ![](docs/screenshots/221-rail-six.png) | ![](docs/screenshots/222-you.png) |
-| ![](docs/screenshots/224-home-poster-shelf.png) | ![](docs/screenshots/177-playback-panel.png) |
+| ![](docs/screenshots/224-home-poster-shelf.png) | ![](docs/screenshots/27-player-chapters.png) |
+| ![](docs/screenshots/240-looks.png) | ![](docs/screenshots/241-places.png) |
 | ![](docs/screenshots/198-kids-big-names.png) | ![](docs/screenshots/199-kids-maker-grid.png) |
 
 ## Build it yourself

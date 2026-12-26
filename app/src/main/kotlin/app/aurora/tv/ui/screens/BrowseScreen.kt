@@ -32,6 +32,7 @@ import app.aurora.silo.CatalogQuery
 import app.aurora.silo.Facets
 import app.aurora.silo.Item
 import app.aurora.silo.Letter
+import app.aurora.tv.ui.components.fadesOn
 import app.aurora.tv.ui.components.FocusTrail
 import app.aurora.silo.QueryRule
 import app.aurora.silo.Rules
@@ -189,6 +190,8 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
     var open by remember { mutableStateOf<String?>(null) }
     // Set when a pick opens the next panel (a custom range's top), so the panel's close leaves it open.
     var chained by remember { mutableStateOf(false) }
+    // The lower end of a range being chosen. Nothing is filtered until both ends are picked.
+    var low by remember { mutableStateOf<Double?>(null) }
     val facets = rememberLoader(f.type to graph.demo) { graph.catalog.facets(f.type?.takeIf { it != "video" }) }
     // A to Z jump on a title sort: the letter's position seeks the server's list.
     var jump by rememberSaveable(f.encode()) { mutableStateOf<Letter?>(null) }
@@ -199,6 +202,12 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
     val firstChip = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
     fun update(n: BrowseFilter) { f = n; if (persist) graph.settings.browseFilter = n.encode() }
+    val nav = app.aurora.tv.ui.nav.LocalNav.current
+    /** Clear goes away with the filters it cleared: focus lands on the first chip. */
+    fun clear() {
+        update(BrowseFilter(type = f.type, sort = f.sort, title = f.title, libraryId = f.libraryId, preset = f.preset))
+        scope.launch { firstChip.focusSoon() }
+    }
 
     val fx = (facets.load as? Load.Ready<Facets>)?.value ?: Facets()
     // Score sorts the server can't fill are left out: a Tomatometer sort with no scores is just A to Z.
@@ -216,8 +225,16 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
     val count = (results.load as? Load.Ready)?.value?.let { it.total ?: it.items.size }
 
     Box(Modifier.fillMaxSize()) {
+        val along = rememberScrollState()
+        // Back on the first chip the row stands at its start, with the page's margin in sight again.
+        var atFirst by remember { mutableStateOf(false) }
+        LaunchedEffect(atFirst) { if (atFirst) { kotlinx.coroutines.delay(250); along.animateScrollTo(0) } }
         val chips: @Composable () -> Unit = {
-            Chip(when (f.type) { "movie" -> "Films"; "series" -> "Series"; else -> "Films & Series" }, f.type != null, Icons.chevronDown, focusRequester = firstChip) { open = "type" }
+            // The order first, in the words the library's own grid uses: what it is by, then which way it runs. One press turns it round.
+            Chip("Sort: " + sortName(f.sort, sorts), icon = Icons.chevronDown, focusRequester = firstChip, onFocus = { atFirst = it }) { open = "sort" }
+            if (f.sort != "random") directionLabels(f.sort).let { (usual, other) -> Chip(if (f.flip) other else usual, icon = Icons.sort) { update(f.copy(flip = !f.flip)) } }
+            ChipRule()
+            Chip(when (f.type) { "movie" -> "Films"; "series" -> "Series"; else -> "Films & Series" }, f.type != null, Icons.chevronDown) { open = "type" }
             Chip(f.genre ?: "All genres", f.genre != null, Icons.chevronDown) { open = "genre" }
             Chip(f.decade?.let { "${it}s" } ?: "Any year", f.decade != null, Icons.chevronDown) { open = "decade" }
             Chip(f.language?.let(::languageName) ?: f.country?.let(::countryName) ?: "Any language", f.language != null || f.country != null, Icons.chevronDown) { open = "language" }
@@ -227,33 +244,27 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
             if ("rating_rt_critic" in scoreChips) Chip(pctLabel("Tomatometer", f.critics), f.critics != null, Icons.chevronDown) { open = "critics" }
             if ("rating_rt_audience" in scoreChips) Chip(pctLabel("Audience", f.audience), f.audience != null, Icons.chevronDown) { open = "audience" }
             Chip(when (f.watched) { "unwatched" -> "Not watched"; "watched" -> "Watched"; "inprogress" -> "In progress"; else -> "Watched or not" }, f.watched != "all", Icons.chevronDown) { open = "watched" }
-            Chip(sortChipLabel(f.sort, sorts.firstOrNull { it.first == f.sort }?.second ?: "Sort", f.flip), true, Icons.sort) { open = "sort" }
-            // One press turns the sort round: newest to oldest, highest to lowest.
-            if (f.sort != "random") Chip(if (f.flip) "Turn round: ${directionLabels(f.sort).first.lowercase()}" else "Turn round: ${directionLabels(f.sort).second.lowercase()}", false) { update(f.copy(flip = !f.flip)) }
-            if (f.activeCount > 0) Chip("Clear", false, Icons.close) {
-                update(BrowseFilter(type = f.type, sort = f.sort, title = f.title, libraryId = f.libraryId, preset = f.preset))
-                // Clear goes away with the filters it cleared: hand focus to the first chip.
-                scope.launch { firstChip.focusSoon() }
-            }
+            if (f.activeCount > 0) Chip("Clear", false, Icons.close) { clear() }
         }
         // Heading and chips stay put while results reload, so focus on a chip survives every filter change.
-        Column(Modifier.fillMaxSize().padding(top = G.safeTop + 6.dp)) {
-            Row(Modifier.padding(start = G.contentX, bottom = 10.dp), verticalAlignment = Alignment.Bottom) {
+        Column(Modifier.fillMaxSize().padding(top = G.safeTop + 8.dp)) {
+            Row(Modifier.padding(start = G.contentX, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
                 T(heading, Type.page)
                 if (count != null) { Gap(w = 12.dp); T(titlesLabel(count) + (jump?.let { ", from ${it.letter}" } ?: ""), Type.meta, Modifier.padding(bottom = 4.dp)) }
             }
             Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = G.contentX, end = G.safeX, bottom = 6.dp).focusGroup(),
+                Modifier.fillMaxWidth().fadesOn(along).horizontalScroll(along).padding(start = G.contentX, end = G.safeX, bottom = 8.dp).focusGroup(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) { chips() }
             // A score filter on a server where few titles have that score: say so, in figures.
             if (coverageNote != null) T(coverageNote, Type.meta, Modifier.padding(start = G.contentX, end = G.safeX, bottom = 4.dp), color = G.fair, maxLines = 2)
             Box(Modifier.weight(1f)) {
                 when (val l = results.load) {
-                    Load.Loading -> Box(Modifier.padding(start = G.contentX, top = 40.dp)) { Spinner(28.dp) }
+                    Load.Loading -> Box(Modifier.padding(start = G.contentX, top = 32.dp)) { Spinner(28.dp) }
                     is Load.Failed -> Centered { ErrorPanel(l.error, results::retry) }
                     is Load.Ready -> if (l.value.items.isEmpty()) {
-                        EmptyNote("Nothing matches", if (coverageNote != null) "Try another score, loosen a filter or press Clear." else "Loosen a filter or press Clear.", Modifier.padding(start = G.contentX - G.safeX, top = 40.dp))
+                        app.aurora.tv.ui.components.EmptyPage("Nothing matches", if (coverageNote != null) "Try another score, or start afresh." else "Loosen a filter, or start afresh.", Icons.funnel,
+                            if (f.activeCount > 0) "Clear filters" else "Go back", Modifier.padding(start = G.contentX, top = 16.dp), grab = false) { if (f.activeCount > 0) clear() else nav.back() }
                     } else Row(Modifier.fillMaxSize()) {
                         val paged = rememberPaged("browse|${f.encode()}|${jump?.position ?: 0}", l.value) { c -> graph.catalog.query(f.toQuery(graph.settings.foreignApart).copy(cursor = c)) }
                         PosterGrid(null, paged.items, results::retry, Modifier.weight(1f), topPad = 0.dp, firstFocus = gridFirst, caption = shownScore?.let { field -> { item: Item -> scoreCaption(item, field) } }, onNearEnd = paged::more)
@@ -274,7 +285,7 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
             "score" -> Triple("IMDb score" + held("rating_imdb"), SCORE_RANGES + ("custom" to "Choose a range…"), rangeKey(f.minImdb, f.maxImdb))
             "tmdb" -> Triple("TMDB score" + held("rating_tmdb"), TMDB_RANGES, f.tmdb.orEmpty())
             "from" -> Triple("IMDb score from", SCORE_STEPS.dropLast(1).map { "$it" to "$it" }, f.minImdb?.toString())
-            "to" -> Triple("IMDb score up to", SCORE_STEPS.filter { it > (f.minImdb ?: 0.0) }.map { "$it" to "$it" }, f.maxImdb?.toString())
+            "to" -> Triple("IMDb score up to", SCORE_STEPS.filter { it > (low ?: f.minImdb ?: 0.0) }.map { "$it" to "$it" }, f.maxImdb?.toString())
             "critics" -> Triple("Tomatometer", PCT_RANGES, f.critics.orEmpty())
             "audience" -> Triple("Audience score", PCT_RANGES, f.audience.orEmpty())
             "watched" -> Triple("Watched", listOf("all" to "Watched or not", "unwatched" to "Not watched", "inprogress" to "In progress", "watched" to "Watched"), f.watched)
@@ -283,15 +294,15 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
         }
         OptionPanel(title, options, current, onPick = { v ->
             // A custom range asks for its bottom, then its top.
-            if (open == "score" && v == "custom") { open = "from"; chained = true; return@OptionPanel }
-            if (open == "from") { update(f.copy(minImdb = v.toDouble(), maxImdb = null)); open = "to"; chained = true; return@OptionPanel }
+            if (open == "score" && v == "custom") { low = null; open = "from"; chained = true; return@OptionPanel }
+            if (open == "from") { low = v.toDouble(); open = "to"; chained = true; return@OptionPanel }
             update(when (open) {
                 "type" -> f.copy(type = v.ifEmpty { null }, genre = null, title = f.title.takeIf { v == f.type.orEmpty() })
                 "genre" -> f.copy(genre = v.ifEmpty { null })
                 "decade" -> f.copy(decade = v.toIntOrNull())
                 "language" -> f.copy(language = v.removePrefix("lang:").takeIf { v.startsWith("lang:") }, country = v.removePrefix("country:").takeIf { v.startsWith("country:") })
                 "score" -> v.split('-').let { (a, b) -> f.copy(minImdb = a.toDoubleOrNull(), maxImdb = b.toDoubleOrNull()) }
-                "to" -> f.copy(maxImdb = v.toDoubleOrNull())
+                "to" -> f.copy(minImdb = low, maxImdb = v.toDoubleOrNull())
                 "tmdb" -> f.copy(tmdb = v.ifEmpty { null })
                 "critics" -> f.copy(critics = v.ifEmpty { null })
                 "audience" -> f.copy(audience = v.ifEmpty { null })
@@ -317,30 +328,39 @@ fun PersonScreen(id: String, name: String) {
         val curated = remember(p?.name, name, graph.demo) {
             app.aurora.silo.discover.Directors.byName(p?.name ?: name, graph.catalog.directors()) ?: app.aurora.silo.discover.Actors.byName(p?.name ?: name, graph.catalog.actors())
         }
-        val gridTop = if (curated != null) 198.dp else 150.dp
-        Row(Modifier.padding(start = G.contentX, top = G.safeTop + 6.dp, end = G.safeX), verticalAlignment = Alignment.CenterVertically) {
-            Art(p?.photoUrl, Modifier.size(96.dp).clip(CircleShape))
-            Gap(w = 22.dp)
-            Column(Modifier.width(620.dp)) {
-                T(p?.name ?: name, Type.page)
-                val life = listOfNotNull(p?.birthDate?.take(4)?.let { "Born $it" + (p.birthplace?.let { b -> " in $b" } ?: "") }, p?.deathDate?.take(4)?.let { "Died $it" }).joinToString(" · ")
-                if (life.isNotEmpty()) { Gap(h = 4.dp); T(life, Type.meta) }
-                p?.bio?.let { Gap(h = 6.dp); T(it, Type.body, maxLines = 3) }
-                // A film-maker the app keeps a list for: their films in order, with the ones the server lacks.
-                curated?.let { d ->
-                    Gap(h = 8.dp)
-                    app.aurora.tv.ui.components.PillButton(if (d.actor) "${d.name}: their films in order" else "${d.name}: every film in order", Icons.reel, onClick = { nav.go(app.aurora.tv.ui.nav.Route.Saga(d.id)) })
+        Column(Modifier.fillMaxSize().padding(top = G.safeTop + 8.dp)) {
+            Row(Modifier.padding(start = G.contentX, end = G.safeX), verticalAlignment = Alignment.CenterVertically) {
+                Art(p?.photoUrl, Modifier.size(132.dp).clip(CircleShape))
+                Gap(w = 24.dp)
+                Column(Modifier.width(620.dp)) {
+                    T(p?.name ?: name, Type.page)
+                    val life = listOfNotNull(p?.birthDate?.take(4)?.let { "Born $it" + (p.birthplace?.let { b -> " in $b" } ?: "") }, p?.deathDate?.take(4)?.let { "Died $it" }).joinToString(" · ")
+                    if (life.isNotEmpty()) { Gap(h = 4.dp); T(life, Type.meta) }
+                    p?.bio?.let { Gap(h = 8.dp); T(it, Type.body, maxLines = 2) }
+                    // A film-maker the app keeps a list for: their films in order, with the ones the server lacks.
+                    curated?.let { d ->
+                        Gap(h = 12.dp)
+                        app.aurora.tv.ui.components.PillButton(if (d.actor) "Their films in order" else "Every film in order", Icons.reel, onClick = { nav.go(app.aurora.tv.ui.nav.Route.Saga(d.id)) }, label = "${d.name}: " + if (d.actor) "their films in order" else "every film in order")
+                    }
                 }
             }
-        }
-        when (val l = credits.load) {
-            Load.Loading -> Box(Modifier.padding(start = G.contentX, top = gridTop + 50.dp)) { Spinner(28.dp) }
-            is Load.Failed -> Box(Modifier.padding(top = gridTop + 10.dp)) { ErrorPanel(l.error, credits::retry) }
-            is Load.Ready -> if (l.value.isEmpty()) Box(Modifier.padding(start = G.contentX, top = gridTop + 20.dp)) {
-                EmptyNote("None of their work is on your server", "Search finds titles your server could fetch.")
-            } else {
-                PosterGrid("On your server", l.value, credits::retry, topPad = gridTop, firstFocus = first, subtitle = titlesLabel(l.value.size))
-                LaunchedEffect(Unit) { first.focusSoon() }
+            Gap(h = 16.dp)
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                when (val l = credits.load) {
+                    Load.Loading -> Box(Modifier.padding(start = G.contentX, top = 24.dp)) { Spinner(28.dp) }
+                    is Load.Failed -> ErrorPanel(l.error, credits::retry)
+                    is Load.Ready -> if (l.value.isEmpty()) Box(Modifier.padding(start = G.contentX, top = 24.dp)) {
+                        app.aurora.tv.ui.components.EmptyPage("None of their work is on your server", "Search finds titles your server could fetch.", app.aurora.tv.ui.components.Icons.search, "Open Search", grab = false) { nav.home(app.aurora.tv.ui.nav.Tab.Search) }
+                    } else {
+                        Column {
+                            Row(Modifier.padding(start = G.contentX, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                T("On your server", Type.heading); Gap(w = 8.dp); T("${l.value.size}", Type.meta)
+                            }
+                            PosterGrid(null, l.value, credits::retry, topPad = 0.dp, firstFocus = first)
+                        }
+                        LaunchedEffect(Unit) { first.focusSoon() }
+                    }
+                }
             }
         }
     }

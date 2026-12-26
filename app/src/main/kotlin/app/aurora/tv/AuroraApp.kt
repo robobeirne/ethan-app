@@ -36,6 +36,7 @@ class AuroraApp : Application(), SingletonImageLoader.Factory {
     override fun newImageLoader(context: PlatformContext): ImageLoader =
         ImageLoader.Builder(context)
             .components {
+                add(app.aurora.tv.ui.components.ArtSizes.Keys())
                 add(OkHttpNetworkFetcherFactory(callFactory = { graph.http }))
                 add(DemoArtFetcher.Factory())
             }

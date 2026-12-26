@@ -63,10 +63,10 @@ import java.time.ZoneId
 /** A second on the clock as the wall shows it: "21:40". */
 fun wallClock(epochSeconds: Long): String = ShowTimes.clock(Instant.ofEpochSecond(epochSeconds).atZone(ZoneId.systemDefault()).toLocalTime().toKotlinLocalTime())
 
-/** "38 minutes left", "1 minute left". */
-private fun leftText(seconds: Long): String {
+/** "38 min left", "2h 7m left": the way every page writes the time a film has left. */
+internal fun leftText(seconds: Long): String {
     val m = ((seconds + 59) / 60).coerceAtLeast(1)
-    return if (m == 1L) "1 min left" else "$m min left"
+    return if (m < 60) "$m min left" else if (m % 60 == 0L) "${m / 60}h left" else "${m / 60}h ${m % 60}m left"
 }
 
 /**
@@ -93,32 +93,32 @@ fun ChannelsScreen() {
             is Load.Failed -> Centered { ErrorPanel(l.error, { loader.retry() }) }
             is Load.Ready -> {
                 val channels = l.value
-                if (channels.isEmpty()) Centered {
-                    EmptyNote("Not enough films for channels yet", "A channel needs six films of a kind. Add more films to Silo and the channels fill themselves.")
+                if (channels.isEmpty()) {
+                    app.aurora.tv.ui.components.EmptySpot("Not enough films for channels yet", "A channel needs six films of a kind. Add more films to Silo and the channels fill themselves.", app.aurora.tv.ui.components.Icons.tv)
                 } else {
                     val tuned = remember(channels, now) { channels.map { Channels.tune(it, now) } }
                     val at = sel.coerceIn(0, channels.lastIndex)
                     val t = tuned[at]
                     Backdrop(t?.now?.item?.backdropUrl)
-                    Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xE60F0F10), 0.5f to Color(0xB30F0F10), 1f to Color(0x330F0F10))))
-                    Row(Modifier.fillMaxSize().padding(start = G.contentX, end = G.safeX, top = G.safeTop)) {
-                        Column(Modifier.width(410.dp)) {
+                    Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xD90F0F10), 0.42f to Color(0x8C0F0F10), 0.66f to Color.Transparent)))
+                    Row(Modifier.fillMaxSize().padding(start = G.contentX, end = G.safeX, top = G.safeTop + 8.dp)) {
+                        Column(Modifier.width(360.dp)) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                                MarqueeText("Channels", 50.sp)
+                                MarqueeText("Channels", 40.sp)
                                 Spacer(Modifier.weight(1f))
                                 T(wallClock(now), Type.title, Modifier.padding(bottom = 8.dp))
                             }
-                            T("Your films, on air. Every screen in the house sees the same film at the same moment.", Type.body, maxLines = 2)
-                            Gap(h = 10.dp)
+                            T("The same film at the same moment on every screen in the house.", Type.body, maxLines = 2)
+                            Gap(h = 8.dp)
                             val state = rememberLazyListState((at - 3).coerceAtLeast(0))
-                            LazyColumn(state = state, verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(top = 4.dp, bottom = 40.dp)) {
+                            LazyColumn(state = state, verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(top = 4.dp, bottom = 32.dp)) {
                                 itemsIndexed(channels, key = { _, c -> c.id }) { i, ch ->
                                     ChannelRow(ch, tuned[i], if (i == at) first else null, { if (it) sel = i }) { lounge.tuneIn(ch)?.let { nav.go(Route.Player(it)) } }
                                 }
                             }
                         }
-                        Gap(w = 30.dp)
-                        if (t != null) OnAir(t, now, Modifier.weight(1f).fillMaxHeight().padding(bottom = G.safeBottom + 10.dp))
+                        Gap(w = 32.dp)
+                        if (t != null) OnAir(t, now, Modifier.weight(1f).fillMaxHeight().padding(bottom = G.safeBottom + 12.dp))
                     }
                     LaunchedEffect(channels) { first.focusSoon() }
                 }
@@ -130,51 +130,35 @@ fun ChannelsScreen() {
 @Composable
 private fun ChannelRow(ch: Channel, t: Tuned?, fr: FocusRequester?, onFocus: (Boolean) -> Unit, onClick: () -> Unit) {
     val line = t?.let { "On now: ${it.now.item.title}, ${leftText(it.leftSeconds)}. Next: ${it.next.item.title}" }.orEmpty()
-    Focusable(onClick, Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(8.dp), scale = 1.03f, focusRequester = fr, onFocus = onFocus, label = "Channel ${ch.number}, ${ch.name}. $line") { f ->
-        val ink = if (f) Color.Black else G.ink
-        Box(Modifier.fillMaxSize().background(if (f) G.focus else Color(0x1FF5F5F2)))
+    Focusable(onClick, Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(G.rCard), scale = 1.03f, focusRequester = fr, onFocus = onFocus, label = "Channel ${ch.number}, ${ch.name}. $line") { f ->
+        val ink = if (f) G.onFocus else G.ink
+        Box(Modifier.fillMaxSize().background(app.aurora.tv.ui.components.turning(if (f) G.focus else G.fill(0.12f)).value))
         Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            MarqueeText(ch.number.toString(), 24.sp, Modifier.width(30.dp), color = if (f) Color.Black else Aura.accent)
-            MarqueeText(ch.name, 24.sp, Modifier.width(118.dp), color = ink)
+            T(ch.number.toString(), Type.title, Modifier.width(28.dp), color = if (f) G.onFocus else G.inkDim)
             Column(Modifier.weight(1f)) {
-                T(t?.now?.item?.title.orEmpty(), Type.label, color = ink, maxLines = 1)
-                if (t != null) TintBar(t.fraction, if (f) Color.Black else Aura.accent, Modifier.fillMaxWidth().padding(top = 5.dp))
+                T(ch.name, Type.label, color = ink, maxLines = 1)
+                T(t?.now?.item?.title.orEmpty(), Type.caption, color = if (f) G.onFocusDim else G.inkDim, maxLines = 1)
             }
-            Gap(w = 10.dp)
-            T(t?.let { leftText(it.leftSeconds) }.orEmpty(), Type.caption, color = if (f) Color(0xFF3A3A3A) else G.muted, maxLines = 1)
+            Gap(w = 12.dp)
+            T(t?.let { leftText(it.leftSeconds) }.orEmpty(), Type.caption, color = if (f) G.onFocusDim else G.muted, maxLines = 1)
         }
     }
 }
 
-/** The focused channel's film, how far in it is, and the three that follow. */
+/** The focused channel's film, over its own picture: one name, how far in it is, and what follows it. */
 @Composable
 private fun OnAir(t: Tuned, now: Long, modifier: Modifier) {
     val film = t.now.item
     Column(modifier, verticalArrangement = Arrangement.Bottom) {
-        T("ON NOW · CHANNEL ${t.channel.number} · ${t.channel.name.uppercase()}", Type.label, color = Aura.accent, maxLines = 1, shadow = true)
-        T(t.channel.blurb, Type.caption, color = G.inkDim, maxLines = 1, shadow = true)
-        Gap(h = 4.dp)
-        T(film.title, Type.headline, maxLines = 2, shadow = true)
-        T(listOfNotNull(film.year?.toString(), runtimeText(film.totalSeconds).ifEmpty { null }, film.genres.take(2).joinToString(" · ").ifEmpty { null }).joinToString(" · "), Type.meta, maxLines = 1, shadow = true)
-        Gap(h = 8.dp)
-        TintBar(t.fraction, Aura.accent, Modifier.fillMaxWidth())
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-            T("Started ${wallClock(t.now.start)}", Type.caption, color = G.inkDim, shadow = true)
-            Spacer(Modifier.weight(1f))
-            T("Ends ${wallClock(t.now.end)}", Type.caption, color = G.inkDim, shadow = true)
-        }
-        (if (app.aurora.tv.ui.components.plotHidden(app.aurora.tv.LocalGraph.current.settings.hideFilmPlots, film)) film.tagline else film.overview)
-            ?.takeIf { it.isNotBlank() }?.let { Gap(h = 6.dp); T(it, Type.body, maxLines = 3, shadow = true) }
+        app.aurora.tv.ui.components.TitleArt(film, maxWidth = 380.dp, height = 80.dp)
         Gap(h = 12.dp)
-        T("COMING UP", Type.label, color = G.inkDim, shadow = true)
-        Gap(h = 4.dp)
-        Channels.guide(t.channel, now, 4).drop(1).forEach { p ->
-            Row(Modifier.padding(vertical = 2.dp)) {
-                T(wallClock(p.start), Type.meta, Modifier.width(56.dp), color = G.ink, shadow = true)
-                T(p.item.title + (p.item.year?.let { "  ($it)" } ?: ""), Type.meta, maxLines = 1, shadow = true)
-            }
+        T(listOfNotNull(film.year?.toString(), leftText(t.leftSeconds), "ends ${wallClock(t.now.end)}").joinToString("   "), Type.label, color = G.onArt, maxLines = 1, shadow = true)
+        Gap(h = 8.dp)
+        TintBar(t.fraction, Aura.accent, Modifier.width(260.dp))
+        Gap(h = 12.dp)
+        Channels.guide(t.channel, now, 2).drop(1).firstOrNull()?.let { p ->
+            T("Next at ${wallClock(p.start)}: ${p.item.title}", Type.meta, color = G.onArtDim, maxLines = 1, shadow = true)
         }
-        Gap(h = 10.dp)
-        T("OK joins the film where it is now. Watching here leaves your resume points alone.", Type.caption, shadow = true)
+        T("OK joins the film", Type.body, color = G.onArtDim, shadow = true)
     }
 }

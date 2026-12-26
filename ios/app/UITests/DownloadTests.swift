@@ -38,7 +38,7 @@ final class DownloadTests: FakeSiloCase {
     /// The whole season with the app out of sight, then the next episode follows the first from the device.
     func testASeasonArrivesWithTheAppOutOfSight() {
         start("dl", with: pieces); signIn(); tap("More info")
-        tap("Download Season 1"); tap("Original file")
+        tap("Options for Season 1"); tap("Download the season"); tap("Original file")
         wait("Downloading")
         XCUIDevice.shared.press(.home)
         waitSeen("both episodes arrived", timeout: 120) { $0.completed == ["dl-e1", "dl-e2"] }
@@ -50,7 +50,7 @@ final class DownloadTests: FakeSiloCase {
     /// The app ends while its files are on their way: iOS goes on, and the next start finds what landed.
     func testTheAppEndsAndTheFilesStillCome() {
         start("dl", with: pieces); signIn(); tap("More info")
-        tap("Download Season 1"); tap("Original file")
+        tap("Options for Season 1"); tap("Download the season"); tap("Original file")
         waitSeen("a piece is on its way", timeout: 30) { !$0.transfers.isEmpty }
         app.terminate()
         sleep(12)
@@ -116,14 +116,16 @@ final class DownloadTests: FakeSiloCase {
         XCTAssertTrue(seen().starts.isEmpty, "the device's own copy plays, with no stream")
     }
 
-    /// Opens the player's list of kept subtitles and picks one. Its button leaves six seconds after the last
-    /// touch, also between a look and the tap: a tap on the picture brings it back, as a viewer does.
+    /// Opens Options, then the list of kept subtitles, and picks one. The button leaves four seconds after the
+    /// last touch, also between a look and the tap: a tap on the picture brings it back, as a viewer does.
     private func pickSubtitles(_ name: String) {
-        let button = app.buttons["Subtitles"].firstMatch
+        let button = app.buttons["Options"].firstMatch
+        let list = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Subtitles'")).firstMatch
         let line = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
         for _ in 0..<6 where !line.exists {
             if button.exists, let f = try? button.snapshot().frame {
                 app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.midX, dy: f.midY)).tap()
+                if list.waitForExistence(timeout: 3) { list.tap() }
                 _ = line.waitForExistence(timeout: 3)
             } else {
                 app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).tap()

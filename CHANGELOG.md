@@ -4,7 +4,72 @@ Aurora grew out of a private family build. Versions up to 0.31.0 were released u
 
 ## Unreleased
 
+A redesign of the television, phone and tablet apps, judged screen by screen against Netflix, Apple TV and Prime Video and then against a perfect ten. The rounds and their scores are in [docs/design-scores.md](docs/design-scores.md).
+
+Looks
+- Six looks for grown-ups: Aurora, Daylight, Picture House, Noir, Neon and Classic. Settings, Look shows each as a door with a film in it.
+- Five places for children: Bedtime, Deep Sea, Outer Space, Jungle and Sweet Shop. A child picks one, and every kids page lives in it.
+- Four looks for children of eight to twelve: On Stage, Match Day, Level Up and Hero City. Older kids sees these in place of the five for small children, with sharper cards, grown-up letters and its own words. Its Home adds rows for anime, superheroes, music, football and sport.
+- Every look except Classic stands before a painted picture made for it, wide for a television or a tablet and upright for a phone. A child's Home opens on it. Rows of films lie over a darker one.
+- Daylight is built anew: warm paper, light through a window, one ember for the main button. Classic is black, red and square.
+- Twelve drawn faces for a profile, from a singer to a dragon. Settings, Your picture, or a tap on the face in kids mode. The choice stays on the device.
+- One family of letters, one set of icons, six sizes, three corners and one ruler for space on every device. Tests hold every page to them.
+
+Television
+- Home, the title page and the player show one line of facts and one main button. Scores, cast and sound stand one step further down.
+- The Next episode button is one press away in the player. The sleep timer, larger subtitles and their timing stand beside the film, with the film in view.
+- Menu always opens a menu. After a mark, a removal or a cleared list, Undo is its first line. Once its words have left the screen, another title's menu opens on Play again, with that Undo under it and the title's name on it. Taking back a watched mark brings back each episode's own mark and the place you reached.
+- While a film plays, OK pauses it. Only Skip intro takes OK. Skip recap, Skip credits and "Back to" wait one press Up away and carry a small Up key.
+- Menu on a film's page, then OK, marks it as watched. Menu in the side menu switches the profile.
+- Search opens empty on a fresh visit. Back from a result keeps your word and your place.
+- Continue watching stands as one row when films or series would fill only a corner of theirs.
+- My List stands in the side menu right after Series.
+- A paused film shows where it stands and when it would end.
+- Back lands on the card you left, on every page.
+- Search forgives a slip: a misspelled name offers "Did you mean". It says a name is not there only after films, people and box sets have all answered.
+- Settings has its own search, and the first page holds what people change.
+- After a jump of a minute or more, "Back to" the place you left waits one press Up for eight seconds. Start over offers the same.
+- A film opens over the page you were on, also from Daylight, and Back brings the page up under the same picture. On a slower Fire TV the film fades out over the page.
+- Cards at rest carry a small dot in place of a badge. The words come with the focus.
+- A row which leaves the top of the screen fades before it meets the words of the hero.
+- "Ask who's watching" at the door: at every start, after a break, or never. A profile's PIN is asked again after each cold start.
+- A child no longer leaves Kids mode by any way we know of: Switch profile, Sign out, a failed page, an ended sign-in, the choice of servers, update prompts and links all wait behind the grown-ups' PIN or sum. The television offers a PIN once, when a child's profile first opens.
+- Shuffle no longer picks for a child. The app checks every title that starts in Kids mode, whatever button started it, and every title shown from a collection.
+- Simple mode keeps its PIN on every way out. An ended sign-in asks for a grown-up, a film shows no cast there, and no page besides Home and the film opens.
+- The light round a card in focus stays outside its edge, on every page. A network's or studio's tile shows its whole name and its count, also with the largest letters.
+
+Phone and tablet
+- Kids mode, with the same places as on the television. A PIN or the device's own screen lock keeps the ways out: Switch profile, Settings and Exit. Wrong guesses wait longer each time, also after a restart. Downloads keep to the child's age too. With neither PIN nor screen lock, your Silo password opens the door. The app says so before Kids mode begins. A child sees why a download is not ready yet, and may call off one of its own.
+- A menu on every card, Undo after every removal, pages that follow your finger, and Back to where you were.
+- Play stands after three lines on a title page, and Continue Watching shows on the first screen of Home.
+- The player holds the episode list, chapters, a sleep timer, subtitle size and timing, and quality. Held upright, a phone shows a second row of tools where it has the height, and keeps them behind More where it has not. A quality you pick holds for that film or series, or for all of them if you say so.
+- The picture, the facts and Play travel from Home's big picture to the title page. In Movie Night a quick second tap brings the next pair at once.
+- On Android a film which lost its connection waits and goes on by itself once the network is back.
+- Ready to watch: downloads which play on the spot stand in a row on Home, in Kids mode and Simple mode too.
+- Mark or download a season or a whole series in one step. The series page has a Download button with the word on it. "All before this" marks the earlier seasons too.
+- Forgot the grown-ups' PIN? The screen lock or your Silo password leads straight to a new one. Nobody is signed out and no download is lost.
+- After a jump, a countdown or the next episode, a pill leads back to where you were.
+- On Android, "Are you still watching?" after three episodes nobody touched. Settings changes the count or turns it off. The iPhone app does not ask yet.
+- In Kids mode and Simple mode no error page, ended sign-in, link or notice leads to another server, to Sign out or to Settings. All of them wait behind the grown-ups' door. Downloading a whole season asks there too.
+- "Set a PIN before you hand it over": Cancel now changes nothing. Kids mode starts with a PIN, or once you pick "Go on without a PIN".
+- The grown-ups' door takes a password only from your fingers. A password kept on the device no longer fills itself in there.
+- In Kids mode the big Play starts the film or the next episode.
+- Kids mode keeps its own recent searches, and its search offers only genres with something to show.
+- The subtitle switch starts with your own language and with full subtitles.
+- On a phone on its side a card's menu opens with its actions in view.
+- A tablet held upright shows the film's name clear of the tabs, and each episode on a line of its own.
+- My List has a fixed place at the head of Home. Three dots beside a card's words open its menu. On a tablet, Settings stands at the foot of the side rail.
+- Films and series in other languages stand in International. Settings, Home screen puts them among all titles if you prefer. The app no longer calls a title foreign when nothing is known about its language or country, on the television too.
+- Sound and subtitle languages: more than 70, the ones in use first, with a search field.
+- Every row on Home has a button that takes it to the top.
+- With large text, results are rows, titles take a second line and every tab stays in reach.
+- Tablets have a side rail, two panes and rows made for their width.
+- You add, change and remove servers in Settings.
+
 - Fire TV: an update no longer stops without a word after the download. The app now gets an answer from the system's installer and shows it: closed, blocked, no space, or no window at all. A Fire TV on which the window does not open gets a second way in by itself. The download is kept, so trying again goes straight to the install.
+- Fire TV: press Up while a film or an episode plays to see its chapters along the foot of the picture. The film plays on above them. Left and Right move along, OK jumps, Down or Back gives the whole picture back, and so does 15 seconds without a key. A file without chapters gets even steps, each with the picture at that time where your server makes preview pictures.
+- Continue on Films and Series lists what you watched last first, on every device. Films stood in the order of how much of them was behind you. A series counts from the first episode you started, also one you have not finished yet. Continue Watching on the Films page follows the same order.
+- Continue Watching on Home keeps the next episode of a show you watched yesterday near the front. The app moved every next episode behind the titles you had stopped part way.
 
 ## 0.49.0
 

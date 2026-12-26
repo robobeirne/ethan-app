@@ -59,6 +59,9 @@ class CollectionsState(val collections: List<PersonalCollection>, val caps: Coll
     }
 }
 
+/** The tile that adds a list. */
+private const val ADD = "add"
+
 /** Loads collections, capabilities and, when MDBList is connected, the account's lists. Never fails as a whole. */
 suspend fun loadCollections(catalog: app.aurora.silo.Catalog): CollectionsState {
     val caps = runCatching { catalog.collectionCapabilities() }.getOrDefault(CollectionCapabilities())
@@ -79,43 +82,43 @@ fun CollectionsGrid(state: CollectionsState, onChanged: () -> Unit) {
     val scope = rememberCoroutineScope()
     var picking by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf<String?>(null) }
-    val first = remember { FocusRequester() }
+    val spot = app.aurora.tv.ui.components.rememberSpot()
     val importable = state.importable
     val canAdd = state.caps.mdbListAccountLists && importable.isNotEmpty()
 
     if (state.collections.isEmpty() && !canAdd) {
-        Centered {
-            EmptyNote(
-                "No collections yet",
-                if (state.caps.mdbListConnectable) "Connect MDBList in Silo's Watch Providers settings, then add your lists here."
-                else "Make a collection in Silo's web app and it shows here.",
-            )
-        }
+        app.aurora.tv.ui.components.EmptySpot(
+            "No collections yet",
+            if (state.caps.mdbListConnectable) "Connect MDBList in Silo’s Watch Providers settings, then add your lists here."
+            else "Make a collection in Silo’s web app and it shows here.",
+            app.aurora.tv.ui.components.Icons.bookmark, grab = false,
+        )
         return
     }
+    spot.open(state.collections.map { it.id } + ADD)
     LazyVerticalGrid(
         GridCells.FixedSize(240.dp), Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = 8.dp, bottom = 48.dp),
-        horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp),
+        horizontalArrangement = Arrangement.spacedBy(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         items(state.collections.size) { i ->
             val c = state.collections[i]
-            CollectionTile(c, if (i == 0) first else null) { nav.go(Route.Collection(c.id, c.name)) }
+            CollectionTile(c, null, spot.here(c.id)) { nav.go(Route.Collection(c.id, c.name)) }
         }
         if (canAdd) item {
-            Focusable({ picking = true }, Modifier.size(240.dp, 135.dp), scale = 1.04f, focusRequester = if (state.collections.isEmpty()) first else null,
+            Focusable({ picking = true }, spot.here(ADD).size(TILE_W, TILE_H), scale = 1.04f,
                 label = "Add a list from MDBList") { f ->
-                Box(Modifier.fillMaxSize().background(if (f) G.focus else G.surface))
+                Box(Modifier.fillMaxSize().background(app.aurora.tv.ui.components.turning(if (f) G.focus else G.surface).value))
                 Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (busy != null) Spinner(24.dp, if (f) Color.Black else G.ink) else Icon(Icons.plus, 28.dp, if (f) Color.Black else G.ink)
+                    if (busy != null) Spinner(24.dp, if (f) G.onFocus else G.ink) else Icon(Icons.plus, 28.dp, if (f) G.onFocus else G.ink)
                     Gap(h = 8.dp)
-                    T(if (busy != null) "Adding $busy" else "Add from MDBList", Type.label, color = if (f) Color.Black else G.ink, weight = FontWeight.Bold)
-                    T("${importable.size} more on your account", Type.caption, color = if (f) Color(0xCC000000) else G.inkDim)
+                    T(if (busy != null) "Adding $busy" else "Add from MDBList", Type.label, color = if (f) G.onFocus else G.ink, weight = FontWeight.Bold)
+                    T("${importable.size} more on your account", Type.caption, color = if (f) G.onFocusDim else G.inkDim)
                 }
             }
         }
     }
-    LaunchedEffect(Unit) { first.focusSoon() }
+    LaunchedEffect(Unit) { spot.focus.focusSoon() }
     OptionPanel(
         if (picking) "Add from MDBList" else null,
         importable.map { it.url to accountListLabel(it) },
@@ -132,7 +135,7 @@ fun CollectionsGrid(state: CollectionsState, onChanged: () -> Unit) {
                         Toast.show(if (c.itemCount > 0) "${c.name} added: ${titlesLabel(c.itemCount)} on your server." else "${c.name} added. Silo is matching its titles.")
                         onChanged()
                     }
-                    .onFailure { Toast.show("Couldn't add ${list.name}. Try again.") }
+                    .onFailure { Toast.show("Couldn’t add ${list.name}. Try again.") }
                 busy = null
             }
         },
@@ -151,7 +154,7 @@ fun accountListLabel(l: MdbListAccountList): String {
 }
 
 @Composable
-private fun CollectionTile(c: PersonalCollection, fr: FocusRequester?, onClick: () -> Unit) {
+private fun CollectionTile(c: PersonalCollection, fr: FocusRequester?, modifier: Modifier, onClick: () -> Unit) {
     val graph = LocalGraph.current
     // Silo composes a poster collage for a collection without art; the demo and older servers fall back to the first title.
     val art = rememberLoader("col-art" to c.id) {
@@ -159,12 +162,12 @@ private fun CollectionTile(c: PersonalCollection, fr: FocusRequester?, onClick: 
             ?.let { it.backdropUrl ?: it.posterUrl }
     }
     val url = (art.load as? Load.Ready)?.value
-    Focusable(onClick, Modifier.size(240.dp, 135.dp), scale = 1.04f, focusRequester = fr, label = "${c.name}, ${titlesLabel(c.itemCount)}") {
+    Focusable(onClick, modifier.size(TILE_W, TILE_H), scale = 1.04f, focusRequester = fr, label = "${c.name}, ${titlesLabel(c.itemCount)}") {
         Box(Modifier.fillMaxSize().background(G.surface))
         if (url != null) Art(graph.catalog.imageUrl(url) ?: url, Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.25f to Color(0x22000000), 1f to Color(0xE6000000))))
         Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
-            T(c.name, Type.label, color = Color.White, weight = FontWeight.Bold, maxLines = 2)
+            TileName(c.name)
             T(listOfNotNull(titlesLabel(c.itemCount), "MDBList".takeIf { c.fromMdbList }, "Shared".takeIf { c.shared }).joinToString(" · "), Type.caption, color = Color(0xCCFFFFFF))
         }
     }
@@ -184,14 +187,14 @@ fun CollectionScreen(id: String, name: String, server: Boolean = false) {
             Load.Loading -> Centered { Spinner(36.dp) }
             is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
             is Load.Ready -> if (l.value.items.isEmpty()) {
-                Centered { EmptyNote("Nothing here on your server", "$name has no titles Silo could match to your libraries yet.") }
+                app.aurora.tv.ui.components.EmptySpot("Nothing here on your server", "$name has no titles Silo could match to your libraries yet.", app.aurora.tv.ui.components.Icons.film)
             } else {
                 val paged = rememberPaged("collection|$id", l.value) { c -> fetch(c) }
                 val kind = if (server) "library_collection" else "user_collection"
                 val nav = app.aurora.tv.ui.nav.LocalNav.current
                 val scope = androidx.compose.runtime.rememberCoroutineScope()
                 PosterGrid(name, paged.items, loader::retry, firstFocus = first, subtitle = titlesLabel(l.value.total ?: paged.items.size), onNearEnd = paged::more,
-                    chips = if (kind in graph.features.shuffle) ({ Chip("Shuffle", icon = Icons.shuffle) { startShuffle(graph.catalog, nav, scope, kind, id) } }) else null)
+                    chips = if (kind in graph.features.shuffle && !graph.kids) ({ Chip("Shuffle", icon = Icons.shuffle) { startShuffle(graph.catalog, nav, scope, kind, id) } }) else null)
                 LaunchedEffect(Unit) { first.focusSoon() }
             }
         }
@@ -225,7 +228,7 @@ fun BoxSetScreen(id: String, libraryId: String?, name: String) {
             is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
             is Load.Ready -> {
                 val box = l.value
-                if (box == null || box.items.isEmpty()) Centered { EmptyNote("Nothing here on your server", "$name has no films you can watch on this profile.") }
+                if (box == null || box.items.isEmpty()) app.aurora.tv.ui.components.EmptySpot("Nothing here on your server", "$name has no films you can watch on this profile.", app.aurora.tv.ui.components.Icons.film)
                 else {
                     val years = listOfNotNull(box.firstYear, box.lastYear).distinct().joinToString("–")
                     val sub = listOfNotNull(titlesLabel(box.items.size), years.ifEmpty { null }, boxSetProgress(box)).joinToString(" · ")

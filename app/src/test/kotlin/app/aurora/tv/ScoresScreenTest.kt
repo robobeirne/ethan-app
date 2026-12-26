@@ -3,12 +3,15 @@ package app.aurora.tv
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import app.aurora.silo.Profile
@@ -45,6 +48,8 @@ class ScoresScreenTest {
     @OptIn(coil3.annotation.DelicateCoilApi::class)
     @Before fun setUp() {
         coil3.SingletonImageLoader.reset()
+        // An offer to undo from the test before would take this one's Menu key.
+        app.aurora.tv.ui.components.Undo.flush()
         app.aurora.tv.ui.components.loaderDispatcher = kotlinx.coroutines.Dispatchers.Main
         graph = (ApplicationProvider.getApplicationContext<AuroraApp>()).graph
         graph.enterDemo(true)
@@ -68,7 +73,7 @@ class ScoresScreenTest {
     }
 
     private fun snap(name: String) = rule.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
-    private fun has(text: String) = rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+    private fun has(text: String) = rule.onAllNodesWithText(text, substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty()
     /** Every piece of text on screen. */
     private fun texts(): List<String> = rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("any text") { it.config.getOrNull(SemanticsProperties.Text) != null }, useUnmergedTree = true)
         .fetchSemanticsNodes().flatMap { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } }
@@ -95,14 +100,14 @@ class ScoresScreenTest {
         assertFalse("no Rotten Tomatoes chip on a server without those scores", has("Tomatometer"))
         assertTrue(captions("IMDb").all { it.removePrefix("IMDb ").toDouble() >= 7.0 })
         snap("156-thin-scores-note")
-        rule.onNodeWithText("IMDb 7 and up").performClick(); settle(1500)
+        rule.onNodeWithText("IMDb 7 and up").performScrollTo().performClick(); settle(1500)
         assertTrue("the panel says how many films have the score", texts().any { Regex("""IMDb score: \d+ of \d+ have one""").matches(it) })
     }
 
     @Test fun theTmdbFilterCoversTheWholeLibrary() {
         graph.demoCatalog.demoSparseScores = true
         show(Route.Browse(BrowseFilter(type = "movie", title = "All Films")), 6000)
-        rule.onNodeWithText("Any TMDB score").performClick(); settle(1500)
+        rule.onNodeWithText("Any TMDB score").performScrollTo().performClick(); settle(1500)
         assertTrue(has("TMDB score"))
         rule.onNodeWithText("7 and up").performClick(); settle(4000)
         assertTrue("the chip names the range", has("TMDB 7 and up"))
@@ -146,7 +151,12 @@ class ScoresScreenTest {
     @Test fun homeCardsCarryTheScore() {
         graph.settings.scoreOnCards = "best"
         show(Route.Main(), 7000)
-        assertTrue(texts().count { bare.matches(it) } >= 4)
+        // The first row shows what is in progress, one or two cards. The rows under it are full ones.
+        repeat(3) {
+            rule.onRoot().performKeyInput { pressKey(androidx.compose.ui.input.key.Key.DirectionDown) }
+            rule.mainClock.advanceTimeBy(900); rule.waitForIdle()
+        }
+        assertTrue("scores on view: ${texts().filter { bare.matches(it) }}", texts().count { bare.matches(it) } >= 4)
         snap("158-score-on-home-cards")
     }
 

@@ -1,5 +1,8 @@
 package app.aurora.silo.offline
 
+import app.aurora.silo.Item
+import app.aurora.silo.discover.Kids
+import app.aurora.silo.discover.KidsLevel
 import app.aurora.silo.fixed
 import kotlinx.serialization.Serializable
 
@@ -20,6 +23,19 @@ enum class Stage {
 
 /** Why a download stands still. Every one has words a viewer can act on: see [OfflineRules.line]. */
 enum class Why { None, Network, Wifi, Space, Limit, Profile, SignIn, Server }
+
+/**
+ * What the age check asks of a title. It is kept with the download: a child's screen lists and plays what
+ * is here with no server in reach, by the same rule as what comes from the server.
+ */
+@Serializable
+data class Rated(val rating: String? = null, val advised: Int? = null, val genres: List<String> = emptyList()) {
+    /** This, with what it lacks taken from [o]. */
+    fun or(o: Rated?): Rated = if (o == null) this else Rated(rating?.takeIf { it.isNotBlank() } ?: o.rating, advised ?: o.advised, genres.ifEmpty { o.genres })
+    /** Nothing is known: the title is one to ask the server about. */
+    val blank: Boolean get() = rating.isNullOrBlank() && advised == null && genres.isEmpty()
+    companion object { fun of(i: Item) = Rated(i.contentRating, i.advisoryAge, i.genres) }
+}
 
 /** One title on this device, or on its way here. */
 @Serializable
@@ -43,6 +59,8 @@ data class LocalDownload(
     val season: Int? = null,
     val episode: Int? = null,
     val year: Int? = null,
+    /** Asked for by a child, in Kids mode: until it is here the child may call it off. */
+    val byChild: Boolean = false,
     val stage: Stage = Stage.Queued,
     val why: Why = Why.None,
     /** What went wrong, in words, when [stage] is Failed. */
@@ -66,6 +84,9 @@ data class LocalDownload(
     val position: Double = 0.0,
     val duration: Double = 0.0,
     val watched: Boolean = false,
+    /** For the age check: the title's own certificate, and for an episode its series'. Null in a download from before they were kept. */
+    val rated: Rated? = null,
+    val seriesRated: Rated? = null,
 ) {
     val itemId: String get() = episodeId ?: contentId
     val isEpisode: Boolean get() = episodeId != null
@@ -123,12 +144,32 @@ object OfflineRules {
     /** Past this part of the runtime a title counts as watched here. The server applies its own mark. */
     const val WATCHED = 0.9
 
+    /**
+     * Whether Kids mode lets this download through: the rule of every list, [Kids.judge]. An episode with no
+     * certificate of its own goes by its series. What nobody wrote down is unknown, and unknown does not pass.
+     */
+    fun suits(d: LocalDownload, level: KidsLevel): Boolean {
+        fun Rated?.asked(type: String) = Item(d.itemId, type = type, contentRating = this?.rating, advisoryAge = this?.advised, genres = this?.genres.orEmpty())
+        Kids.judge(d.rated.asked(if (d.isEpisode) "episode" else "movie"), level)?.let { return it }
+        return d.isEpisode && Kids.suits(d.seriesRated.asked("series"), level)
+    }
+
     /** The preset asked for: this device's choice when the server offers it, else a size that suits a phone, else the file as it is. */
     fun preset(cap: DownloadCapability, wanted: String): String = when {
         wanted != OfflineSettings.AUTO && offered(cap).contains(wanted) -> wanted
         wanted == DownloadCapability.ORIGINAL || !cap.converts -> DownloadCapability.ORIGINAL
         DEFAULT_PRESET in cap.presets -> DEFAULT_PRESET
         else -> cap.presets.firstOrNull { it != DownloadCapability.ORIGINAL } ?: DownloadCapability.ORIGINAL
+    }
+
+    /** How much more room a file of [bytes] needs than the [room] there is. Null when it fits, or when nobody knows its size. */
+    fun short(bytes: Long?, room: Long): Long? = bytes?.let { it - room }?.takeIf { it > 0 }
+
+    /** The size to offer first: the one [wanted] when it fits, else the largest that does, else none. A size nobody knows counts as fitting only when it is the one wanted. */
+    fun fitting(sizes: List<Pair<String, Long?>>, room: Long, wanted: String): String? {
+        val w = sizes.firstOrNull { it.first == wanted }
+        if (w != null && short(w.second, room) == null) return wanted
+        return sizes.filter { it.second != null && short(it.second, room) == null }.maxByOrNull { it.second!! }?.first
     }
 
     /** The presets this account gets. Smaller copies need the server to make them. */

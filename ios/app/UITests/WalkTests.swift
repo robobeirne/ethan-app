@@ -89,11 +89,11 @@ final class WalkTests: XCTestCase {
             snap("sign-in")
             tap("Try the demo library")
         }
-        if arrives(el("Alex", part: true), timeout: 20) && !el("Continue Watching", part: true).exists {
+        if arrives(el("Alex", part: true), timeout: 20) && !el("Continue watching", part: true).exists {
             snap("profiles")
             tap("Alex")
         }
-        wait("Continue Watching", timeout: 30)
+        wait("Continue watching", timeout: 30)
         snap("home")
 
         tap("More info")
@@ -114,13 +114,13 @@ final class WalkTests: XCTestCase {
         wait("Leave the demo")
         snap("you")
         tap("My List")
-        wait("Saved")
+        wait("Titles")
         snap("my-list")
         // A phone opens My List from You, with a Back button. A tablet has it on the rail.
         if el("Back").exists { back() } else { tap("You") }
 
         tap("Settings")
-        wait("Navigation & Cards")
+        wait("Autoplay")
         snap("settings")
         tap("Playback")
         wait("Preferred quality")
@@ -137,7 +137,9 @@ final class WalkTests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "The search key left the keyboard up.")
         snap("search-salt")
         tap("Salt Flats", part: true)
-        wait("Downloading 43%")
+        // The card under the sheet says how far it is as well. Only the sheet has the way to take it back.
+        wait("On its way to your server, 43%")
+        wait("Cancel request")
         snap("request")
     }
 }

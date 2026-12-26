@@ -47,6 +47,8 @@ class CubeReport39Test {
     @OptIn(coil3.annotation.DelicateCoilApi::class)
     @org.junit.Before fun setUp() {
         coil3.SingletonImageLoader.reset()
+        // An offer to undo from the test before would take this one's Menu key.
+        app.aurora.tv.ui.components.Undo.flush()
         app.aurora.tv.ui.components.loaderDispatcher = kotlinx.coroutines.Dispatchers.Main
         graph.enterDemo(true)
         graph.store.profile = app.aurora.silo.Profile("p1", "Alex", isPrimary = true)
@@ -71,8 +73,8 @@ class CubeReport39Test {
         key(Key.DirectionDown); key(Key.DirectionRight)
         val card = focusedLabel()
         key(Key.Menu)
-        val info = rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("info", substring = true, ignoreCase = true)).fetchSemanticsNodes()
-        assertTrue("the menu offers the title page: ${focusedLabel()}", info.isNotEmpty())
+        val info = rule.onAllNodes(androidx.compose.ui.test.hasText("info", substring = true, ignoreCase = true)).fetchSemanticsNodes()
+        assertTrue("the menu offers the title page: ${focusedLabel()}, over it ${panes()}, undo ${app.aurora.tv.ui.components.Undo.text}", info.isNotEmpty())
         var n = 0
         while (!focusedLabel().contains("info", ignoreCase = true) && n++ < 8) key(Key.DirectionDown, 400)
         key(Key.Enter, 4000)
@@ -176,7 +178,7 @@ class CubeReport39Test {
                 canLower = true, onRetry = { asked = "retry" }, onLower = { asked = "lower" }, onBack = { asked = "back" })
         }
         settle()
-        assertTrue(has("The Lighthouse Keeper has stopped"))
+        assertTrue(has("The Lighthouse Keeper")); assertTrue(has("This film has stopped"))
         assertTrue("the slow side is named", has("the slow side is your server or the line to it"))
         assertTrue(has("Lower quality")); assertTrue(has("Back"))
         rule.onNodeWithText("Try again").assertIsFocused()

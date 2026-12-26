@@ -2,6 +2,7 @@ package app.aurora.phone
 
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -9,6 +10,8 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
@@ -33,14 +36,15 @@ abstract class StressBase(private val case: String) {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
     private var n = 0
 
-    @org.junit.Before fun freshNight() { app.aurora.touch.Lounge.night = null; app.aurora.touch.Lounge.nightCounted = false }
+    @org.junit.Before fun freshNight() { app.aurora.touch.clearTheTable(); app.aurora.touch.Lounge.night = null; app.aurora.touch.Lounge.nightCounted = false }
 
-    private fun waitFor(text: String) = rule.waitUntilAtLeastOneExists(hasText(text, substring = true), 10_000)
+    private fun waitFor(text: String) = rule.orPicture(this) { rule.waitUntilAtLeastOneExists(hasText(text, substring = true) or androidx.compose.ui.test.hasContentDescription(text, substring = true), 10_000) }
     private fun press(m: SemanticsMatcher) = rule.onAllNodes(m and hasClickAction()).onFirst().performSemanticsAction(SemanticsActions.OnClick)
     private fun press(text: String) = press(hasText(text) or hasContentDescription(text))
     private fun snap(name: String) {
         rule.mainClock.advanceTimeBy(1_000)
         rule.waitForIdle()
+        rule.hung()
         rule.onRoot().captureRoboImage("build/outputs/roborazzi/stress-$case-%02d-$name.png".format(++n))
     }
 
@@ -54,33 +58,35 @@ abstract class StressBase(private val case: String) {
         // A short screen shows the billboard first: the rows under it are not drawn yet.
         waitFor("More info")
         snap("home")
-        rule.onAllNodesWithText("More info").onFirst().performSemanticsAction(SemanticsActions.OnClick)
-        waitFor("Trailer")
+        rule.onAllNodesWithContentDescription("More info").onFirst().performSemanticsAction(SemanticsActions.OnClick)
+        waitFor("Rate")
         snap("title")
         press(hasContentDescription("Back"))
         press("Films")
-        waitFor("All films")
+        waitFor("Genres")
         snap("films")
         press("Series")
         // The series billboard: on a small phone its pills sit below the fold and are not drawn.
         waitFor("Fernhill")
         snap("series")
-        press("You")
-        waitFor("Leave the demo")
+        rule.place("You", "Leave the demo")
         snap("you")
         press("Settings")
-        waitFor("Navigation & Cards")
+        waitFor("Autoplay")
         snap("settings")
+        // On a low screen the sections begin below the window, where a list has not made them yet.
+        val playback = hasText("Playback") and hasClickAction()
+        if (rule.onAllNodes(playback).fetchSemanticsNodes().isEmpty()) rule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction()).onLast().performScrollToNode(playback)
         press("Playback")
         waitFor("Preferred quality")
         snap("settings-playback")
         press("Search")
-        waitFor("Top picks for you")
+        rule.seek("Top picks for you")
         rule.onNode(hasText("Titles, people, genres")).performTextInput("salt")
-        waitFor("Not on your server")
+        rule.seek("Not on your server")
         snap("search")
-        press(hasContentDescription("Salt Flats, Getting 43%"))
-        waitFor("Downloading 43%")
+        press(hasContentDescription("Salt Flats, On its way to your server, 43%"))
+        waitFor("On its way to your server, 43%")
         snap("request")
     }
 }

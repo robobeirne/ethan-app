@@ -8,17 +8,18 @@ All fonts are under the SIL Open Font License 1.1. The licence text is in `app/s
 
 | Font | Copyright | Used for |
 |---|---|---|
-| Inter | Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter) | Interface text |
+| Aurora Sans (cuts of Mona Sans at fixed widths and weights, renamed as the licence asks) | Copyright (c) 2022 The Mona Sans Project Authors (https://github.com/github/mona-sans), with Reserved Font Name "Mona" | Interface text and names |
 | Fredoka | Copyright 2016 The Fredoka Project Authors (https://github.com/hafontia/Fredoka-One) | Kids mode |
 | Abril Fatface | Copyright (c) 2011, TypeTogether (www.type-together.com), with Reserved Font Names "Abril" and "Abril Fatface" | Demo title logos |
 | Archivo Black | Copyright 2017 The Archivo Black Project Authors (https://github.com/Omnibus-Type/ArchivoBlack) | Demo title logos |
 | Bebas Neue | Copyright 2019 The Bebas Neue Project Authors (https://github.com/dharmatype/Bebas-Neue) | Demo title logos |
 | Cinzel | Copyright 2020 The Cinzel Project Authors (https://github.com/NDISCOVER/Cinzel) | Demo title logos |
-| DM Serif Display | Copyright 2014 - 2017 Adobe Systems Incorporated (http://www.adobe.com/), with Reserved Font Name 'Source'. Copyright 2019 Google LLC. | Demo title logos |
+| DM Serif Display | Copyright 2014 - 2017 Adobe Systems Incorporated (http://www.adobe.com/), with Reserved Font Name 'Source'. Copyright 2019 Google LLC. | Demo title logos, the Picture House look |
 | Fraunces | Copyright 2020 The Fraunces Project Authors (github.com/undercasetype/Fraunces) | Demo title logos |
 | Oswald | Copyright 2016 The Oswald Project Authors (https://github.com/googlefonts/OswaldFont) | Demo title logos |
-| Space Grotesk | Copyright 2020 The Space Grotesk Project Authors (https://github.com/floriankarsten/space-grotesk) | Demo title logos |
-| Syne | Copyright 2019 The Syne Project Authors (https://gitlab.com/bonjour-monde/fonderie/syne-typeface) | Demo title logos |
+| Space Grotesk | Copyright 2020 The Space Grotesk Project Authors (https://github.com/floriankarsten/space-grotesk) | Demo title logos, the Neon look |
+| Newsreader | Copyright 2020 The Newsreader Project Authors (http://github.com/productiontype/Newsreader) | The Picture House look |
+| Syne | Copyright 2019 The Syne Project Authors (https://gitlab.com/bonjour-monde/fonderie/syne-typeface) | Demo title logos, the Noir look |
 
 ## Libraries in the app
 

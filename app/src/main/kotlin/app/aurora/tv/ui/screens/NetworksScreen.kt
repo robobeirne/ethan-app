@@ -1,5 +1,6 @@
 package app.aurora.tv.ui.screens
 
+import app.aurora.tv.ui.components.CardRow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,7 +15,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -54,14 +54,17 @@ import app.aurora.tv.ui.components.Focusable
 import app.aurora.tv.ui.components.Gap
 import app.aurora.tv.ui.components.Icon
 import app.aurora.tv.ui.components.Icons
+import app.aurora.tv.ui.components.Art
 import app.aurora.tv.ui.components.Load
 import app.aurora.tv.ui.components.Spinner
+import app.aurora.tv.ui.components.fadeEdges
 import app.aurora.tv.ui.components.focusSoon
 import app.aurora.tv.ui.components.rememberLoader
 import app.aurora.tv.ui.nav.BrowseFilter
 import app.aurora.tv.ui.nav.LocalNav
 import app.aurora.tv.ui.nav.Route
 import app.aurora.tv.ui.theme.G
+import app.aurora.tv.ui.theme.tint
 import app.aurora.tv.ui.theme.T
 import app.aurora.tv.ui.theme.Type
 
@@ -91,7 +94,7 @@ fun StudiosScreen() {
             Load.Loading -> Centered { Spinner(36.dp) }
             is Load.Failed -> Centered { ErrorPanel(l.error, { loader.retry() }) }
             is Load.Ready ->
-                if (l.value.isEmpty()) Centered { EmptyNote("No studios yet", "Studios show once your server holds a film with a studio on record.") }
+                if (l.value.isEmpty()) app.aurora.tv.ui.components.EmptySpot("No studios yet", "Studios show once your server holds a film with a studio on record.", app.aurora.tv.ui.components.Icons.film)
                 else NetworksPage(l.value, "Studios", "Every studio your server holds films from. ${l.value.size} in all.") { nav.go(Route.Brand(it.filter())) }
         }
     }
@@ -113,7 +116,7 @@ fun NetworksScreen() {
             Load.Loading -> Centered { Spinner(36.dp) }
             is Load.Failed -> Centered { ErrorPanel(l.error, { loader.retry() }) }
             is Load.Ready ->
-                if (l.value.isEmpty()) Centered { EmptyNote("No networks yet", "Networks show once your server holds a series with a channel on record.") }
+                if (l.value.isEmpty()) app.aurora.tv.ui.components.EmptySpot("No networks yet", "Networks show once your server holds a series with a channel on record.", app.aurora.tv.ui.components.Icons.tv)
                 else NetworksPage(l.value) { nav.go(Route.Brand(it.filter())) }
         }
     }
@@ -131,16 +134,18 @@ fun NetworksPage(
     val start = remember { FocusRequester() }
     val target = last?.takeIf { n -> tiles.any { it.name == n } } ?: tiles.first().name
     val state = rememberLazyListState()
-    Column(Modifier.fillMaxSize().padding(top = G.safeTop + 2.dp)) {
-        MarqueeText(title, 50.sp, Modifier.padding(start = G.contentX))
+    // Room for a name on two lines and the count under it, at any size of letters.
+    val tall = 28.dp + 64.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
+    Column(Modifier.fillMaxSize().padding(top = G.safeTop + 8.dp)) {
+        MarqueeText(title, 40.sp, Modifier.padding(start = G.contentX))
         T(blurb, Type.body, Modifier.padding(start = G.contentX, end = G.safeX))
         Gap(h = 8.dp)
-        LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = 6.dp, bottom = 60.dp)) {
+        LazyColumn(Modifier.fillMaxSize().fadeEdges(bottom = 0.dp, list = state) { state.canScrollBackward }, state = state, contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = 8.dp, bottom = 60.dp)) {
             shelves.forEach { (shelf, list) ->
                 item(key = "head-${shelf.name}") { ShelfHeading(shelf, list.size) }
                 itemsIndexed(list.chunked(COLUMNS), key = { i, _ -> "${shelf.name}-$i" }) { _, row ->
-                    Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        row.forEach { t -> NetworkCard(t, Modifier.weight(1f).height(84.dp), if (t.name == target) start else null) { last = t.name; onOpen(t) } }
+                    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        row.forEach { t -> NetworkCard(t, Modifier.weight(1f).height(tall), if (t.name == target) start else null) { last = t.name; onOpen(t) } }
                         repeat(COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
@@ -156,16 +161,20 @@ private const val COLUMNS = 5
 private fun ShelfHeading(shelf: NetworkShelf, size: Int) {
     Row(Modifier.padding(top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
         T(shelf.title, Type.title)
-        Gap(w = 10.dp)
+        Gap(w = 12.dp)
         T("$size", Type.meta, Modifier.padding(bottom = 2.dp))
     }
 }
 
 /** One network: its colour, its name in the marquee face, and how many series it has here. */
 @Composable
-fun NetworkCard(tile: NetworkTile, modifier: Modifier, fr: FocusRequester? = null, nameSize: Int = 21, onFocus: (Boolean) -> Unit = {}, onClick: () -> Unit) =
+fun NetworkCard(tile: NetworkTile, modifier: Modifier, fr: FocusRequester? = null, nameSize: Int = 20, among: List<String> = emptyList(), onFocus: (Boolean) -> Unit = {}, onClick: () -> Unit) {
+    // A picture from one of its own titles stands behind the name.
+    val top = (rememberTileArt(tile.filter()) as? Load.Ready)?.value?.item
     BrandCard(tile.name, tile.tint, tile.holds(), if (tile.studio) Icons.film else if (tile.shelf == NetworkShelf.Streaming) Icons.play else Icons.tv,
-        modifier, fr, nameSize, tile.spoken(), tally = tile.count?.toString(), onFocus = onFocus, onClick = onClick)
+        modifier, fr, nameSize, tile.spoken(), tally = tile.count?.toString(),
+        art = top?.backdropUrl ?: top?.seriesBackdropUrl, among = among, onFocus = onFocus, onClick = onClick)
+}
 
 /** Where a brand's logo loads from, or null when its tile keeps the name in type: no logo known, logos off, or the demo. */
 @Composable
@@ -180,35 +189,43 @@ fun brandLogo(name: String): String? {
  * logo, with [tally], a bare count, beside the name where the page counts titles: the name
  * gets the width, and a screen reader still hears "41 series" from the tile's label. A brand with no logo keeps
  * its name in the marquee face over [caption], and so does a tile whose logo does not load:
- * the name stands in once the wait gets long, and stays if the load fails.
+ * the name stands in once the wait gets long, and stays if the load fails. Names that stand in one row, [among], share one size.
  */
 @Composable
 fun BrandCard(
     name: String, tint: Long, caption: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier, fr: FocusRequester? = null,
-    nameSize: Int = 21, spoken: String = name, tally: String? = null, onFocus: (Boolean) -> Unit = {}, onClick: () -> Unit,
+    nameSize: Int = 20, spoken: String = name, tally: String? = null, art: String? = null, among: List<String> = emptyList(), onFocus: (Boolean) -> Unit = {}, onClick: () -> Unit,
 ) {
-    val colour = Color(tint)
+    val colour = G.tint(Color(tint))
     val logo = brandLogo(name)
     var shown by remember(logo) { mutableStateOf(false) }
     var failed by remember(logo) { mutableStateOf(false) }
     var slow by remember(logo) { mutableStateOf(false) }
     if (logo != null) LaunchedEffect(logo) { delay(LOGO_WAIT); slow = true }
     val typed = logo == null || failed || (!shown && slow)
-    Focusable(onClick, modifier, shape = RoundedCornerShape(10.dp), scale = 1.05f, focusRequester = fr, onFocus = onFocus, label = spoken) {
+    Focusable(onClick, modifier, shape = RoundedCornerShape(G.rCard), scale = 1.05f, focusRequester = fr, onFocus = onFocus, label = spoken) {
         Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(colour.copy(alpha = 0.95f).compositeOver(Color.White.copy(alpha = 0.08f).compositeOver(Color.Black)), colour.copy(alpha = 0.45f).compositeOver(Color.Black)))))
-        if (typed) Icon(icon, 60.dp, Color.White.copy(alpha = 0.09f), Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-8).dp))
+        if (art != null) {
+            // The maker's colour lies over the picture, thin at the top and deep under the words.
+            Art(LocalGraph.current.catalog.imageUrl(art) ?: art, Modifier.fillMaxSize())
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+                0f to colour.copy(alpha = if (typed) 0.12f else 0.6f), 0.35f to colour.copy(alpha = if (typed) 0.3f else 0.72f),
+                1f to colour.copy(alpha = 0.55f).compositeOver(Color.Black).copy(alpha = 0.94f))))
+        }
+        if (typed && art == null) Icon(icon, 60.dp, Color.White.copy(alpha = 0.09f), Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-8).dp))
         if (logo != null && !failed) {
             val ctx = LocalContext.current
             val request = remember(logo) { ImageRequest.Builder(ctx).data(logo).crossfade(G.normal).build() }
-            val box = Modifier.fillMaxSize().padding(start = 26.dp, end = 26.dp, top = 13.dp, bottom = 31.dp)
+            val box = Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 32.dp)
             // The same mark in black, a touch lower: a white logo then holds on the palest tile.
             if (shown) AsyncImage(request, null, box.offset(y = 1.5.dp), contentScale = ContentScale.Fit, colorFilter = ColorFilter.tint(Color.Black.copy(alpha = 0.35f)))
             AsyncImage(request, null, box.testTag("logo:$name"), contentScale = ContentScale.Fit, onSuccess = { shown = true }, onError = { failed = true })
         }
-        if (typed) Column(Modifier.align(Alignment.BottomStart).padding(start = 11.dp, end = 10.dp, bottom = 8.dp)) {
-            MarqueeText(name, nameSize.sp, color = Color.White, maxLines = 2, shadow = true)
+        if (typed) Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
+            // The line under it is laid out first: a long name gets smaller and never pushes that line off the tile.
+            app.aurora.tv.ui.components.FitWords(name, listOf(nameSize.sp, 20.sp, 16.sp, 14.sp).distinct(), Modifier.weight(1f, fill = false), with = among)
             if (caption.isNotBlank()) T(caption, Type.caption, color = Color(0xD9FFFFFF), maxLines = 1)
-        } else Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 11.dp, end = 10.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
+        } else Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
             // A logo names the brand to those who know it. The name in type names it to everyone else.
             T(name, Type.caption, Modifier.weight(1f), color = Color.White, maxLines = 1)
             if (tally != null) { Gap(w = 8.dp); T(tally, Type.caption, color = Color(0xB3FFFFFF), maxLines = 1) }
@@ -227,20 +244,16 @@ private const val LOGO_WAIT = 450L
 fun NetworkRow(tiles: List<NetworkTile>, head: FocusRequester? = null, studios: Boolean = false, onAll: () -> Unit, onOpen: (NetworkTile) -> Unit) {
     val top = remember(tiles) { tiles.sortedWith(compareBy({ -(it.count ?: 0) }, { it.shelf.ordinal }, { it.name })).take(ROW_TILES) }
     Column {
-        Row(Modifier.padding(start = G.contentX, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
-            T(if (studios) STUDIO_ROW else NETWORK_ROW, Type.title)
-            Gap(w = 10.dp)
-            T("${tiles.size}", Type.meta, Modifier.padding(bottom = 2.dp))
-        }
-        LazyRow(contentPadding = PaddingValues(horizontal = G.contentX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
-            itemsIndexed(top, key = { _, it -> it.name }) { i, t -> app.aurora.tv.ui.components.TileSpot("networks|${t.name}") { NetworkCard(t, Modifier.size(190.dp, 106.dp), if (i == 0) head else null, nameSize = 24) { onOpen(t) } } }
+        T(if (studios) STUDIO_ROW else NETWORK_ROW, Type.title, Modifier.padding(start = G.contentX, bottom = 8.dp))
+        CardRow(contentPadding = PaddingValues(horizontal = G.contentX), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
+            itemsIndexed(top, key = { _, it -> it.name }) { i, t -> app.aurora.tv.ui.components.TileSpot("networks|${t.name}") { NetworkCard(t, Modifier.size(TILE_W, TILE_H), if (i == 0) head else null, nameSize = 20, among = top.map { it.name }) { onOpen(t) } } }
             item(key = "all-networks") {
-                app.aurora.tv.ui.components.TileSpot("networks|all") { Focusable(onAll, Modifier.size(190.dp, 106.dp), shape = RoundedCornerShape(10.dp), scale = 1.05f, label = "All ${tiles.size} ${if (studios) "studios" else "networks"}") {
+                app.aurora.tv.ui.components.TileSpot("networks|all") { Focusable(onAll, Modifier.size(TILE_W, TILE_H), shape = RoundedCornerShape(G.rCard), scale = 1.05f, label = "All ${tiles.size} ${if (studios) "studios" else "networks"}") {
                     Box(Modifier.fillMaxSize().background(G.surface))
-                    Column(Modifier.align(Alignment.BottomStart).padding(start = 11.dp, end = 10.dp, bottom = 8.dp)) {
+                    Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
                         Icon(Icons.grid, 18.dp, G.ink)
                         Gap(h = 4.dp)
-                        MarqueeText(if (studios) "All studios" else "All networks", 24.sp, maxLines = 1)
+                        app.aurora.tv.ui.components.FitLine(if (studios) "All studios" else "All networks", Type.marquee, listOf(20.sp, 16.sp), plain = Type.title)
                         T("${tiles.size} on shelves", Type.caption, maxLines = 1)
                     }
                 } }

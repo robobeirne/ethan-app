@@ -66,6 +66,8 @@ class TrackBTest {
     @OptIn(coil3.annotation.DelicateCoilApi::class)
     @Before fun setUp() {
         coil3.SingletonImageLoader.reset()
+        // An offer to undo from the test before would take this one's Menu key.
+        app.aurora.tv.ui.components.Undo.flush()
         app.aurora.tv.ui.components.loaderDispatcher = kotlinx.coroutines.Dispatchers.Main
         graph = (ApplicationProvider.getApplicationContext<AuroraApp>()).graph
         graph.enterDemo(true)
@@ -125,19 +127,18 @@ class TrackBTest {
         listOf(Tab.Search, Tab.Home, Tab.Films, Tab.Series, Tab.Kids, Tab.MyList, Tab.Settings, Tab.You).forEach { assertEquals(it, it.rail) }
     }
 
-    @Test fun theProfilesPageOpensOnSwitchProfile() {
-        val doors = youDoors(unread = 2, notifications = true, coming = "Lowtide S4:E1, tomorrow", festive = false, adventLine = null)
-        assertEquals(listOf("profile", "inbox", "coming", "lounge"), doors.map { it.key })
-        assertEquals(Route.Profiles, doors.first().route)
-        assertEquals("2 unread.", doors[1].line)
-        assertEquals("Next: Lowtide S4:E1, tomorrow.", doors[2].line)
+    @Test fun theProfilesPageHoldsThreeDoors() {
+        val doors = youDoors(unread = 2, notifications = true, coming = "Lowtide S4:E1, tomorrow", adventLine = null)
+        assertEquals(listOf("inbox", "coming", "lounge"), doors.map { it.key })
+        assertEquals("2 unread.", doors[0].line)
+        assertEquals("Next: Lowtide S4:E1, tomorrow.", doors[1].line)
     }
 
     @Test fun aServerWithoutNotificationsShowsNoDoorForThem() {
-        val doors = youDoors(unread = 0, notifications = false, coming = null, festive = true, adventLine = "Advent: door 12 is ready to open.")
-        assertEquals(listOf("profile", "coming", "lounge"), doors.map { it.key })
-        assertEquals("Advent: door 12 is ready to open.", doors.last().line)
-        assertEquals("New episodes and releases over the next 30 days.", doors[1].line)
+        val doors = youDoors(unread = 0, notifications = false, coming = null, adventLine = "Advent: door 12 is ready.")
+        assertEquals(listOf("coming", "lounge"), doors.map { it.key })
+        assertEquals("Advent: door 12 is ready.", doors.last().line)
+        assertEquals("New episodes and home releases.", doors[0].line)
     }
 
     @Test fun theNextThingOnTheCalendarIsSaidInAFewWords() {
@@ -200,7 +201,7 @@ class TrackBTest {
         val at = Lift.of(key)!!
         assertEquals("the page opens from the card's middle, across", focused.center.x / root.width, at.pivotFractionX, 0.03f)
         assertEquals("and down", focused.center.y / root.height, at.pivotFractionY, 0.03f)
-        assertTrue("to the right of the screen's first third: $at", at.pivotFractionX > 0.3f)
+        assertTrue("a card's place, not the screen's middle: $at", at.pivotFractionX < 0.45f)
         back()
         assertTrue("Back lands on Home: ${panes()}", "Home" in panes() && "Title page" !in panes())
         assertNull("the card's page is forgotten once it left", Lift.of(key))
@@ -259,7 +260,7 @@ class TrackBTest {
         show(Route.Main())
         // Down the page until focus stands in New on Your Server: right under its heading.
         fun onShelf(): androidx.compose.ui.geometry.Rect? {
-            val head = rule.onAllNodesWithText("New on Your Server").fetchSemanticsNodes().firstOrNull()?.boundsInRoot ?: return null
+            val head = rule.onAllNodesWithText("New on your server").fetchSemanticsNodes().firstOrNull()?.boundsInRoot ?: return null
             val card = rule.onAllNodes(androidx.compose.ui.test.isFocused()).fetchSemanticsNodes().firstOrNull()?.boundsInRoot ?: return null
             return card.takeIf { it.top >= head.top && it.top - head.bottom < 80f }
         }
@@ -295,23 +296,24 @@ class TrackBTest {
     @Test fun thePanelListsItsPartsAndOpensOneAtATime() {
         show(Route.Player(app.aurora.silo.PlayRequest("m3", startAt = 600.0)), 5000)
         keys(listOf(Key.Info), 1500)
-        listOf("Playback speed", "Picture", "Sleep timer", "Sound", "Stream").forEach { assertTrue("$it is a part", exact(it) == 1) }
-        assertTrue("focus starts on the speed in use: ${focusedLabel()}", focusedLabel() == "Normal")
+        listOf("Speed", "Voices", "Picture", "Sleep timer", "Stream").forEach { assertTrue("$it is a part", exact(it) == 1) }
+        assertTrue("focus starts on the parts: ${focusedLabel()}", focusedLabel().startsWith("Speed"))
         assertFalse("another part's choices wait until it is opened", has("End of film"))
-        // Normal is the third speed: Left walks the two slower ones, then reaches the list.
+        keys(listOf(Key.DirectionRight), 600)
+        assertTrue("Right is the speed in use: ${focusedLabel()}", focusedLabel().startsWith("Normal"))
+        keys(listOf(Key.DirectionUp), 600)
+        assertTrue("Up moves along the speeds: ${focusedLabel()}", focusedLabel().startsWith("0.75×"))
         keys(listOf(Key.DirectionLeft), 600)
-        assertEquals("Left moves along the speeds first", "0.75×", focusedLabel())
-        keys(listOf(Key.DirectionLeft, Key.DirectionLeft), 600)
-        assertTrue("Left reaches the list, on the open part: ${focusedLabel()}", focusedLabel().startsWith("Playback speed"))
-        keys(listOf(Key.DirectionDown), 800)
-        assertTrue("Down moves to the next part: ${focusedLabel()}", focusedLabel().startsWith("Picture"))
-        assertTrue("and its choices show", has("The whole picture"))
+        assertTrue("Left returns to the open part's name: ${focusedLabel()}", focusedLabel().startsWith("Speed"))
+        keys(listOf(Key.DirectionDown, Key.DirectionDown), 800)
+        assertTrue("Down moves along the parts: ${focusedLabel()}", focusedLabel().startsWith("Picture"))
+        assertTrue("and their choices show", has("The whole picture"))
         assertFalse("the speeds made way", has("2.5×"))
         snap("226-playback-parts")
         keys(listOf(Key.DirectionRight), 600)
-        assertEquals("Right lands on the choice in use", "Fit", focusedLabel())
-        keys(listOf(Key.DirectionDown), 600)
-        assertEquals("Down from a choice goes nowhere: no other part opens by accident", "Fit", focusedLabel())
+        assertTrue("Right lands on the choice in use: ${focusedLabel()}", focusedLabel().startsWith("Fit"))
+        keys(listOf(Key.DirectionRight), 600)
+        assertTrue("Right from a choice goes nowhere: no other part opens by accident: ${focusedLabel()}", focusedLabel().startsWith("Fit"))
         keys(listOf(Key.DirectionLeft), 600)
         assertTrue("Left returns to the part's name: ${focusedLabel()}", focusedLabel().startsWith("Picture"))
     }
@@ -323,8 +325,12 @@ class TrackBTest {
         openRail()
         assertTrue("the side menu holds focus: ${focusedLabel()}", focusedLabel().startsWith("Home"))
         listOf("Search", "Home", "Films", "Series", "Kids", "My List", "Settings").forEach { assertTrue("$it is on the rail", exact(it) >= 1) }
-        listOf("Categories", "Coming Up", "Lounge", "Notifications").forEach { assertEquals("$it left the rail", 0, exact(it)) }
-        assertTrue("the profile's row says what waits behind it: ${focusedLabel()}", has("unread") || has("You and the Lounge"))
+        listOf("Coming Up", "Lounge", "Notifications").forEach { assertEquals("$it left the rail", 0, exact(it)) }
+        // Categories is a word at the top of Home, right of the open menu, and no row of the menu itself.
+        val words = rule.onAllNodesWithText("Categories").fetchSemanticsNodes().map { it.boundsInRoot.left }
+        val menu = rule.onAllNodesWithText("International").fetchSemanticsNodes().maxOf { it.boundsInRoot.right }
+        assertTrue("Categories left the rail: $words, the menu ends at $menu", words.isNotEmpty() && words.all { it > menu })
+        assertTrue("the profile's row says what waits behind it: ${focusedLabel()}", has("unread") || has("Coming Up"))
         snap("221-rail-six")
     }
 
@@ -334,14 +340,14 @@ class TrackBTest {
         // Home is the second item under the profile's row.
         keys(listOf(Key.DirectionUp, Key.DirectionUp, Key.DirectionCenter))
         assertTrue("You is on screen: ${panes()}", "You" in panes())
-        listOf("SWITCH PROFILE", "NOTIFICATIONS", "COMING UP", "THE LOUNGE").forEach { assertEquals("$it is a door", 1, exact(it)) }
-        assertTrue("focus sits on Switch profile: ${focusedLabel()}", focusedLabel().startsWith("Switch profile"))
+        listOf("Notifications", "Coming Up", "The Lounge").forEach { assertEquals("$it is a door", 1, exact(it)) }
+        assertTrue("focus waits on the first door, not on another person: ${focusedLabel()}", focusedLabel().startsWith("Notifications"))
         snap("222-you")
     }
 
     @Test fun theLoungeIsOneDoorAwayAndBackLandsOnItsDoor() {
         show(Route.Main(Tab.You))
-        rule.onNodeWithText("THE LOUNGE").performClick(); settle(2500)
+        rule.onNodeWithText("The Lounge").performClick(); settle(2500)
         assertTrue("the Lounge opened: ${panes()}", "The Lounge" in panes())
         assertTrue(has("Movie Night"))
         back()
@@ -351,11 +357,11 @@ class TrackBTest {
 
     @Test fun notificationsAndTheCalendarOpenFromTheirDoors() {
         show(Route.Main(Tab.You))
-        rule.onNodeWithText("NOTIFICATIONS").performClick(); settle(2500)
+        rule.onNodeWithText("Notifications").performClick(); settle(2500)
         assertTrue("${panes()}", "Notifications" in panes())
         assertTrue(has("New episode of"))
         back()
-        rule.onNodeWithText("COMING UP").performClick(); settle(2500)
+        rule.onNodeWithText("Coming Up").performClick(); settle(2500)
         assertTrue("${panes()}", "Coming Up" in panes())
         assertTrue(has("Shows you watch"))
     }

@@ -164,6 +164,49 @@ class KidsTest {
         assertEquals("Fernhill", KidsCatalog(demo) { KidsLevel.Kids }.item(fern.id).title)
     }
 
+    @Test fun thePlayerIsRefusedABlockedTitleToo() = runTest {
+        val demo = DemoCatalog(latencyMs = 0)
+        val wolf = demo.search("Wolfsbane").first()
+        try { KidsCatalog(demo) { KidsLevel.Older }.watch(wolf.id); fail("a horror film played in Kids mode") } catch (e: SiloException) { assertEquals(403, e.status) }
+        val fern = demo.search("Fernhill").first()
+        assertEquals(fern.id, KidsCatalog(demo) { KidsLevel.Kids }.watch(fern.id).id)
+    }
+
+    /** A server that shuffles these titles in this order and knows nothing of Kids mode. */
+    private class Shuffling(ratings: List<String>) : app.aurora.silo.Catalog by DemoCatalog(latencyMs = 0) {
+        val order = ratings.mapIndexed { i, r -> Item("k$i", type = "movie", title = "K$i", contentRating = r, genres = listOf("Animation")) }.toMutableList()
+        var calls = 0
+        private fun now() = app.aurora.silo.Shuffle("sh1", app.aurora.silo.ShuffleScope("library", "L1"), order[0], order.getOrElse(1) { order[0] }).also { calls++ }
+        override suspend fun startShuffle(kind: String, id: String) = now()
+        override suspend fun shuffle(id: String) = now()
+        override suspend fun advanceShuffle(id: String, from: String): app.aurora.silo.Shuffle { if (order[0].id == from && order.size > 1) order.add(order.removeAt(0)); return now() }
+        override suspend fun skipShuffle(id: String, next: String): app.aurora.silo.Shuffle { if (order.size > 2 && order[1].id == next) order.add(order.removeAt(1)); return now() }
+    }
+
+    @Test fun aShufflePlaysOnlyWhatAChildMaySee() = runTest {
+        val server = Shuffling(listOf("18", "15", "U", "18", "15", "PG", "18"))
+        val kids = KidsCatalog(server) { KidsLevel.Kids }
+        var s = kids.startShuffle("library", "L1")
+        assertEquals("k2", s.current.id); assertEquals("k5", s.next.id)
+        repeat(6) { s = kids.advanceShuffle(s.id, s.current.id); assertTrue("${s.current}, ${s.next}", Kids.suits(s.current, KidsLevel.Kids) && Kids.suits(s.next, KidsLevel.Kids)) }
+        s = kids.skipShuffle(s.id, s.next.id); assertTrue(Kids.suits(s.next, KidsLevel.Kids))
+        // One suitable title in a library: it plays, and nothing is named after it.
+        KidsCatalog(Shuffling(listOf("18", "U", "15", "18"))) { KidsLevel.Kids }.startShuffle("library", "L1").let { assertEquals("k1", it.current.id); assertEquals("k1", it.next.id) }
+        // None at all: the same answer as an empty library, after a set number of asks.
+        val none = Shuffling(List(8) { "18" })
+        try { KidsCatalog(none) { KidsLevel.Kids }.startShuffle("library", "L1"); fail("a grown-up's film was picked") } catch (e: SiloException) { assertEquals(409, e.status) }
+        assertTrue("${none.calls}", none.calls < 60)
+    }
+
+    @Test fun aCollectionShowsAChildOnlyWhatSuits() = runTest {
+        val server = object : app.aurora.silo.Catalog by DemoCatalog(latencyMs = 0) {
+            override suspend fun itemCollections(id: String) = app.aurora.silo.ItemCollections(listOf(app.aurora.silo.Collection("c1", "Winter")),
+                listOf("18", "U", "15").mapIndexed { i, r -> Item("k$i", type = "movie", title = "K$i", contentRating = r, genres = listOf("Animation")) })
+        }
+        val seen = KidsCatalog(server) { KidsLevel.Kids }.itemCollections("m0")
+        assertEquals(listOf("k1"), seen.previewItems.map { it.id }); assertEquals("the collection keeps its name", 1, seen.items.size)
+    }
+
     @Test fun theCountFollowsWhatIsShown() = runTest {
         val demo = DemoCatalog(latencyMs = 0).also { it.family = true }
         val kids = KidsCatalog(demo) { KidsLevel.Kids }
@@ -186,5 +229,14 @@ class KidsTest {
         assertEquals(rows.size, rows.map { it.id }.toSet().size)
         assertTrue(rows.map { it.title }.containsAll(listOf("Cartoons", "Funny films", "Series")))
         assertTrue(rows.all { it.query.limit <= 24 })
+    }
+
+    @Test fun anElevenYearOldGetsRowsOfTheirOwn() {
+        val rows = Kids.homeRows(KidsLevel.Older)
+        assertEquals(rows.size, rows.map { it.id }.toSet().size)
+        assertTrue(rows.map { it.title }.containsAll(listOf("Superheroes", "Anime series", "Football and sport", "Music and dance", "New series")))
+        assertTrue("no words of a small child", rows.none { it.title in listOf("Cartoons", "Funny films", "Sing along", "Magic and make-believe") })
+        assertTrue(rows.all { it.query.limit <= 24 })
+        assertEquals(Kids.homeRows(), Kids.homeRows(KidsLevel.Little)); assertEquals(Kids.homeRows(), Kids.homeRows(KidsLevel.Kids))
     }
 }

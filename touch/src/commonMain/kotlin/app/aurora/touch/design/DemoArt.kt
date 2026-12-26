@@ -1,5 +1,9 @@
 package app.aurora.touch.design
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -62,12 +66,16 @@ fun DemoArt(spec: String, modifier: Modifier = Modifier, scale: ContentScale = C
     val kind = parts.getOrElse(0) { "backdrop" }
     val seed = parts.getOrElse(1) { "0" }.toIntOrNull() ?: 0
     val title = parts.getOrElse(2) { "" }
-    if (kind == "logo") { DemoLogo(title, modifier, alignLeft = true); return }
+    if (kind == "logo") { DemoLogo(title, modifier, TextAlign.Start); return }
     val key = "$kind/$seed"
-    val bmp by produceState(DemoScenes.cached(key), key) {
+    // Each picture has its own state: without that a place that goes from one film to the next kept the first one's picture.
+    val bmp by androidx.compose.runtime.key(key) { produceState(DemoScenes.cached(key), key) {
         // A picture that cannot be drawn (no memory for it) leaves the grade's flat colour in its place.
-        if (value == null) value = withContext(Dispatchers.Default) { runCatching { DemoScenes.draw(kind, seed) }.getOrNull() }?.also { DemoScenes.keep(key, it) }
-    }
+        if (value == null) {
+            DemoScenes.drawing++
+            try { value = withContext(Dispatchers.Default) { runCatching { DemoScenes.draw(kind, seed) }.getOrNull() }?.also { DemoScenes.keep(key, it) } } finally { DemoScenes.drawing-- }
+        }
+    } }
     Box(modifier) {
         val b = bmp
         if (b == null) Box(Modifier.fillMaxSize().background(Color(DemoScenes.ground(kind, seed))))
@@ -82,14 +90,14 @@ private fun PosterTitle(title: String) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val w = maxWidth; val h = maxHeight
         Box(Modifier.offset(x = w * 0.072f, y = h * 0.627f).size(w * 0.856f, h * 0.24f)) {
-            DemoLogo(title, Modifier.fillMaxSize(), alignLeft = false)
+            DemoLogo(title, Modifier.fillMaxSize(), TextAlign.Center)
         }
     }
 }
 
 /** A title set as a film logo: typeface, case, spacing, colour and rule all follow the title. */
 @Composable
-fun DemoLogo(title: String, modifier: Modifier = Modifier, alignLeft: Boolean = true) {
+fun DemoLogo(title: String, modifier: Modifier = Modifier, side: TextAlign = TextAlign.Start) {
     val t = DemoScenes.treatment(title)
     val family = demoFamily(t.font)
     val text = if (t.upper) title.uppercase() else title
@@ -97,22 +105,27 @@ fun DemoLogo(title: String, modifier: Modifier = Modifier, alignLeft: Boolean = 
     val pre = if (main != text) text.substringBefore(": ") else null
     val lines = DemoScenes.wrap(main, t.maxChars)
     val colour = Color(t.color)
-    val align = if (alignLeft) TextAlign.Start else TextAlign.Center
-    val shadow = Shadow(Color(0x99000000), Offset(0f, 2f), 6f)
-    BoxWithConstraints(modifier, contentAlignment = if (alignLeft) Alignment.BottomStart else Alignment.BottomCenter) {
+    val alignLeft = side == TextAlign.Start
+    val shadow = if (LocalPrint.current) null else Shadow(Color(0x99000000), Offset(0f, 2f), 6f)
+    BoxWithConstraints(modifier, contentAlignment = when (side) { TextAlign.Start -> Alignment.BottomStart; TextAlign.End -> Alignment.BottomEnd; else -> Alignment.BottomCenter }) {
         val d = LocalDensity.current
+        val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+        var air by remember(title) { mutableStateOf(0f) }
         val boxH = with(d) { maxHeight.toPx() }
         val preH = if (pre != null) boxH * 0.2f else 0f
         val top = with(d) { ((boxH - preH) / lines.size * 0.92f).toSp() }
-        Column(horizontalAlignment = if (alignLeft) Alignment.Start else Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+        Column(horizontalAlignment = when (side) { TextAlign.Start -> Alignment.Start; TextAlign.End -> Alignment.End; else -> Alignment.CenterHorizontally }, modifier = Modifier.fillMaxWidth()) {
             if (pre != null) BasicText(
                 pre.uppercase(), maxLines = 1,
-                style = TextStyle(color = colour, fontFamily = family, letterSpacing = 0.3.em, shadow = shadow, textAlign = align),
+                style = TextStyle(color = colour, fontFamily = family, letterSpacing = 0.3.em, shadow = shadow, textAlign = side),
                 autoSize = TextAutoSize.StepBased(5.sp, with(d) { (preH * 0.7f).toSp() }, 0.5.sp),
             )
             BasicText(
                 lines.joinToString("\n"), maxLines = lines.size,
-                style = TextStyle(color = colour, fontFamily = family, letterSpacing = t.spacing.em, lineHeight = 0.98.em, shadow = shadow, textAlign = align),
+                style = TextStyle(color = colour, fontFamily = family, letterSpacing = t.spacing.em, lineHeight = 0.98.em, shadow = shadow, textAlign = side),
+                // What is seen of the letters begins on the margin, not the box a font draws round them.
+                modifier = Modifier.graphicsLayer { translationX = -air },
+                onTextLayout = { r -> val s = r.layoutInput.style; val z = s.fontSize.value * r.layoutInput.density.run { density * fontScale }; air = if (alignLeft) lines.minOf { Ink.of(it, s, measurer).left } * z else 0f },
                 autoSize = TextAutoSize.StepBased(6.sp, if (top.value < 6f) 6.sp else top, 0.5.sp),
             )
             if (t.rule) Box(Modifier.padding(top = 3.dp).fillMaxWidth(if (alignLeft) 0.3f else 0.4f).height(2.dp).background(colour))
@@ -123,11 +136,14 @@ fun DemoLogo(title: String, modifier: Modifier = Modifier, alignLeft: Boolean = 
 @Composable
 private fun demoFamily(i: Int): FontFamily {
     val f = LocalFaces.current ?: return FontFamily.Default
-    return f.demo.getOrElse(i) { f.inter }
+    return f.demo.getOrElse(i) { f.letters }
 }
 
 /** The scenes, ported line by line from the TV's DemoArtFetcher. Same seed, same picture. */
 object DemoScenes {
+    /** How many pictures are being drawn now. Counted on the main thread; a test waits for none before it takes a picture. */
+    var drawing = 0
+
     private const val MOTIFS = 8
     private const val KEEP = 36
 
@@ -150,6 +166,26 @@ object DemoScenes {
         else -> scene(1280, 720, seed)
     }
 
+    private val seen = app.aurora.silo.SharedMap<String, app.aurora.touch.Seen>(64)
+    private fun keyOf(spec: String) = spec.removePrefix("demo:").split('/', limit = 3).take(2).joinToString("/")
+    fun known(spec: String): app.aurora.touch.Seen? = seen[keyOf(spec)]
+
+    /** What a real picture's samples would say of this scene: read from the drawing itself. Off the main thread. */
+    fun see(spec: String): app.aurora.touch.Seen? {
+        val key = keyOf(spec); val kind = key.substringBefore('/'); val seed = key.substringAfter('/', "").toIntOrNull() ?: return null
+        if (kind == "logo") return null
+        val bmp = cached(key) ?: draw(kind, seed).also { keep(key, it) }
+        val row = IntArray(bmp.width); val w = Subject.W; val h = Subject.H
+        // Each place is the mean of a few points in it, as a picture made small would be.
+        val r = IntArray(w * h); val g = IntArray(w * h); val b = IntArray(w * h); val n = IntArray(w * h)
+        for (y in 0 until h * 4) {
+            bmp.readPixels(row, 0, (y * 2 + 1) * bmp.height / (h * 8), bmp.width, 1)
+            for (x in 0 until w * 4) { val c = row[(x * 2 + 1) * bmp.width / (w * 8)]; val i = y / 4 * w + x / 4; r[i] += c shr 16 and 0xFF; g[i] += c shr 8 and 0xFF; b[i] += c and 0xFF; n[i]++ }
+        }
+        val px = IntArray(w * h) { i -> (0xFF shl 24) or (r[i] / n[i] shl 16) or (g[i] / n[i] shl 8) or (b[i] / n[i]) }
+        return app.aurora.touch.Seen(mood(spec)?.let { Color(it) }, subject(spec), Subject.map(px)).also { seen[key] = it }
+    }
+
     /** The light of a scene's grade, for the aurora to follow. Null for a logo or a bad spec. */
     fun mood(spec: String): Int? {
         val p = spec.removePrefix("demo:").split('/', limit = 3)
@@ -160,6 +196,16 @@ object DemoScenes {
             "poster" -> GRADES[((seed + 2) * 5 + 3).mod(GRADES.size)].glow
             else -> GRADES[(seed * 5 + 3).mod(GRADES.size)].glow
         }
+    }
+
+    /** Where the thing a backdrop is of stands, in shares of it: the figure, the planet, the sun. Null for a scene without one. */
+    fun subject(spec: String): Offset? {
+        val p = spec.removePrefix("demo:").split('/', limit = 3)
+        val seed = p.getOrNull(1)?.toIntOrNull() ?: return null
+        if (p[0] != "backdrop") return null
+        val rnd = JavaRandom(seed * 7919L + 17)
+        val sx = 0.45f + rnd.nextFloat() * 0.35f; val sy = 0.28f + rnd.nextFloat() * 0.18f
+        return when (seed.mod(MOTIFS)) { 0, 4 -> Offset(sx, sy); 1 -> Offset(sx, sy * 0.8f); 5 -> Offset(0.66f, 0.42f); 6 -> Offset(0.62f, 0.36f); 7 -> Offset(0.42f, 0.70f); else -> null }
     }
 
     /** A colour to stand in while the scene draws: the grade's sky. */

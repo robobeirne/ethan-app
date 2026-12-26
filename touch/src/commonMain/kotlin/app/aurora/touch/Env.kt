@@ -31,10 +31,26 @@ interface TouchEnv {
     /** The app's version, for the More page. */
     val version: String
 
-    val catalog: Catalog get() = if (demo) demoCatalog else silo
+    /** What every screen reads. In Kids mode each list has been through the age check first. */
+    val catalog: Catalog get() = KidsMode.over(if (demo) demoCatalog else silo)
 
     /** Small things this device keeps between launches: the Lounge's scores and doors, the look. */
     val keep: Keep get() = Keep.Memory
+
+    /** The player can go on in a small window over other apps. */
+    val smallWindow: Boolean get() = false
+    /** Whether this player stops to ask "Still watching?" after some episodes nobody touched. */
+    val asksStill: Boolean get() = false
+    /** The player has the Louder voices effect. */
+    val louderVoices: Boolean get() = false
+    /** The player answers touches on its picture: two taps, a hold, a slide, a pinch. */
+    val pictureTouches: Boolean get() = false
+
+    /**
+     * Asks for the device's own screen lock, by finger, face or code, and runs what it is given once that opens.
+     * Null where the device has none set or the app cannot ask for it: then a sum stands in its place.
+     */
+    fun deviceLock(): ((() -> Unit) -> Unit)? = null
 
     /** The titles kept on this device. Null where the app has no downloads. */
     val offline: OfflineLibrary? get() = null

@@ -1,5 +1,8 @@
 package app.aurora.tv.ui.screens
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import kotlinx.datetime.toKotlinLocalDate
 import kotlinx.datetime.toKotlinTimeZone
 
@@ -18,8 +21,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.size
+import app.aurora.tv.ui.components.CardRow
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,6 +51,7 @@ import app.aurora.silo.lounge.Badges
 import app.aurora.silo.lounge.plays
 import app.aurora.tv.Graph
 import app.aurora.tv.LocalGraph
+import app.aurora.tv.ui.components.asideFromWords
 import app.aurora.tv.ui.components.Art
 import app.aurora.tv.ui.components.Focusable
 import app.aurora.tv.ui.components.Gap
@@ -53,6 +63,7 @@ import app.aurora.tv.ui.components.value
 import app.aurora.tv.ui.nav.LocalNav
 import app.aurora.tv.ui.nav.Route
 import app.aurora.tv.ui.theme.G
+import app.aurora.tv.ui.theme.tint as asShown
 import app.aurora.tv.ui.theme.Motion
 import app.aurora.tv.ui.theme.T
 import app.aurora.tv.ui.theme.Today
@@ -65,7 +76,7 @@ import kotlin.math.sin
 @Composable
 fun MarqueeText(
     text: String, size: TextUnit, modifier: Modifier = Modifier, color: Color = G.ink, maxLines: Int = 1, shadow: Boolean = false, align: TextAlign? = null,
-) = T(text.uppercase(), Type.marquee.copy(lineHeight = size * 1.02f), modifier, color = color, size = size, maxLines = maxLines, shadow = shadow, align = align)
+) = T(text, Type.marquee.copy(lineHeight = size * 1.02f), modifier, color = color, size = size, maxLines = maxLines, shadow = shadow, align = align)
 
 /** True while the profile wants seasonal touches and it is December. */
 fun festive(graph: Graph): Boolean = graph.settings.seasonal && Advent.inSeason(Today.date.toKotlinLocalDate())
@@ -73,10 +84,11 @@ fun festive(graph: Graph): Boolean = graph.settings.seasonal && Advent.inSeason(
 /**
  * Snow over a page: a few dozen flakes that fall and drift. Each falls a whole number of
  * screens in one turn of the clock, so the loop has no seam. With reduced motion the flakes
- * hang still.
+ * hang still. In [clear], a part of the page given in fractions of it, words stand: no flake
+ * is drawn there, and those beside it fade as they near it.
  */
 @Composable
-fun Snow(modifier: Modifier = Modifier.fillMaxSize(), flakes: Int = 46) {
+fun Snow(modifier: Modifier = Modifier.fillMaxSize(), flakes: Int = 46, clear: androidx.compose.ui.geometry.Rect? = null) {
     val t = if (Motion.reduced) remember { mutableFloatStateOf(0.37f) }
     else rememberInfiniteTransition(label = "snow").animateFloat(0f, 1f, infiniteRepeatable(tween(26_000, easing = LinearEasing)), label = "fall")
     val seeds = remember(flakes) {
@@ -88,7 +100,13 @@ fun Snow(modifier: Modifier = Modifier.fillMaxSize(), flakes: Int = 46) {
         for (s in seeds) {
             val y = ((s[1] + p * s[2]) % 1f) * (size.height + 24f) - 12f
             val x = (s[0] + 0.012f * sin(p * 2 * PI.toFloat() * s[2] + s[4] * 6.28f)) * size.width
-            drawCircle(Color.White.copy(alpha = 0.22f + 0.4f * s[4]), radius = s[3].dp.toPx(), center = Offset(x, y))
+            // How far outside the quiet part the flake is, up to a twelfth of the page.
+            val out = if (clear == null) 1f else (maxOf(clear.left - x / size.width, x / size.width - clear.right, clear.top - y / size.height, y / size.height - clear.bottom) * 12f).coerceIn(0f, 1f)
+            // A flake is a soft light with no edge. A hard dot reads as dust on the glass.
+            val c = Offset(x, y); val r = s[3].dp.toPx() * 2.6f; var a = (0.3f + 0.45f * s[4]) * out
+            // The last of its fall it melts away: no flake is cut by an edge.
+            a *= ((size.height - y) / size.height * 6f).coerceIn(0f, 1f)
+            if (out > 0f) drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(0f to Color.White.copy(alpha = a), 0.35f to Color.White.copy(alpha = a * 0.7f), 1f to Color.Transparent, center = c, radius = r), r, c)
         }
     }
 }
@@ -96,8 +114,8 @@ fun Snow(modifier: Modifier = Modifier.fillMaxSize(), flakes: Int = 46) {
 /** A bar that fills in [tint]: the Lounge's progress line, in a saga's or a badge's own colour. */
 @Composable
 fun TintBar(fraction: Float, tint: Color, modifier: Modifier = Modifier) {
-    Box(modifier.height(4.dp).background(Color(0x33FFFFFF), RoundedCornerShape(2.dp))) {
-        Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).height(4.dp).background(tint, RoundedCornerShape(2.dp)))
+    Box(modifier.height(4.dp).background(G.fill(0.2f), CircleShape)) {
+        Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).height(4.dp).background(tint, CircleShape))
     }
 }
 
@@ -122,21 +140,21 @@ fun LoungeTab() {
     val doors = remember { HashMap<String, FocusRequester>() }
 
     val sagaLine = when {
-        roads == null -> "Finding the roads on your server"
-        roads.isEmpty() -> "A saga shows once your server holds two of its titles"
-        else -> roads.firstOrNull { it.started && !it.complete }?.let { "${it.saga.name}: ${it.watched} of ${it.owned} watched" }
+        roads == null -> "Finding your sagas"
+        roads.isEmpty() -> "Needs two films of one saga"
+        else -> roads.firstOrNull { it.started && !it.complete }?.let { "${it.saga.name}, ${it.watched} of ${it.owned}" }
             ?: if (roads.size == 1) "1 road to follow" else "${roads.size} roads to follow"
     }
     val directorLine = when {
         directors == null -> "Finding your directors"
-        directors.isEmpty() -> "A director shows once your server holds two of their films"
-        else -> directors.firstOrNull { it.started && !it.complete }?.let { "${it.saga.name}: ${it.watched} of ${it.owned} watched" }
+        directors.isEmpty() -> "Needs two films by one director"
+        else -> directors.firstOrNull { it.started && !it.complete }?.let { "${it.saga.name}, ${it.watched} of ${it.owned}" }
             ?: if (directors.size == 1) "1 director to follow" else "${directors.size} directors to follow"
     }
     val actors = graph.lounge.actorsNow()
-    val actorLine = actors?.firstOrNull { it.started && !it.complete }?.let { "${it.saga.name}: ${it.watched} of ${it.owned} watched" }
+    val actorLine = actors?.firstOrNull { it.started && !it.complete }?.let { "${it.saga.name}, ${it.watched} of ${it.owned}" }
         ?: actors?.takeIf { it.isNotEmpty() }?.let { if (it.size == 1) "1 actor to follow" else "${it.size} actors to follow" }
-        ?: "The films of the faces you know, in order"
+        ?: "The faces you know"
     val year = today.year
     val yearCount = history?.let { h -> plays(h, ZoneId.systemDefault().toKotlinTimeZone()).count { it.at.year == year } }
     val yearLine = when (yearCount) { null -> "$year so far"; 0 -> "Nothing watched in $year yet"; 1 -> "1 title so far in $year"; else -> "$yearCount titles so far in $year" }
@@ -145,71 +163,113 @@ fun LoungeTab() {
     val opened = Advent.opened(graph.settings.adventOpened, year)
     val adventLine = when {
         day >= Advent.DOORS && opened.size >= Advent.DOORS -> "Every door is open"
-        day !in opened -> "Door $day is ready to open"
-        else -> "Door $day is open. ${opened.size} of ${Advent.DOORS} opened."
+        day !in opened -> "Door $day is ready"
+        else -> "${opened.size} of ${Advent.DOORS} doors open"
     }
 
-    class Tile(val name: String, val line: String, val icon: ImageVector, val tint: Color, val art: String?, val go: () -> Unit)
+    class Tile(val name: String, val line: String, val art: String?, val go: () -> Unit)
     val channels = rememberLoader("lounge-channels" to (graph.store.profile?.id to graph.demo)) { graph.lounge.channels() }.load.value
     val onAir = channels?.firstOrNull()?.let { graph.lounge.tune(it) }
     val channelLine = when {
         channels == null -> "Your films, on air"
-        channels.isEmpty() -> "Channels fill once you hold six films of a kind"
-        onAir != null -> "On ${onAir.channel.name} now: ${onAir.now.item.title}"
+        channels.isEmpty() -> "Needs six films of a kind"
+        onAir != null -> "Now: ${onAir.now.item.title}"
         else -> "${channels.size} channels on air"
     }
     val best = graph.settings.quizBest
     val tiles = buildList {
-        add(Tile("Sagas", sagaLine, Icons.road, Color(0xFF2D9CDB), roads?.firstOrNull()?.let { (it.next ?: it.stops.firstOrNull { s -> s.owned })?.item?.backdropUrl }) { nav.go(Route.Sagas) })
-        add(Tile("Directors", directorLine, Icons.reel, Color(0xFFC8A951), directors?.firstOrNull()?.let { (it.next ?: it.stops.firstOrNull { s -> s.owned })?.item?.backdropUrl }) { nav.go(Route.Directors) })
-        add(Tile("Actors", actorLine, Icons.star, Color(0xFFEF6C00), actors?.firstOrNull()?.let { (it.next ?: it.stops.firstOrNull { s -> s.owned })?.item?.backdropUrl }) { nav.go(Route.Actors) })
-        add(Tile("Channels", channelLine, Icons.tv, Color(0xFFEB5757), onAir?.now?.item?.backdropUrl) { nav.go(Route.Channels) })
-        add(Tile("Movie Night", "Eight films. Seven matches. One winner.", Icons.trophy, Color(0xFFF2994A), null) { nav.go(Route.MovieNight) })
-        add(Tile("Quiz Night", if (best > 0) "Ten questions. Your best: $best" else "Ten questions about your own films", Icons.bolt, Color(0xFF2D9CDB), null) { nav.go(Route.Quiz) })
-        add(Tile("Blind Ticket", "A film picked for you, its name kept back", Icons.ticket, Color(0xFFB3261E), null) { nav.go(Route.BlindTicket) })
-        add(Tile("Time Machine", "Your library as it stood in any year", Icons.clock, Color(0xFFF2B36B), null) { nav.go(Route.TimeMachine) })
-        if (Advent.inSeason(today.toKotlinLocalDate())) add(Tile("Advent Calendar", adventLine, Icons.gift, Color(0xFFC62828), null) { nav.go(Route.Advent) })
-        add(Tile("Your $year", yearLine, Icons.star, Color(0xFF9B51E0), history?.firstOrNull()?.let { it.backdropUrl ?: it.seriesBackdropUrl }) { nav.go(Route.YearReview) })
-        add(Tile("Badges", badgeLine, Icons.crown, Color(0xFFF2C94C), null) { nav.go(Route.Badges) })
-        add(Tile("Can't Decide?", "One pick at a time, in your taste", Icons.sparkle, Color(0xFF27AE60), null) { nav.go(Route.WatchTonight) })
+        add(Tile("Sagas", sagaLine, roads?.firstOrNull()?.let { (it.next ?: it.stops.firstOrNull { s -> s.owned })?.item?.backdropUrl }) { nav.go(Route.Sagas) })
+        add(Tile("Directors", directorLine, directors?.firstOrNull()?.let { (it.next ?: it.stops.firstOrNull { s -> s.owned })?.item?.backdropUrl }) { nav.go(Route.Directors) })
+        add(Tile("Actors", actorLine, actors?.firstOrNull()?.let { (it.next ?: it.stops.firstOrNull { s -> s.owned })?.item?.backdropUrl }) { nav.go(Route.Actors) })
+        add(Tile("Channels", channelLine, onAir?.now?.item?.backdropUrl) { nav.go(Route.Channels) })
+        add(Tile("Movie Night", "Eight in, one wins", null) { nav.go(Route.MovieNight) })
+        add(Tile("Quiz Night", if (best > 0) "Your best: $best" else "Ten questions", null) { nav.go(Route.Quiz) })
+        add(Tile("Blind Ticket", "A film, unnamed", null) { nav.go(Route.BlindTicket) })
+        add(Tile("Time Machine", "Films of any year", null) { nav.go(Route.TimeMachine) })
+        if (Advent.inSeason(today.toKotlinLocalDate())) add(Tile("Advent Calendar", adventLine, null) { nav.go(Route.Advent) })
+        add(Tile("Your $year", yearLine, history?.firstOrNull()?.let { it.backdropUrl ?: it.seriesBackdropUrl }) { nav.go(Route.YearReview) })
+        add(Tile("Badges", badgeLine, null) { nav.go(Route.Badges) })
+        add(Tile("Can’t Decide?", "One pick at a time", null) { nav.go(Route.WatchTonight) })
     }
 
+    // Every tile hangs a picture from this library. The ones with none of their own share out what was watched
+    // lately and what stands on Home, and no picture hangs twice while there are enough.
+    val home = androidx.compose.runtime.produceState(emptyList<String>(), key) {
+        value = runCatching { (kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { graph.cachedHome() } ?: graph.catalog.home()).flatMap { it.items }.mapNotNull { it.seriesBackdropUrl ?: it.backdropUrl } }.getOrDefault(emptyList())
+    }.value
+    val pictures = remember(tiles.map { it.art }, history, home) { shareArt(tiles.map { it.art }, history.orEmpty().mapNotNull { it.seriesBackdropUrl ?: it.backdropUrl } + home) }
+
+    // One thing leads: what is on right now. Beside it the two you are in the middle of. Every other door stands in one row under its own sign.
+    val lead = if (channels?.isEmpty() == true) 0 else tiles.indexOfFirst { it.name == "Channels" }
+    val advent = tiles.indexOfFirst { it.name == "Advent Calendar" }.takeIf { it >= 0 && day !in opened }
+    val beside = (listOfNotNull(tiles.indexOfFirst { it.name == "Sagas" }, advent) + tiles.indices).filter { it >= 0 && it != lead }.distinct().take(2)
+    val others = tiles.indices.filter { it != lead && it !in beside }
+    fun door(i: Int) = doors.getOrPut(tiles[i].name) { FocusRequester() }
     app.aurora.tv.ui.theme.SkyBox {
-        if (festive(graph)) Snow()
-        Column(Modifier.fillMaxSize().padding(start = G.contentX, end = G.safeX, top = G.safeTop + 2.dp)) {
-            MarqueeText("The Lounge", 50.sp)
-            T("Channels to tune in, film nights to settle, a quiz, and a year to look back on.", Type.body)
-            Gap(h = 14.dp)
-            tiles.chunked(4).forEachIndexed { r, row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    row.forEachIndexed { i, t ->
-                        val door = remember(t.name) { doors.getOrPut(t.name) { FocusRequester() } }
-                        LoungeTile(t.name, t.line, t.icon, t.tint, t.art, Modifier.weight(1f), door, onFocus = { lastDoor.value = t.name }, onClick = t.go)
+        // In the sky above the doors, and in front of nothing.
+        if (festive(graph)) Snow(Modifier.fillMaxWidth().height(112.dp), flakes = 22, clear = androidx.compose.ui.geometry.Rect(0.06f, 0.2f, 0.66f, 1f))
+        Column(Modifier.fillMaxSize().padding(top = G.safeTop + 8.dp)) {
+            MarqueeText("The Lounge", 40.sp, Modifier.padding(start = G.contentX))
+            T("Channels to tune in, film nights to settle, a quiz, and a year to look back on.", Type.body, Modifier.padding(start = G.contentX))
+            Gap(h = 12.dp)
+            Row(Modifier.padding(start = G.contentX, end = G.safeX).fillMaxWidth().height(208.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
+                val t = tiles[lead]
+                LoungeTile(t.name, if (onAir != null && t.name == "Channels") "On now: ${onAir.now.item.title}, ${leftText(onAir.leftSeconds)}" else t.line, pictures[lead], Modifier.weight(1f).fillMaxHeight(), door(lead), onFocus = { lastDoor.value = t.name }, big = true, onClick = t.go)
+                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(G.cardGap)) {
+                    beside.forEach { i ->
+                        val b = tiles[i]
+                        // A door with no picture of its own stands under its sign, never under a borrowed one.
+                        LoungeTile(b.name, b.line, b.art, Modifier.weight(1f).fillMaxWidth(), door(i), beside.map { tiles[it].name }, onFocus = { lastDoor.value = b.name }, number = "$day", onClick = b.go)
                     }
-                    repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
-                Gap(h = 10.dp)
+            }
+            Gap(h = 8.dp)
+            CardRow(contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
+                items(others.size, key = { tiles[others[it]].name }) { at ->
+                    val i = others[at]; val o = tiles[i]
+                    SignTile(o.name, o.line, "$day", Modifier.size(140.dp, 144.dp), door(i), { lastDoor.value = o.name }, others.map { tiles[it].name }, o.go)
+                }
             }
         }
     }
-    LaunchedEffect(Unit) { if (lastDoor.value?.let { doors[it] }?.focusSoon() != true) doors["Sagas"]?.focusSoon() }
+    val first = tiles[lead].name
+    LaunchedEffect(first) { if (lastDoor.value?.let { doors[it] }?.focusSoon() != true) doors[first]?.focusSoon() }
 }
 
+/** Gives each place in [own] a picture: its own, else the next of [pool] that hangs nowhere yet, else one that does. */
+internal fun shareArt(own: List<String?>, pool: List<String>): List<String?> {
+    val hung = HashSet<String>()
+    val first = own.map { a -> a?.takeIf { hung.add(it) } }
+    val spare = ArrayDeque(pool.distinct().filter { it !in hung })
+    var again = 0
+    return first.map { it ?: spare.removeFirstOrNull() ?: pool.distinct().takeIf { p -> p.isNotEmpty() }?.let { p -> p[again++ % p.size] } }
+}
+
+/**
+ * One door of the Lounge and of the profile's page: a picture from the library, the name on one line
+ * in the marquee face and where the profile stands on one line under it. Every tile is cut from the
+ * same cloth, so the names of a row share one line.
+ */
 @Composable
-internal fun LoungeTile(name: String, line: String, icon: ImageVector, tint: Color, art: String?, modifier: Modifier, fr: FocusRequester?, tall: Boolean = false, onFocus: (() -> Unit)? = null, onClick: () -> Unit) {
-    Focusable(onClick, modifier.height(if (tall) 168.dp else 124.dp), onFocus = { if (it) onFocus?.invoke() }, shape = RoundedCornerShape(10.dp), scale = 1.04f, focusRequester = fr, label = "$name. $line", aura = art) {
-        Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(tint.copy(alpha = 0.6f).compositeOver(G.surface), tint.copy(alpha = 0.12f).compositeOver(G.surface)))))
-        if (art != null) {
-            Art(art, Modifier.fillMaxSize(), placeholder = Color.Transparent)
-            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to tint.copy(alpha = 0.75f).compositeOver(Color.Black), 0.55f to Color(0x99000000), 1f to Color(0x33000000))))
-        } else {
-            Icon(icon, 84.dp, Color.White.copy(alpha = 0.1f), Modifier.align(Alignment.TopEnd).offset(x = 12.dp, y = (-10).dp))
+internal fun LoungeTile(name: String, line: String, art: String?, modifier: Modifier, fr: FocusRequester?, among: List<String> = emptyList(), onFocus: (() -> Unit)? = null, big: Boolean = false, number: String? = null, onClick: () -> Unit) {
+    var tint by remember(art) { mutableStateOf(G.artShade) }
+    Focusable(onClick, modifier.heightIn(min = 90.dp), onFocus = { if (it) onFocus?.invoke() }, shape = RoundedCornerShape(G.rCard), scale = if (big) 1.03f else 1.04f, focusRequester = fr, label = "$name. $line", aura = art) { f ->
+        Box(Modifier.fillMaxSize().background(G.artShade))
+        if (art != null)
+            // A low, wide door shows the upper part of its picture whole: what lights it hangs there, and was cut in two.
+            Art(art, Modifier.fillMaxSize().then(if (big) Modifier.asideFromWords() else Modifier), alignment = if (big) Alignment.Center else androidx.compose.ui.BiasAlignment(0f, -0.5f), placeholder = Color.Transparent, onColor = { tint = it })
+        // The shade under the words carries a little of the picture's own colour.
+        val shade = androidx.compose.ui.graphics.lerp(G.artShade, if (f) tint else G.asShown(tint), 0.22f)
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to shade.copy(alpha = 0.10f), 0.42f to shade.copy(alpha = 0.38f), 0.72f to shade.copy(alpha = 0.86f), 1f to shade.copy(alpha = 0.95f))))
+        if (art == null) LOUNGE_SIGNS[name]?.let { sign ->
+            val own = if (f) sign.tint else G.asShown(sign.tint)
+            Box(Modifier.fillMaxSize().background(Brush.linearGradient(0f to own.copy(alpha = 0.10f), 1f to own.copy(alpha = 0.42f))))
+            Box(Modifier.align(Alignment.CenterEnd).padding(end = 24.dp)) { SignArt(name, 72.dp, number) }
         }
-        Column(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 12.dp, bottom = 9.dp)) {
-            Icon(icon, 18.dp, Color.White)
-            Gap(h = 4.dp)
-            MarqueeText(name, 24.sp, shadow = true)
-            T(line, Type.meta, color = G.ink, maxLines = 2, shadow = true, size = 14.sp)
+        Column(Modifier.align(Alignment.BottomStart).padding(start = 16.dp, end = 12.dp, bottom = 12.dp)) {
+            app.aurora.tv.ui.components.FitLine(name, Type.marquee, if (big) listOf(40.sp, 28.sp) else listOf(28.sp, 20.sp), color = G.onArt, with = among, plain = Type.title)
+            Gap(h = 2.dp)
+            T(line, Type.meta, color = G.onArtDim, maxLines = app.aurora.tv.ui.theme.TextSize.shortLines)
         }
     }
 }

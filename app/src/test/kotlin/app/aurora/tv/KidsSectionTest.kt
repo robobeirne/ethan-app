@@ -3,6 +3,8 @@ package app.aurora.tv
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onAllNodesWithText
@@ -50,6 +52,8 @@ class KidsSectionTest {
     @OptIn(coil3.annotation.DelicateCoilApi::class)
     @Before fun setUp() {
         coil3.SingletonImageLoader.reset()
+        // An offer to undo from the test before would take this one's Menu key.
+        app.aurora.tv.ui.components.Undo.flush()
         app.aurora.tv.ui.components.loaderDispatcher = kotlinx.coroutines.Dispatchers.Main
         graph = (ApplicationProvider.getApplicationContext<AuroraApp>()).graph
         graph.enterDemo(true)
@@ -89,7 +93,7 @@ class KidsSectionTest {
         show(Route.Main(Tab.Kids))
         snap("196-kids-films")
         assertTrue("the page is named and split in two: ${texts()}", has("Kids") && has("Films") && has("Series"))
-        assertTrue("the whole shelf is one press away", has("All Kids Films"))
+        assertTrue("the whole shelf is one press away", has("All kids films"))
         assertTrue("makers have a strip of their own", has("Studios and Channels"))
         assertTrue("the demo's cartoon studio has a tile: ${texts()}", has("Paper Kite Animation"))
         keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionDown))
@@ -102,11 +106,11 @@ class KidsSectionTest {
         show(Route.Main(Tab.Kids))
         press("Series")
         snap("197-kids-series")
-        assertTrue("the chip for the whole shelf follows: ${texts()}", has("All Kids Series"))
+        assertTrue("the chip for the whole shelf follows: ${texts()}", has("All kids series"))
         assertTrue("series rows: ${texts()}", has("New Series on Your Server") || has("Just Aired on TV") || has("Cartoon Favourites") || has("New Episodes on Your Server"))
         assertTrue("a family series is on the page", said("Tiny Harbour") || said("Detective Dumpling") || said("The Burrow Club"))
         press("Films")
-        assertTrue("and back again", has("All Kids Films"))
+        assertTrue("and back again", has("All kids films"))
     }
 
     @Test fun aWellStockedServerShowsTheBigNames() {
@@ -229,7 +233,7 @@ class KidsSectionTest {
     @Test fun agesAreBandsOfTheServersOwnCertificates() {
         val makers = KidsMakers(KidsPreset(), ratings = listOf("G", "U", "TV-Y", "PG", "TV-Y7", "12A", "PG-13", "R", "NR", "Zebra"))
         val doors = app.aurora.tv.ui.screens.kidsAgeDoors("movie", makers)
-        assertEquals(listOf("Little Ones", "Ages 7 and Up", "Ages 12 and Up"), doors.map { it.name })
+        assertEquals(listOf("Little Ones", "Ages 7+", "Ages 12+"), doors.map { it.name })
         fun asked(i: Int) = KidsShelf.parse(doors[i].filter!!.preset)!!.ratings
         assertEquals("the youngest band asks for the universal certificates only", listOf("G", "U", "TV-Y"), asked(0))
         assertEquals(listOf("PG", "TV-Y7"), asked(1))
@@ -316,9 +320,9 @@ class KidsSectionTest {
         snap("209-kids-ages")
         assertTrue("further down, the ages: ${focusedLabels()}", has("Ages") && focusedLabels().any { it == "Little Ones, Films" })
         keys(listOf(Key.DirectionRight, Key.DirectionCenter))
-        assertTrue("OK opens the band's kids grid: ${texts()}", has("Kids Films: Ages 7 and Up"))
+        assertTrue("OK opens the band's kids grid: ${texts()}", has("Kids Films: Ages 7+"))
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; settle(3000)
-        assertTrue("Back lands on the band: ${focusedLabels()}", focusedLabels().any { it == "Ages 7 and Up, Films" })
+        assertTrue("Back lands on the band: ${focusedLabels()}", focusedLabels().any { it == "Ages 7+, Films" })
         steps = 0
         while (focusedLabels().none { it.endsWith(", Films") && (it.startsWith("Japanese") || it.startsWith("French") || it.startsWith("Irish")) } && steps++ < 6) keys(listOf(Key.DirectionDown))
         snap("210-kids-languages")
@@ -327,9 +331,9 @@ class KidsSectionTest {
 
     @Test fun allKidsFilmsIsOneGrid() {
         show(Route.Main(Tab.Kids))
-        press("All Kids Films")
+        press("All kids films")
         snap("200-kids-all-films")
-        assertTrue("the grid is named: ${texts()}", has("All Kids Films"))
+        assertTrue("the grid is named: ${texts()}", has("All kids films"))
         assertFalse("grown-up films stay out", said("Meridian") || said("Saltwater"))
     }
 
@@ -372,11 +376,14 @@ class KidsSectionTest {
         assertTrue("films get a music row where the server has the genre", kidsShelfRows("movie", KidsMakers(genres = listOf("Music"))).any { it.title == "Sing Along" })
     }
 
-    @Test fun kidsModeKeepsTheSection() {
+    @Test fun aChildsFilmsHoldTheStudiosAndThereIsNoKidsPageInside() {
         graph.settings.kidsMode = "on"; graph.kidsChanged()
-        show(Route.Main(Tab.Kids))
+        show(Route.Main(Tab.Films), 4000)
+        assertTrue("one door less", Tab.Kids !in app.aurora.tv.ui.screens.KIDS_TABS)
+        rule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction() and androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)).onFirst()
+            .performScrollToNode(androidx.compose.ui.test.hasText("Studios and Channels")); settle(500)
         snap("201-kids-section-in-kids-mode")
-        assertTrue("the section shows in Kids mode: ${texts()}", has("Studios and Channels") && has("All Kids Films"))
+        assertTrue("the studios stand on Films: ${texts()}", has("Studios and Channels"))
     }
 
     @Test fun animationAndLiveActionAreTwoCutsOfThePage() {
@@ -413,11 +420,12 @@ class KidsSectionTest {
         assertTrue("one cut at a time: ${texts()}", has("All Live-Action Kids Films") && !has("All Animated Kids Films"))
         press("Series"); settle(4000)
         snap("213-kids-series-live-action")
-        // The demo holds no live-action children's series: the page says so and says how to get back.
-        assertTrue("the cut holds across the two halves: ${texts()}", has("No live-action kids series yet") && has("Press Live action again"))
+        // The demo holds no live-action children's series: the page says so and offers the way out.
+        assertTrue("the cut holds across the two halves: ${texts()}", has("No live-action kids series yet") && has("Every kids series"))
         assertTrue("the chips stay in reach on an empty page", has("Animated") && has("Live action"))
-        press("Live action"); settle(4000)
-        assertTrue("a second press shows both kinds again: ${texts()}", has("All Kids Series"))
+        press("Every kids series"); settle(4000)
+        assertTrue("the button shows both kinds again: ${texts()}", has("All kids series"))
+        assertTrue("focus lands on the chip of this half: ${focusedLabels()}", focusedLabels().any { it.contains("Series") })
     }
 
     @Test fun theRailStillFitsTheScreen() {

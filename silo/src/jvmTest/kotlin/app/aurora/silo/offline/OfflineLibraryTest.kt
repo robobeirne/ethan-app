@@ -9,6 +9,7 @@ import app.aurora.silo.DeviceProfile
 import app.aurora.silo.HdrDetails
 import app.aurora.silo.InMemorySessionStore
 import app.aurora.silo.Item
+import app.aurora.silo.discover.KidsLevel
 import app.aurora.silo.OutputContext
 import app.aurora.silo.PlaybackContext
 import app.aurora.silo.Profile
@@ -227,6 +228,38 @@ class OfflineLibraryTest {
         assertNotNull(l.picture(d, "poster"))
         assertNull("a picture the server lacks is no fault", l.picture(d, "logo"))
         assertTrue("sent with what this phone plays", bodies.first { "content_id" in it }.let { "codecs_video" in it && "\"expected_revision\":0" in it })
+    }
+
+    /** The certificate is kept with the file, so a child's screen can judge it with no server in reach. */
+    @Test fun theAgeRatingStaysWithTheDownload() = run {
+        val l = library()
+        l.add(m1.copy(contentRating = "PG", genres = listOf("Family")), null, "original")
+        val d = l.mine().single()
+        assertTrue(OfflineRules.suits(d, KidsLevel.Kids)); assertFalse(OfflineRules.suits(d, KidsLevel.Little))
+        l.work(); val done = library().mine().single()
+        assertEquals("the file's own list of details takes nothing away", "PG", done.rated?.rating); assertTrue(OfflineRules.suits(done, KidsLevel.Kids))
+    }
+
+    /** What was kept before certificates were: unknown, so it does not pass, until the server is asked once. */
+    @Test fun anOldDownloadIsUnknownUntilTheServerSays() = run {
+        val l = library(); l.add(m1, null, "original"); l.work()
+        assertFalse("unknown counts as not allowed", OfflineRules.suits(l.mine().single(), KidsLevel.Older))
+        assertEquals(setOf("m1"), l.unrated())
+        net = Net.None; l.rate { throw AssertionError("no connection, no question") }
+        net = Net.Free; var asked = 0
+        repeat(2) { l.rate { id -> asked++; Item(id, contentRating = "U") } }
+        assertEquals(1, asked); assertTrue(l.unrated().isEmpty())
+        assertTrue("it is written down", OfflineRules.suits(library().mine().single(), KidsLevel.Little))
+    }
+
+    /** The rule of the lists, for a file: an episode goes by its own certificate, then by its series'. */
+    @Test fun anEpisodeGoesByItsSeries() {
+        val e = LocalDownload("k", "x", Owner("s", "a", "p"), contentId = "s1", episodeId = "e1", title = "One")
+        fun ok(own: Rated?, series: Rated?, level: KidsLevel = KidsLevel.Kids) = OfflineRules.suits(e.copy(rated = own, seriesRated = series), level)
+        assertFalse(ok(null, null)); assertTrue(ok(null, Rated("TV-Y"))); assertFalse(ok(null, Rated("TV-MA")))
+        assertFalse("its own certificate comes first", ok(Rated("TV-MA"), Rated("TV-Y")))
+        assertFalse(ok(null, Rated("TV-Y", genres = listOf("Horror")))); assertTrue(ok(Rated(), Rated(genres = listOf("Family"))))
+        assertFalse(ok(null, Rated(genres = listOf("Drama"))))
     }
 
     @Test fun aCutConnectionGoesOnFromTheLastByte() = run {
@@ -545,6 +578,17 @@ class OfflineLibraryTest {
         assertEquals(listOf("book.json"), root.list()!!.toList())
     }
 
+    @Test fun theSameServerAtANewAddressKeepsTheDownloads() = run {
+        val l = library(); l.add(m1, null, "original"); l.work()
+        val d = l.mine().single(); val file = saved(l, d); val old = store.server
+        val new = server.url("/").toString().trimEnd('/').replace("localhost", "127.0.0.1").let { if (it == old) it.replace("127.0.0.1", "localhost") else it }
+        l.movedTo(new)
+        assertEquals(new, store.server); assertEquals(listOf(new), l.mine().map { it.owner.server })
+        l.sync()
+        assertEquals("nothing was taken for another account's", listOf(d.key), l.mine().map { it.key })
+        assertArrayEquals(film, file.readBytes())
+    }
+
     @Test fun aServerThatStaysAwayLeavesTheDownloadWaiting() = run {
         val l = library(); l.add(m1, null, "original")
         fileCode = 503
@@ -851,5 +895,15 @@ class OfflineLibraryTest {
         assertEquals("This device cannot open MKV files", OfflineRules.misfit("matroska,webm", iphone))
         assertNull(OfflineRules.misfit("mov,mp4,m4a,3gp,3g2,mj2", iphone))
         assertNull("one that does not say", OfflineRules.misfit("", iphone))
+    }
+
+    @Test fun aSizeIsHeldAgainstTheRoomThereIs() {
+        assertEquals(null, OfflineRules.short(5, 10)); assertEquals(2L, OfflineRules.short(12, 10)); assertEquals("nobody knows it", null, OfflineRules.short(null, 0))
+        val sizes = listOf<Pair<String, Long?>>("original" to 60L, "10mbps" to 9L, "2mbps" to 2L)
+        assertEquals("the wish fits", "original", OfflineRules.fitting(sizes, 100, "original"))
+        assertEquals("else the best that does", "10mbps", OfflineRules.fitting(sizes, 20, "original"))
+        assertEquals("a smaller wish stays", "2mbps", OfflineRules.fitting(sizes, 100, "2mbps"))
+        assertEquals("nothing fits", null, OfflineRules.fitting(sizes, 1, "original"))
+        assertEquals("an unknown size may be tried", "original", OfflineRules.fitting(listOf("original" to null), 1, "original"))
     }
 }

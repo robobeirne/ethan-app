@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -100,6 +101,8 @@ interface Engine {
     val errorKind: String? get() = null
     /** True when the error came from the app's own sound decoder. Silo then plans the next route without it. */
     val ownSoundFailed: Boolean get() = false
+    /** The track the player gave up on, where it says which. */
+    val errorFormat: androidx.media3.common.Format? get() = null
     val speed: Float
     /**
      * True while the sound leaves as a surround bitstream for the receiver to decode. Sound in
@@ -125,7 +128,9 @@ interface Engine {
     /** Text subtitles drawn in the profile's style from Silo. */
     fun applySubtitleStyle(style: SubtitleStyle) {}
     /** Raises subtitles above the controls while they show, so a line is never hidden behind the timeline. */
-    fun liftSubtitles(lift: Boolean) {}
+    fun liftSubtitles(covered: Float) {}
+    /** Shows the chosen subtitle [ms] later than its file says, at once. False when this kind of subtitle can't move until it is served again. */
+    fun shiftSubtitles(ms: Int): Boolean = false
     /** The video's frame rate and size once known, for matching the TV's display mode. */
     val videoFrameRate: Float? get() = null
     val videoHeight: Int? get() = null
@@ -136,6 +141,10 @@ interface Engine {
     /** Night mode: compresses loud peaks and lifts speech. False when the device cannot. */
     fun setNightMode(on: Boolean): Boolean = false
     val nightMode: Boolean get() = false
+    /** How far speech is raised over the rest of the sound: 0 as mixed, 1 clearer, 2 louder still. */
+    val voices: Int get() = 0
+    /** False when the device cannot, or when the receiver decodes this sound. */
+    fun setVoices(level: Int): Boolean = false
 
     // ---- For the buffering watch ----
     /** The player wants to play and has run out of data. */
@@ -237,12 +246,15 @@ class ExoEngine(
     override var error by mutableStateOf<String?>(null); private set
     override var errorKind: String? = null; private set
     override var ownSoundFailed: Boolean = false; private set
+    /** The track the player gave up on, where it says which. */
+    @Volatile override var errorFormat: androidx.media3.common.Format? = null; private set
     override var speed by mutableFloatStateOf(1f); private set
     override var speedLocked by mutableStateOf(false); private set
     override var videoFrameRate by mutableStateOf<Float?>(null); private set
     override var videoHeight by mutableStateOf<Int?>(null); private set
     override var stats by mutableStateOf(StreamStats()); private set
     override var nightMode by mutableStateOf(false); private set
+    override var voices by mutableIntStateOf(0); private set
     private var style = SubtitleStyle()
     private var view: PlayerView? = null
     /** A subtitle asked for before the stream listed its tracks. */
@@ -260,7 +272,7 @@ class ExoEngine(
     private val allocator = androidx.media3.exoplayer.upstream.DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE)
     private val capBytes = BufferBudget.cap(Runtime.getRuntime().maxMemory())
     override val full: Boolean get() = allocator.totalBytesAllocated >= capBytes * 9 / 10
-    override var begun = false; private set
+    override var begun by mutableStateOf(false); private set
     // A sign of life from the player's own thread, asked for on every tick. See PlayerThread.
     private var pulse: android.os.Handler? = null
     @Volatile private var askedAt = 0L
@@ -330,6 +342,7 @@ class ExoEngine(
     private val audio = context.applicationContext.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
     private val text = SidecarText(http, main) { player.currentPosition + offsetMs }.also { it.onNote = { n -> subtitleNote = n } }
+    override fun shiftSubtitles(ms: Int): Boolean = text.shift(ms)
     private fun halt(why: String) { if (player.playWhenReady) { Trace.say("halt: $why"); player.pause(); halted = why } }
     private val tvCheck = Runnable {
         val present = runCatching { audio?.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)?.map { it.type } }.getOrNull() ?: return@Runnable
@@ -350,10 +363,10 @@ class ExoEngine(
         }
     }
 
-    private var lift = false
+    private var lift = 0f
     private var ownSubtitles: androidx.media3.ui.SubtitleView? = null
     override fun applySubtitleStyle(style: SubtitleStyle) { this.style = style; view?.let { styleSubtitles(it, style, lift, ownSubtitles) } }
-    override fun liftSubtitles(lift: Boolean) { text.lift = lift; if (lift != this.lift) { this.lift = lift; view?.let { styleSubtitles(it, style, lift, ownSubtitles) } } }
+    override fun liftSubtitles(covered: Float) { val lift = covered; text.covered = lift; if (lift != this.lift) { this.lift = lift; view?.let { styleSubtitles(it, style, lift, ownSubtitles) } } }
 
     init {
         val data = OkHttpDataSource.Factory(http).setTransferListener(OpenTrace(meter))
@@ -450,6 +463,7 @@ class ExoEngine(
             override fun onPlayerError(e: PlaybackException) {
                 val renderer = (e as? androidx.media3.exoplayer.ExoPlaybackException)?.takeIf { it.type == androidx.media3.exoplayer.ExoPlaybackException.TYPE_RENDERER }?.rendererName
                 ownSoundFailed = app.aurora.silo.lounge.OwnSound.failed(renderer)
+                errorFormat = (e as? androidx.media3.exoplayer.ExoPlaybackException)?.rendererFormat
                 Trace.say("error ${e.errorCodeName}" + (renderer?.let { " in $it" } ?: ""))
                 errorKind = when (e.errorCode) {
                     PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> null
@@ -460,14 +474,17 @@ class ExoEngine(
                     in 4000..4999 -> "decoder_error"
                     else -> if (e.errorCode in 2000..2999) null else "decoder_error"
                 }
+                val status = (e.cause as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)?.responseCode
+                if (status != null) Trace.say("error: the server answered $status")
                 error = when (e.errorCode) {
-                    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->
-                        "The connection to your server dropped."
-                    PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> "Your server refused the stream" +
-                        ((e.cause as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)?.let { " (${it.responseCode})." } ?: ".")
-                    PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED, PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ->
-                        "This Fire TV can't decode this file."
-                    else -> "Playback stopped (${e.errorCodeName})."
+                    PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> StreamFault.refused(status)
+                    PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED, PlaybackException.ERROR_CODE_DECODER_INIT_FAILED, PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED,
+                    PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES -> StreamFault.FILE
+                    PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED, PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED -> StreamFault.SOUND
+                    PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED, PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
+                    PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED, PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED, PlaybackException.ERROR_CODE_DECODING_FAILED -> StreamFault.DAMAGED
+                    in 2000..2999 -> StreamFault.DROPPED
+                    else -> StreamFault.STOPPED
                 }
             }
         })
@@ -489,7 +506,7 @@ class ExoEngine(
                 if (speedLocked) stats = stats.copy(audioDecoder = app.aurora.silo.lounge.OwnSound.RECEIVER)
                 if (speedLocked && speed != 1f) { player.playbackParameters = PlaybackParameters.DEFAULT; speed = 1f }
                 // Night mode belongs to sound the Fire TV decodes. A new bitstream output drops it before it can break the sound.
-                if (speedLocked && night != null) { runCatching { night?.release() }; night = null; nightMode = false; Trace.say("night mode: off, this sound goes to the receiver as a bitstream") }
+                if (speedLocked && night != null) { runCatching { night?.release() }; night = null; nightMode = false; voices = 0; Trace.say("night mode: off, this sound goes to the receiver as a bitstream") }
             }
             // The life of the sound output, in the log: a picture which freezes with film in hand is read from these lines.
             override fun onAudioTrackReleased(t: AnalyticsListener.EventTime, config: androidx.media3.exoplayer.audio.AudioSink.AudioTrackConfig) { Trace.say("sound: output closed") }
@@ -577,14 +594,29 @@ class ExoEngine(
         // mode off did not bring the bitstream back until the next start (0.46.1 retest).
         if (on && speedLocked) { Trace.say("night mode: not on a bitstream, the receiver decodes this sound"); return false }
         nightMode = on
+        return shapeSound()
+    }
+
+    override fun setVoices(level: Int): Boolean {
+        if (Build.VERSION.SDK_INT < 28) return false
+        if (level > 0 && speedLocked) { Trace.say("voices: not on a bitstream, the receiver decodes this sound"); return false }
+        voices = level.coerceIn(0, 2)
+        return shapeSound()
+    }
+
+    /** Night mode and louder voices are one effect on the decoded mix, built anew for each change. */
+    private fun shapeSound(): Boolean {
         runCatching { night?.release() }
         night = null
-        if (!on) return true
+        if (!nightMode && voices == 0) return true
+        if (Build.VERSION.SDK_INT < 28) return false
         // Quieter peaks, louder speech: a compressor-limiter on the decoded mix. A bitstream to the receiver skips it.
         return runCatching {
-            val cfg = DynamicsProcessing.Config.Builder(DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION, 2, false, 0, false, 0, false, 0, true).build()
+            val cfg = DynamicsProcessing.Config.Builder(DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION, 2, voices > 0, if (voices > 0) VoiceShape.bands.size else 0, false, 0, false, 0, true).build()
             DynamicsProcessing(0, player.audioSessionId, cfg).apply {
-                setLimiterAllChannelsTo(DynamicsProcessing.Limiter(true, true, 0, 1f, 60f, 4f, -24f, 9f))
+                if (voices > 0) VoiceShape.bands.forEachIndexed { i, b -> setPreEqBandAllChannelsTo(i, DynamicsProcessing.EqBand(true, b.upToHz, b.gain(voices))) }
+                // Night mode holds the peaks down hard. Louder voices alone keep a ceiling over the raised band, so no line clips.
+                setLimiterAllChannelsTo(if (nightMode) DynamicsProcessing.Limiter(true, true, 0, 1f, 60f, 4f, -24f, 9f) else DynamicsProcessing.Limiter(true, true, 0, 1f, 80f, 8f, -3f, 0f))
                 enabled = true
             }
         }.onSuccess { night = it }.isSuccess
@@ -717,6 +749,16 @@ internal fun subtitleMime(form: SubtitleForm): String = when (form) {
     SubtitleForm.WebVtt -> MimeTypes.TEXT_VTT
 }
 
+/**
+ * Louder voices: speech lives between 300 Hz and 4 kHz, and its consonants at the top of that. The band
+ * rises, and rumble and hiss step back, so words stand out at the same volume.
+ */
+internal object VoiceShape {
+    class Band(val upToHz: Float, private val clearer: Float, private val louder: Float) { fun gain(level: Int) = if (level >= 2) louder else clearer }
+    val bands = listOf(Band(200f, -4f, -8f), Band(900f, 1f, 2f), Band(4_000f, 4f, 8f), Band(20_000f, -1f, -3f))
+    val names = listOf("As mixed", "Clearer", "Loudest")
+}
+
 /** A clock over the title's artwork. Lets the demo show every player feature. */
 class DemoEngine(private val art: String?, private val duration: Long, start: Long, private val scope: CoroutineScope) : Engine {
     companion object {
@@ -729,15 +771,23 @@ class DemoEngine(private val art: String?, private val duration: Long, start: Lo
     override var buffering by mutableStateOf(false); private set
     override val ended get() = positionMs >= duration
     override val error: String? = null
+    override var begun by mutableStateOf(false); private set
+    override fun shiftSubtitles(ms: Int) = true
     override var speed by mutableFloatStateOf(1f); private set
     private var job: Job? = null
+    /** The still is there to be drawn, or there is none. */
+    @Volatile private var drawn = art == null
+    private var waits = 0
 
     init { run() }
 
     private fun run() {
         job?.cancel()
         job = scope.launch {
-            buffering = true; delay(400); buffering = false
+            buffering = true; delay(400)
+            // As with a film, nothing has begun until there is a picture to show.
+            while (!begun && !drawn && waits++ < 60) delay(50)
+            buffering = false; begun = true
             while (isActive) {
                 delay(250)
                 if (playing) positionMs = (positionMs + (250 * speed).toLong()).coerceAtMost(duration)
@@ -757,10 +807,14 @@ class DemoEngine(private val art: String?, private val duration: Long, start: Lo
     override fun showAudio(index: Int, count: Int) = true
     override var nightMode by mutableStateOf(false); private set
     override fun setNightMode(on: Boolean): Boolean { nightMode = on; return true }
+    override var voices by mutableIntStateOf(0); private set
+    override fun setVoices(level: Int): Boolean { voices = level; return true }
     override val stats get() = StreamStats("hevc · 3840x2160 · 23.976 fps", "demo", "eac3 · 6 ch · 48 kHz", "demo")
     override val bufferedAheadMs: Long get() = 24_000
     override val throughputKbps: Int? get() = 18_400
     override fun applySubtitleStyle(style: SubtitleStyle) { demoStyle = style }
+    private var demoCovered by mutableFloatStateOf(0f)
+    override fun liftSubtitles(covered: Float) { demoCovered = covered }
     override fun tick() {}
     override fun release() { job?.cancel() }
 
@@ -771,29 +825,43 @@ class DemoEngine(private val art: String?, private val duration: Long, start: Lo
     override fun Surface(modifier: Modifier) {
         val t = rememberInfiniteTransition(label = "demo-kenburns")
         val s by t.animateFloat(1.04f, 1.14f, infiniteRepeatable(tween(24_000, easing = LinearEasing), RepeatMode.Reverse), label = "demo-scale")
+        // On its way back to a page the film comes to rest on that page's own crop: the two are one picture as they blend.
+        val nav = app.aurora.tv.ui.nav.LocalNav.current
+        val roam by androidx.compose.animation.core.animateFloatAsState(if (nav.current is app.aurora.tv.ui.nav.Route.Player) 1f else 0f, tween(app.aurora.tv.ui.nav.Lift.SETTLE_MS), label = "demo-rest")
         // The demo has no bars to lose: Fill moves in and Stretch widens, so the setting shows.
         val fx = when (demoFit) { PictureFit.Fit -> 1f; PictureFit.Fill -> 1.2f; PictureFit.Stretch -> 1.18f }
         val fy = if (demoFit == PictureFit.Fill) 1.2f else 1f
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        val still = app.aurora.tv.LocalGraph.current.catalog.imageUrl(art)
+        androidx.compose.runtime.LaunchedEffect(still) {
+            if (still != null) coil3.SingletonImageLoader.get(ctx).execute(coil3.request.ImageRequest.Builder(ctx).data(still).memoryCacheKey(still).build())
+            drawn = true
+        }
         Box(modifier.fillMaxSize()) {
-            Art(art, Modifier.fillMaxSize().graphicsLayer { scaleX = s * fx; scaleY = s * fy }, placeholder = androidx.compose.ui.graphics.Color.Black)
-            if (demoSub != null) app.aurora.tv.ui.screens.SubtitlePreview(demoStyle, "We were never meant to find this place.", Modifier.fillMaxSize())
+            Art(art, Modifier.fillMaxSize().graphicsLayer { scaleX = 1f + (s * fx - 1f) * roam; scaleY = 1f + (s * fy - 1f) * roam }, placeholder = androidx.compose.ui.graphics.Color.Black)
+            if (demoSub != null) Box(Modifier.fillMaxSize()) { app.aurora.tv.ui.screens.SubtitlePreview(demoStyle, "We were never meant to find this place.", Modifier.fillMaxSize(), covered = demoCovered) }
         }
     }
 }
 
 /** Silo's shared subtitle style mapped onto Media3's caption view. */
-fun styleSubtitles(view: PlayerView, s: SubtitleStyle, lift: Boolean = false, own: androidx.media3.ui.SubtitleView? = null) {
+fun styleSubtitles(view: PlayerView, s: SubtitleStyle, lift: Float = 0f, own: androidx.media3.ui.SubtitleView? = null) {
     view.subtitleView?.let { styleSubtitleView(it, s, lift) }
     own?.let { styleSubtitleView(it, s, lift) }
 }
 
+/** The app's own letters, bold: what subtitles are set in unless the style asks for another face. The system's stand in for any sign they lack. */
+private var reading: Typeface? = null
+private fun readingFace(c: android.content.Context): Typeface =
+    reading ?: (runCatching { androidx.core.content.res.ResourcesCompat.getFont(c, app.aurora.tv.R.font.aurora_bold) }.getOrNull() ?: Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)).also { reading = it }
+
 /** One look for every subtitle line, the player's and the app's own. */
-fun styleSubtitleView(sv: androidx.media3.ui.SubtitleView, s: SubtitleStyle, lift: Boolean) {
+fun styleSubtitleView(sv: androidx.media3.ui.SubtitleView, s: SubtitleStyle, lift: Float) {
     fun argb(hex: String, opacity: Int): Int {
         val c = runCatching { android.graphics.Color.parseColor(if (hex.startsWith("#")) hex else "#$hex") }.getOrDefault(android.graphics.Color.WHITE)
         return (c and 0x00FFFFFF) or ((opacity.coerceIn(0, 100) * 255 / 100) shl 24)
     }
-    val face = when (s.fontFamily) { "serif" -> Typeface.SERIF; "monospace" -> Typeface.MONOSPACE; else -> Typeface.SANS_SERIF }
+    val face = when (s.fontFamily) { "serif" -> Typeface.SERIF; "monospace" -> Typeface.MONOSPACE; else -> readingFace(sv.context) }
     val box = s.backgroundStyle == "box"
     val edge = when {
         s.backgroundStyle == "outline" || s.textOutline -> CaptionStyleCompat.EDGE_TYPE_OUTLINE
@@ -808,13 +876,13 @@ fun styleSubtitleView(sv: androidx.media3.ui.SubtitleView, s: SubtitleStyle, lif
         if (box) argb(s.backgroundColor, s.backgroundOpacity) else 0,
         0, edge,
         if (s.backgroundStyle == "outline" || s.textOutline) argb(s.textOutlineColor, 100) else 0xCC000000.toInt(),
-        Typeface.create(face, Typeface.BOLD),
+        if (face === reading) face else Typeface.create(face, Typeface.BOLD),
     ))
     sv.setFractionalTextSize(s.heightFraction)
     // Top: room for two lines at the chosen size, so the first line never leaves the screen.
     val top = (1f - s.heightFraction * 2.8f - 0.06f).coerceIn(0.5f, 0.85f)
     val base = when (s.position) { "lower-third" -> 0.22f; "top" -> top; else -> 0.08f }
-    sv.setBottomPaddingFraction(if (lift && s.position != "top") maxOf(base, 0.30f) else base)
+    sv.setBottomPaddingFraction(if (s.position != "top") maxOf(base, lift) else base)
 }
 
 /**

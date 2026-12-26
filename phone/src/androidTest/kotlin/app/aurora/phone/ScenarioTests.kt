@@ -34,7 +34,7 @@ class ScenarioTests {
         tap("More info")
         find("Night Signal")
         findExact("More").click()
-        tap("Version: 1080p")
+        tap("Version")
         find("720p")
         snap("versions")
         tap("720p")
@@ -68,14 +68,18 @@ class ScenarioTests {
         tap("Subtitles: French")
         Thread.sleep(1_500)
         snap("french-subtitles")
-        find("Sound: French"); find("Sound: English")
+        // The sheet stays while languages are tried, until Done.
+        tap("Close")
+        tapControl("Sound and subtitles", opens = "Sound: English")
+        find("Sound: French")
         snap("sound-menu")
-        tap("Sound: French")
+        tap("Sound: French"); tap("Close")
         Thread.sleep(1_500)
-        device.pressBack() // the sheet closes
+        val across = acrossTheScreen()
         // The picture switches between Fit and Fill, and the button then offers the way back.
         tapControl("Fill screen", opens = "Fit screen")
         snap("picture-fill")
+        if (across) { device.pressBack(); find("Full screen") } // the film stands up again, and goes on
         device.pressBack() // out of the player: its own title names the episode too
         gone("Fit screen")
         find("First Light", 20_000)
@@ -122,7 +126,7 @@ class ScenarioTests {
     /** A wrong password says so, in the TV app's words, and keeps the sign-in screen. */
     @Test fun wrongPasswordSaysSo(): Unit = with(Driver("bad-password", "badlogin")) {
         launch(); signIn(home = false)
-        find("That username and password don't match.", 20_000)
+        find("That username and password don’t match.", 20_000)
         snap("refused")
         // The button reads "Signing in…" until the answer is in, and the screen's text reaches the test a moment late.
         findExact("Sign in")
@@ -131,7 +135,7 @@ class ScenarioTests {
     /** No server at the address: the app says it can't reach it. */
     @Test fun unreachableServerSaysSo(): Unit = with(Driver("unreachable")) {
         launch(); signIn(address = "10.0.2.2:9", home = false)
-        find("Can't reach your server", 30_000)
+        find("Can’t reach your server", 30_000)
         snap("unreachable")
     }
 
@@ -142,15 +146,18 @@ class ScenarioTests {
         snap("profiles")
         tap("Grown-up")
         find("PIN for Grown-up")
-        type("PIN", "0000")
+        pad("0000")
         findExact("Open").click()
-        find("That PIN is not right.")
+        find("Wrong PIN")
         snap("wrong-pin")
-        type("PIN", "1234")
+        pad("1234")
         findExact("Open").click()
         find("More info", 30_000)
         assertEquals(listOf("0000", "1234"), state().pins)
     }
+
+    /** A PIN goes in on the app's own pad, a key for each digit. */
+    private fun Driver.pad(pin: String) = pin.forEach { findExact(it.toString()).click(); Thread.sleep(150) }
 
     /** Home's first call fails and every call is slow: the app offers Try again, and Home comes. */
     @Test fun flakyServerRecovers(): Unit = with(Driver("flaky", "flaky")) {
@@ -218,7 +225,7 @@ class ScenarioTests {
     @Test fun leavingAndComingBackMidEpisode(): Unit = with(Driver("restart")) {
         launch(); signIn(); playFirstEpisode()
         find("Recap skipped", 45_000)
-        device.pressHome()
+        leavePaused()
         val left = waitState("the stream closed when the app left the screen") { it.starts.size == 1 && it.open.isEmpty() }
         val at = left.stopPositions.last()
         assertTrue("the stream stopped past the recap, at $at s", at >= 15)
@@ -241,7 +248,7 @@ class ScenarioTests {
         // runs the same path; the stream is closed already, and nothing reopens it.
         tap("Play S1:E1")
         find("Recap skipped", 45_000)
-        device.pressHome()
+        leavePaused()
         waitState("the third stream closed when the app left the screen") { it.starts.size == 3 && it.open.isEmpty() }
         endEveryScreen()
         relaunch()

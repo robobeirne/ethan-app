@@ -49,7 +49,7 @@ data class BrowseFilter(
         genre?.let { add(Rules.genre(it)) }
         decade?.let { add(Rules.years(it, it + 9)) }
         country?.let { add(Rules.country(it)) }
-        language?.let { add(Rules.language(it)) }
+        language?.takeIf { it != EVERY_LANGUAGE }?.let { add(Rules.language(it)) }
         when {
             minImdb != null && maxImdb != null -> add(Rules.imdbBetween(minImdb, maxImdb))
             minImdb != null -> add(Rules.imdbAtLeast(minImdb))
@@ -67,12 +67,17 @@ data class BrowseFilter(
      * holds English titles only; one that does holds what it names. A network's or studio's grid
      * holds every title it made, in any language.
      */
-    fun toQuery(foreignApart: Boolean = false): CatalogQuery {
+    fun toQuery(foreignApart: Boolean = false): CatalogQuery = ask(foreignApart)
+
+    /** Whether a grid that keeps foreign titles apart holds English ones alone under this filter. The page then says so. */
+    val englishAlone: Boolean get() = ask(true).anyOf.containsAll(ListQueries.englishGroups)
+
+    private fun ask(foreignApart: Boolean): CatalogQuery {
         val kids = KidsShelf.parse(preset)
         val rules = rules() + kids?.rules(type).orEmpty()
         val network = Networks.anyOf(preset) ?: Studios.anyOf(preset)
         val any = preset?.let { MicroGenres.find(it) }?.any.orEmpty() + listOfNotNull(network) + kids?.anyOf().orEmpty()
-        val namesPlace = network != null || kids?.branded == true || (rules + any.flatten()).any { it.field == "original_language" || it.field == "country" }
+        val namesPlace = language == EVERY_LANGUAGE || network != null || kids?.branded == true || (rules + any.flatten()).any { it.field == "original_language" || it.field == "country" }
         return CatalogQuery(
             type = type ?: "video", rules = rules, sort = sort, desc = sortDescending(sort) != flip, limit = GRID_PAGE, libraryId = libraryId,
             anyOf = any + if (foreignApart && !namesPlace) ListQueries.englishGroups else emptyList(),
@@ -80,6 +85,9 @@ data class BrowseFilter(
         )
     }
 }
+
+/** The language filter's "All languages": English and foreign titles in one list. */
+const val EVERY_LANGUAGE = "all"
 
 /** A to Z and Shortest first run upwards, every other sort newest or highest first. */
 fun sortDescending(field: String) = field !in setOf("title", "runtime")
@@ -129,8 +137,8 @@ fun matchesKind(type: String, kind: String): Boolean = when (kind) {
 
 /** The line under a poster on a grid: the score or date the sort is about. */
 fun gridCaption(item: Item, sort: String): String? = when (sort) {
-    "rating_imdb" -> item.ratingImdb?.let { "IMDb $it" }
-    "rating_tmdb" -> item.ratingTmdb?.let { "TMDB " + (kotlin.math.round(it * 10) / 10.0) }
+    "rating_imdb" -> item.ratingImdb?.let { "$it IMDb" }
+    "rating_tmdb" -> item.ratingTmdb?.let { "${kotlin.math.round(it * 10) / 10.0} TMDB" }
     "rating_rt_critic" -> item.ratingRtCritic?.let { "$it%" }
     "release_date" -> (item.releaseDate ?: item.firstAirDate)?.let(::shortDate)
     "added_at" -> item.addedAt?.let { "Added " + shortDate(it) }

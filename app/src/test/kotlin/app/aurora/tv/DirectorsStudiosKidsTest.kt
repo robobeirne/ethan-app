@@ -58,6 +58,8 @@ class DirectorsStudiosKidsTest {
     @OptIn(coil3.annotation.DelicateCoilApi::class)
     @Before fun setUp() {
         coil3.SingletonImageLoader.reset()
+        // An offer to undo from the test before would take this one's Menu key.
+        app.aurora.tv.ui.components.Undo.flush()
         app.aurora.tv.ui.components.loaderDispatcher = kotlinx.coroutines.Dispatchers.Main
         Today.now = { LocalDate.of(2026, 12, 9) }
         graph = (ApplicationProvider.getApplicationContext<AuroraApp>()).graph
@@ -249,9 +251,9 @@ class DirectorsStudiosKidsTest {
 
     @Test fun theGrownUpGateAsksASum() {
         val sum = GrownUpSum.of(3L)
-        assertTrue("a sum a small child cannot do", sum.a in 6..9 && sum.b in 6..9 && sum.a != sum.b)
+        assertTrue("a sum a small child cannot do", GrownUpSum.of(0).let { it.b > 11 } && sum.a in 3..8 && sum.b in 12..29)
         assertEquals(sum.a * sum.b, sum.answer)
-        assertTrue((0 until 40).map { GrownUpSum.of(it.toLong()).text }.toSet().size > 5)
+        assertTrue((0 until 40).map { GrownUpSum.of(it.toLong()).text }.toSet().size > 30)
         kidsOn()
         show(Route.Main(Tab.Home)); settle(2500)
         click("Grown-ups")
@@ -269,6 +271,7 @@ class DirectorsStudiosKidsTest {
 
     @Test fun settingsOffersKidsMode() {
         show(Route.SettingsPage("interface")); settle(1500)
+        keys(List(12) { Key.DirectionDown }, after = 600)
         assertTrue("Interface has a Kids mode row: ${texts()}", has("Kids mode"))
     }
 }

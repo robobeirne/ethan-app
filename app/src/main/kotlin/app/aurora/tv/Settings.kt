@@ -36,7 +36,10 @@ class Settings(private val prefs: SharedPreferences) {
     var stillWatchingHours by Pref(4)
     /** "ask" shows a Skip button; "auto" skips by itself. */
     var skipIntro by Pref("ask")
+    /** "ask", "auto" or "never". Silo knows on and off alone: the wish for no button at all is kept on this Fire TV. */
     var skipRecap by Pref("ask")
+    /** "never" takes the Skip credits button away. The rest is the server's own switch. */
+    var skipCredits by Pref("ask")
     /** The OK button on a card: "details" opens the title page, "play" starts it. */
     var okAction by Pref("details")
     /** Show critic and audience scores on the billboard and title pages. */
@@ -45,6 +48,8 @@ class Settings(private val prefs: SharedPreferences) {
     var scoreOnCards by Pref("off")
     /** Show "92% match" and the reason for a pick on the billboard and title pages. */
     var showMatch by Pref(true)
+    /** Scores, match, moods and faces on Home and title pages. Off, one line of facts, and the rest under Details. */
+    var fullFacts by Pref(false)
     /** Add Aurora's Because You Watched rows to Home. */
     var recsOnHome by Pref(true)
     /** How far back "New on" and "New Episodes" rows look, in days. */
@@ -79,13 +84,22 @@ class Settings(private val prefs: SharedPreferences) {
      */
     var ownSound by Pref(true)
     /** No focus zoom, drifting artwork or autoplaying previews. */
+    /** The part of the player's Playback sheet used last, by its name: the sheet opens there. */
+    var playbackPart by Pref("Speed")
     var reduceMotion by Pref(false)
+    /** How large the app's letters are, as TextSize keys them, and whether quiet words, lines and rings stand out more. */
+    var textSize by Pref("normal")
+    var strongContrast by Pref(false)
     /** The focus halo and the rail's marker take the colour of the artwork in focus. */
     var artColour by Pref(true)
     /** "aurora": northern light on every ground and a green accent. "classic": the plain ground and red accent of every release before 0.35. */
     var look by Pref("aurora")
+    /** The look of Kids mode: one of the children's places. */
+    var kidsLook by Pref("night")
     /** A page opens out of the card that was pressed. Off: pages fade. */
     var pageLift by Pref(true)
+    /** How often the side menu has shown its names by itself, on the first few openings of the app. */
+    var railShown by Pref(0)
     /** Networks, studios and kids' makers show their logo, and directors their face. Off: names in type. */
     var brandLogos by Pref(true)
     /** Snow in December, and other touches that follow the calendar. */
@@ -131,6 +145,23 @@ class Settings(private val prefs: SharedPreferences) {
     var simpleMode by Pref(false)
     /** The four digits that leave Simple mode, kept as a hash. */
     var simplePin by Pref("")
+    /** This profile's own PIN out of Kids mode, from before one PIN served the whole house. */
+    private var ownKidsPin by Pref("", saved = "kidsPin")
+    /** The PIN that leaves Kids mode, kept as a hash: one for every child on this television. Empty: a sum asks instead. */
+    private val housePin = mutableStateOf(prefs.getString("kids_pin", "").orEmpty())
+    var kidsPin: String
+        get() = housePin.value.ifEmpty { ownKidsPin }
+        set(v) { ownKidsPin = ""; housePin.value = v; prefs.edit().putString("kids_pin", v).apply() }
+    /** True once a grown-up was asked for a PIN as a child's profile opened here, whatever they said: asked once for the whole house. */
+    var pinOffered: Boolean
+        get() = prefs.getBoolean("kids_pin_offered", false)
+        set(v) = prefs.edit().putBoolean("kids_pin_offered", v).apply()
+    /** Somebody has left Kids mode by its sum since a PIN was last set. That may have been a child, so a first PIN asks for the account from then on. */
+    var leftBySum: Boolean
+        get() = prefs.getBoolean("kids_left_by_sum", false)
+        set(v) = prefs.edit().putBoolean("kids_left_by_sum", v).apply()
+    /** Wrong tries at this profile's PINs, and until when the pad pauses, as PinTries saves them. */
+    var pinTries by Pref("")
     /** Kids mode: "auto" turns it on for a kids profile, "on" and "off" say so for this profile whatever its kind. */
     /** True once this profile has seen the taste picker, or said not now: it is offered once, never pressed. */
     var tasteAsked by Pref(false)
@@ -146,6 +177,7 @@ class Settings(private val prefs: SharedPreferences) {
 
     /** The last few searches that led somewhere, newest first, one per line. */
     var recentSearches by Pref("")
+    fun forgetSearch(q: String) { recentSearches = recentSearches.lines().filter { it.isNotBlank() && !it.equals(q, ignoreCase = true) }.joinToString("\n") }
 
     fun rememberSearch(q: String) {
         val t = q.trim().takeIf { it.length >= 2 } ?: return
@@ -158,17 +190,36 @@ class Settings(private val prefs: SharedPreferences) {
     fun pinLength(profileId: String): Int? = prefs.getInt("pinlen:$profileId", 0).takeIf { it > 0 }
     fun rememberPinLength(profileId: String, length: Int) = prefs.edit().putInt("pinlen:$profileId", length).apply()
 
+    /** The colour of each profile's face, the same for whoever is watching on this TV. See Faces. */
+    var faces: String
+        get() = prefs.getString("faces", "").orEmpty()
+        set(v) { prefs.edit().putString("faces", v).apply() }
+
+    /** The drawn face each profile wears on this TV, by its id: see DrawnFaces. Whoever has none shows the letter of their name. */
+    private val faced = mutableStateOf(app.aurora.silo.look.DrawnFaces.read(prefs.getString("drawn", null)))
+    val drawn: Map<String, String> get() = faced.value
+    fun draw(profileId: String, face: String?) {
+        val now = app.aurora.silo.look.DrawnFaces.write(drawn, profileId, face)
+        faced.value = app.aurora.silo.look.DrawnFaces.read(now); prefs.edit().putString("drawn", now).apply()
+    }
+
+    /** When this television asks who is watching: one of [Door.choices], the same for everyone. */
+    private val asked = mutableStateOf(prefs.getString("ask_who", null) ?: Door.BREAK)
+    var askWho: String
+        get() = asked.value
+        set(v) { asked.value = v; prefs.edit().putString("ask_who", v).apply() }
+
     fun load(profileId: String?) {
         profile = profileId ?: "none"
         all.forEach { it.reload() }
     }
 
-    private inner class Pref<T : Any>(private val default: T) : ReadWriteProperty<Settings, T> {
+    private inner class Pref<T : Any>(private val default: T, private val saved: String? = null) : ReadWriteProperty<Settings, T> {
         private val state = mutableStateOf(default)
         private var name = ""
         init { all += this }
 
-        operator fun provideDelegate(thisRef: Settings, property: KProperty<*>): Pref<T> { name = property.name; reload(); return this }
+        operator fun provideDelegate(thisRef: Settings, property: KProperty<*>): Pref<T> { name = saved ?: property.name; reload(); return this }
 
         @Suppress("UNCHECKED_CAST")
         fun reload() {

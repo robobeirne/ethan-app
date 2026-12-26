@@ -31,12 +31,13 @@
             </intent-filter>
         </activity>
 
-        <!-- The player turns with the phone, and stays in landscape when the phone lies flat. -->
+        <!-- The player turns with the hand, upright too: the change is handled in place, so the film goes on. -->
         <activity
             android:name=".PlayerActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|density"
-            android:screenOrientation="sensorLandscape"
+            android:screenOrientation="fullUser"
+            android:supportsPictureInPicture="true"
             android:theme="@style/Theme.Touch" />
 
         <!-- Android 14 and later: the transfer the viewer started, as the system's own kind of job. -->

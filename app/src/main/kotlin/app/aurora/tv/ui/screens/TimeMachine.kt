@@ -1,5 +1,6 @@
 package app.aurora.tv.ui.screens
 
+import app.aurora.tv.ui.components.CardRow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -90,13 +90,15 @@ fun TimeMachineScreen() {
     }.load.value
     val dial = remember { FocusRequester() }
     var jumps by remember { mutableIntStateOf(0) }
+    var menu by remember { mutableStateOf<Item?>(null) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
 
     app.aurora.tv.ui.theme.SkyBox(follow = true) {
         Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Amber.copy(alpha = 0.2f), Color.Transparent), center = Offset(960f, 0f), radius = 1100f)))
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = G.safeTop, bottom = 40.dp)) {
-            MarqueeText("Time Machine", 50.sp, Modifier.padding(start = G.contentX))
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = G.safeTop + 8.dp, bottom = 32.dp)) {
+            MarqueeText("Time Machine", 40.sp, Modifier.padding(start = G.contentX))
             T("Pick a year and see your library as it stood then.", Type.body, Modifier.padding(start = G.contentX))
-            Gap(h = 8.dp)
+            Gap(h = 16.dp)
             if (year == 0) Box(Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) { Spinner(36.dp) }
             else {
                 Focusable(
@@ -105,7 +107,7 @@ fun TimeMachineScreen() {
                         val pool = years.filter { it != year }
                         if (pool.isNotEmpty()) { jumps++; year = pool.shuffled(kotlin.random.Random(year * 31L + jumps)).first() }
                     },
-                    modifier = Modifier.padding(start = G.contentX, end = G.safeX).fillMaxWidth().height(84.dp).onPreviewKeyEvent { ev ->
+                    modifier = Modifier.padding(start = G.contentX, end = G.safeX).fillMaxWidth().height(104.dp).onPreviewKeyEvent { ev ->
                         if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                         val step = when (ev.key.nativeKeyCode) {
                             AKey.KEYCODE_DPAD_RIGHT -> 1
@@ -118,43 +120,45 @@ fun TimeMachineScreen() {
                         // At either end the press passes on: left from the first year opens the side bar.
                         if (step == 0 || to == year) false else { year = to; true }
                     },
-                    shape = RoundedCornerShape(12.dp), scale = 1.02f, focusRequester = dial, label = "Year $year. Left and right change the year.",
+                    shape = RoundedCornerShape(G.rCard), scale = 1.02f, focusRequester = dial, label = "Year $year. Left and right change the year.",
                 ) { f ->
-                    Row(Modifier.fillMaxSize().background(if (f) Color(0x29FFFFFF) else Color(0x12FFFFFF)), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxSize().background(if (f) G.fill(0.16f) else G.fill(0.07f)), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                         listOf(-2, -1, 0, 1, 2).forEach { d ->
                             val y = year + d
                             val shown = y in TimeMachine.FIRST..last
-                            MarqueeText(if (shown) y.toString() else "", if (d == 0) 84.sp else if (d == -1 || d == 1) 36.sp else 24.sp,
+                            MarqueeText(if (shown) y.toString() else "", if (d == 0) 84.sp else if (d == -1 || d == 1) 40.sp else 28.sp,
                                 Modifier.width(if (d == 0) 190.dp else 120.dp), color = when { d == 0 -> if (f) Color.White else Amber; d == -1 || d == 1 -> G.inkDim; else -> G.muted.copy(alpha = 0.6f) }, align = TextAlign.Center)
                         }
                     }
                 }
-                Gap(h = 8.dp)
+                Gap(h = 12.dp)
                 T(when {
                     shelves == null || settled != year -> "Travelling to $year"
                     else -> TimeMachine.headline(shelves.premieres)
                 }, Type.title, Modifier.padding(start = G.contentX, end = G.safeX), maxLines = 1)
-                T("Left and right turn the dial. Rewind and fast-forward jump ten years. OK picks a year for you.", Type.caption, Modifier.padding(start = G.contentX, end = G.safeX), maxLines = 1)
+                T("Left and right turn the dial. OK picks a year for you.", Type.body, Modifier.padding(start = G.contentX, end = G.safeX), maxLines = 1)
                 Gap(h = 12.dp)
                 if (shelves != null) {
-                    Shelf("New in cinemas, $settled", shelves.premieres)
-                    Shelf("On the video shop shelf, ${settled - 5} to ${settled - 1}", shelves.shelf)
-                    Shelf("On television", shelves.tv)
+                    val onMenu: (Item) -> Unit = { menu = it }
+                    Shelf("New in cinemas, $settled", shelves.premieres, onMenu)
+                    Shelf("On the video shop shelf, ${settled - 5} to ${settled - 1}", shelves.shelf, onMenu)
+                    Shelf("On television", shelves.tv, onMenu)
                 }
             }
         }
     }
+    app.aurora.tv.ui.components.ActionPanel(menu, menu?.let { app.aurora.tv.ui.components.cardActions(it, null, graph.catalog, nav, scope, hide = {}, refresh = {}, canClearProgress = graph.features.clearProgress) }.orEmpty()) { menu = null }
     LaunchedEffect(year != 0) { if (year != 0) dial.focusSoon() }
 }
 
 @Composable
-private fun Shelf(title: String, items: List<Item>) {
+private fun Shelf(title: String, items: List<Item>, onMenu: (Item) -> Unit) {
     if (items.isEmpty()) return
     val graph = LocalGraph.current
     val nav = LocalNav.current
     RowHeading(title)
-    LazyRow(contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = 6.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
-        items(items, key = { it.id }) { item -> PosterCard(item, { openItem(nav, item, graph.settings.okAction == "play") }) }
+    CardRow(contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
+        items(items, key = { it.id }) { item -> PosterCard(item, { openItem(nav, item, graph.settings.okAction == "play") }, onMenu = { onMenu(item) }) }
     }
-    Gap(h = 10.dp)
+    Gap(h = 8.dp)
 }

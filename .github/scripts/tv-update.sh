@@ -22,6 +22,8 @@ tap() {
   set -- $b; adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
 }
 window='package="[^"]*packageinstaller"'
+# A button of the remote. Fire TV has no touch, and a tap hides a lost focus: OK on nothing does nothing.
+press() { adb shell input keyevent "$1"; }
 
 adb logcat -c || true
 adb install -r "$old" || stop "the first install"
@@ -35,17 +37,17 @@ wait_for 60 "package=\"$pkg\".*|text=\"Install\"" && wait_for 30 'text="Install"
 shot 1-page
 
 echo "Cancel first."
-tap 'text="Install"' || stop "no Install row"
-wait_for 60 "$window" || stop "the system's install window did not open"
+sleep 2; press KEYCODE_DPAD_CENTER
+wait_for 60 "$window" || stop "OK on Install did not open the system's install window"
 sleep 2; shot 2-window
-tap 'text="Cancel"' || stop "no Cancel in the system's window"
+press KEYCODE_BACK
 wait_for 30 "install window closed before" || stop "the page did not say that the install was cancelled"
 shot 3-cancelled
 [ "$(version)" = "$before" ] || stop "a cancelled install changed the app"
 
 echo "Then install."
-tap 'text="Install"' || stop "no Install row after a cancel"
-wait_for 60 "$window" || stop "the system's install window did not open the second time"
+sleep 2; press KEYCODE_DPAD_CENTER
+wait_for 60 "$window" || stop "after a cancel, OK did not open the system's install window: Install had lost the focus"
 sleep 2
 tap 'text="(Install|Update)"' || stop "no Install in the system's window"
 for _ in $(seq 1 60); do now="$(version)"; [ -n "$now" ] && [ "$now" != "$before" ] && break; sleep 1; done

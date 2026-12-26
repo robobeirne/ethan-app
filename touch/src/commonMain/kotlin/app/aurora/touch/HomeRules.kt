@@ -1,5 +1,6 @@
 package app.aurora.touch
 
+import app.aurora.silo.discover.Continue
 import app.aurora.silo.HomeSection
 import app.aurora.silo.Item
 import app.aurora.silo.RecommendationRow
@@ -12,6 +13,7 @@ import app.aurora.silo.discover.isForeign
 
 const val CW_FILMS = "cw-films"
 const val CW_SERIES = "cw-series"
+const val CW_ALL = "cw-all"
 
 /**
  * Continue Watching split into films and series, then one Trending row and one Recently Added row,
@@ -23,8 +25,8 @@ fun tidyHome(sections: List<HomeSection>): List<HomeSection> {
     val out = mutableListOf<HomeSection>()
     if (resume.isNotEmpty()) {
         val all = resume.flatMap { it.items }
-        val films = all.filter { !it.isEpisode && !it.isSeries }.distinctBy { it.id }.sortedByDescending { it.progressUpdatedAt.orEmpty() }
-        val inProgress = resume.filter { !it.isNextUpRow }.flatMap { it.items }.filter { it.isEpisode || it.isSeries }.sortedByDescending { it.progressUpdatedAt.orEmpty() }
+        val films = Continue.recentFirst(all.filter { !it.isEpisode && !it.isSeries }.distinctBy { it.id })
+        val inProgress = Continue.recentFirst(resume.filter { !it.isNextUpRow }.flatMap { it.items }.filter { it.isEpisode || it.isSeries })
         val next = resume.filter { it.isNextUpRow }.flatMap { it.items }
         val series = (inProgress + next).distinctBy { it.seriesId ?: it.id }
         if (films.isNotEmpty()) out += HomeSection(CW_FILMS, "Continue Watching Films", "continue_watching", items = films)
@@ -52,6 +54,21 @@ private fun isTrending(s: HomeSection) = s.sectionType.startsWith("trending") ||
 private fun isRecentlyAdded(s: HomeSection) = s.sectionType == "recently_added" || s.sectionType == "new_to_library" ||
     Regex("^(recently added|just added|new on (your )?server)", RegexOption.IGNORE_CASE).containsMatchIn(s.title.trim())
 
+/** The rows of what was begun as one: the last watched first, then what comes next in a series. */
+fun oneRow(begun: List<HomeSection>): HomeSection {
+    val (started, next) = begun.flatMap { it.items }.distinctBy { it.id }.partition { it.progress != null || !it.progressUpdatedAt.isNullOrBlank() }
+    return HomeSection(CW_ALL, "Continue Watching", "continue_watching", items = Continue.recentFirst(started) + next)
+}
+
+/**
+ * How Home shows what was begun. A phone has one row, the title watched last first, whatever it is: a series is as near as a
+ * film. A [wide] page has room for two, and joins them when one is short.
+ */
+fun begunRows(begun: List<HomeSection>, wide: Boolean): List<HomeSection> = when {
+    begun.size < 2 || wide && begun.none { it.items.size <= 2 } -> begun
+    else -> listOf(oneRow(begun))
+}
+
 /** Silo's For You rows after the rows that resume and the first row after them, skipping names Home already shows. */
 fun withServerRows(sections: List<HomeSection>, rows: List<RecommendationRow>): List<HomeSection> {
     if (rows.isEmpty()) return sections
@@ -75,11 +92,24 @@ fun withoutForeign(sections: List<HomeSection>, on: Boolean = true): List<HomeSe
     }.filter { it.items.isNotEmpty() || it.collections.isNotEmpty() }
 }
 
+/** The new row [id] set right below Continue watching, or first where there is none: what was just added is what one looks for. */
+internal fun newRowFirst(rows: List<app.aurora.silo.SectionSetting>, id: String): List<app.aurora.silo.SectionSetting> {
+    val new = rows.firstOrNull { it.id == id } ?: return rows
+    val rest = rows - new
+    val begun = rest.indexOfFirst { it.sectionType == "continue_watching" || it.label.equals("Continue watching", ignoreCase = true) }
+    return rest.take(begun + 1) + new + rest.drop(begun + 1)
+}
+
 /** The title watched last, film or series: Home opens on it, as most evenings start by carrying on. */
 fun resumeLead(sections: List<HomeSection>): Item? {
     val rows = sections.filter { (it.isResumeRow || it.isNextUpRow) && it.items.isNotEmpty() }
     return rows.flatMap { it.items }.filter { !it.progressUpdatedAt.isNullOrBlank() }.maxByOrNull { it.progressUpdatedAt.orEmpty() }
         ?: rows.firstOrNull()?.items?.first()
+}
+
+/** The rows without the title [lead] that the big picture already carries on with. A row that held only that goes. */
+fun onceEach(sections: List<HomeSection>, lead: Item?): List<HomeSection> = if (lead == null) sections else sections.mapNotNull { s ->
+    if (!s.isResumeRow && !s.isNextUpRow) s else s.copy(items = s.items.filter { it.id != lead.id }).takeIf { it.items.isNotEmpty() }
 }
 
 /** The server's pick, else the first title of the first row that does not resume. */
@@ -103,5 +133,5 @@ fun topTenOf(sections: List<HomeSection>): Map<String, Int> =
 fun cardWidthDp(widthDp: Int): Int = when {
     widthDp >= 840 -> 150
     widthDp >= 600 -> 136
-    else -> ((widthDp - 32) / 3.4f).toInt().coerceIn(96, 130)
+    else -> ((widthDp - 40) / 3.1f).toInt().coerceIn(96, 130)
 }

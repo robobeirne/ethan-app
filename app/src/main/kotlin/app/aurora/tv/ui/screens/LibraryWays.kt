@@ -1,5 +1,6 @@
 package app.aurora.tv.ui.screens
 
+import app.aurora.tv.ui.components.CardRow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -64,18 +64,18 @@ fun <T> TileStrip(
     val state = rememberLazyListState(at)
     Column(Modifier.padding(bottom = 16.dp)) {
         RowHeading(title, count = items.size)
-        LazyRow(state = state, contentPadding = PaddingValues(start = G.contentX, end = 240.dp, top = 6.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
+        CardRow(state = state, contentPadding = PaddingValues(start = G.contentX, end = 240.dp, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap + 4.dp)) {
             items(items, key = key) { t ->
                 val k = key(t)
                 tile(t, if (k == restore) back else null) { if (it) onTile(k) }
             }
             if (onAll != null && allLabel != null) item(key = "all:$title") {
-                Focusable(onAll, Modifier.size(allSize.first, allSize.second), shape = RoundedCornerShape(10.dp), scale = 1.05f, label = allLabel) {
+                Focusable(onAll, Modifier.size(allSize.first, allSize.second), shape = RoundedCornerShape(G.rCard), scale = 1.05f, label = allLabel) {
                     Box(Modifier.fillMaxSize().background(G.surface))
-                    Column(Modifier.align(Alignment.BottomStart).padding(start = 11.dp, end = 10.dp, bottom = 8.dp)) {
+                    Column(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 12.dp, bottom = 8.dp)) {
                         Icon(Icons.grid, 18.dp, G.ink)
                         Gap(h = 4.dp)
-                        MarqueeText(allLabel, 24.sp, maxLines = 1)
+                        app.aurora.tv.ui.components.FitLine(allLabel, Type.marquee, listOf(28.sp, 20.sp, 16.sp), plain = Type.title)
                     }
                 }
             }
@@ -99,7 +99,7 @@ fun SagaStrip(title: String, roads: List<SagaRoad>, restore: String?, onTile: (S
 @Composable
 fun MakerStrip(title: String, tiles: List<NetworkTile>, restore: String?, onTile: (String) -> Unit, onAll: () -> Unit, onOpen: (NetworkTile) -> Unit) =
     TileStrip(title, topTiles(tiles), { "maker:${it.name}" }, restore, onTile, "All ${title.lowercase()}", onAll = onAll) { t, fr, onFocus ->
-        NetworkCard(t, Modifier.size(190.dp, 106.dp), fr, nameSize = 24, onFocus = onFocus) { onOpen(t) }
+        NetworkCard(t, Modifier.size(190.dp, 106.dp), fr, nameSize = 28, among = tiles.take(STRIP_TILES).map { it.name }, onFocus = onFocus) { onOpen(t) }
     }
 
 internal const val STRIP_TILES = 18
@@ -133,8 +133,8 @@ fun BrandScreen(filter: BrowseFilter) {
     when (val l = loader.load) {
         Load.Loading -> RowsSkeleton()
         is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
-        is Load.Ready -> if (l.value.isEmpty()) Centered {
-            EmptyNote("Nothing here yet", "Your server holds no $word from ${filter.title ?: "here"}.")
+        is Load.Ready -> if (l.value.isEmpty()) {
+            app.aurora.tv.ui.components.EmptySpot("Nothing here yet", "Your server holds no $word from ${filter.title ?: "here"}.", app.aurora.tv.ui.components.Icons.film)
         } else RowsPage(l.value, featuredOf(l.value), "brand:${filter.encode()}", loader::retry, pageTitle = filter.title, extraButton = {
             PillButton("All ${filter.title.orEmpty()} $word".replace("  ", " "), Icons.grid, onClick = { nav.go(Route.Browse(filter)) })
         })

@@ -1,12 +1,17 @@
 package app.aurora.tv.ui.screens
 
+import app.aurora.tv.ui.nav.LocalNav
+import app.aurora.tv.ui.nav.Tab
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
+import app.aurora.tv.ui.theme.G
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.unit.dp
 import app.aurora.silo.Item
 import app.aurora.tv.LocalGraph
 import app.aurora.tv.ui.components.Centered
-import app.aurora.tv.ui.components.EmptyNote
+import app.aurora.tv.ui.components.EmptyPage
 import app.aurora.tv.ui.components.ErrorPanel
 import app.aurora.tv.ui.components.Icons
 import app.aurora.tv.ui.components.Load
@@ -41,30 +46,26 @@ fun watchedWhen(iso: String, today: LocalDate = LocalDate.now(), zone: ZoneId = 
 @Composable
 fun WatchedGrid() {
     val graph = LocalGraph.current
-    val scope = rememberCoroutineScope()
+    val nav = LocalNav.current
     val loader = rememberLoader("history" to (graph.store.profile?.id to graph.demo)) { graph.catalog.watchHistory(limit = 60) }
     when (val l = loader.load) {
         Load.Loading -> RowsSkeleton()
         is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
         is Load.Ready -> if (l.value.items.isEmpty()) {
-            Centered { EmptyNote("Nothing watched yet", "Titles you play show here, newest first.") }
+            EmptyPage("Nothing watched yet", "Titles you play show here, newest first.", Icons.clock, "Browse films", Modifier.padding(start = G.contentX, top = 48.dp), grab = false) { nav.home(Tab.Films) }
         } else {
             val paged = rememberPaged("history|${graph.store.profile?.id}", l.value) { c -> graph.catalog.watchHistory(cursor = c, limit = 60) }
             PosterGrid(null, paged.items, loader::retry, topPad = 0.dp, onNearEnd = paged::more,
                 caption = { it.watch?.let { w -> watchedWhen(w.watchedAt) } },
-                extraActions = { item, hide -> listOf(removeAction(item, hide, scope, graph.catalog)) })
+                extraActions = { item, hide, unhide -> listOf(removeAction(item, hide, unhide, graph.catalog)) })
         }
     }
 }
 
-private fun removeAction(item: Item, hide: () -> Unit, scope: kotlinx.coroutines.CoroutineScope, catalog: app.aurora.silo.Catalog) =
+internal fun removeAction(item: Item, hide: () -> Unit, unhide: () -> Unit, catalog: app.aurora.silo.Catalog) =
     MenuAction(if (item.isSeries) "Remove series from history" else "Remove from history", Icons.close) {
         hide()
-        scope.launch {
-            runCatching { catalog.removeFromHistory(item.id) }
-                .onSuccess { Toast.show("Removed from your history") }
-                .onFailure { Toast.show("Couldn't reach Silo. Try again.") }
-        }
+        app.aurora.tv.ui.components.Undo.later("Removed from your history", back = unhide) { catalog.removeFromHistory(item.id) }
     }
 
 /**
@@ -74,23 +75,24 @@ private fun removeAction(item: Item, hide: () -> Unit, scope: kotlinx.coroutines
 @Composable
 fun HiddenGrid() {
     val graph = LocalGraph.current
+    val nav = LocalNav.current
     val scope = rememberCoroutineScope()
     val loader = rememberLoader("hidden" to (graph.store.profile?.id to graph.demo)) { graph.catalog.notInterestedTitles(limit = 60) }
     when (val l = loader.load) {
         Load.Loading -> RowsSkeleton()
         is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
         is Load.Ready -> if (l.value.items.isEmpty()) {
-            Centered { EmptyNote("Nothing hidden", "Press Not interested on a title page and it leaves your recommendations. It shows here, to bring back.") }
+            EmptyPage("Nothing hidden", "On a title’s page press More, then Not interested. It leaves your recommendations and shows here, to bring back.", Icons.eyeOff, "Browse films", Modifier.padding(start = G.contentX, top = 48.dp)) { nav.home(Tab.Films) }
         } else {
             val paged = rememberPaged("hidden|${graph.store.profile?.id}", l.value) { c -> graph.catalog.notInterestedTitles(cursor = c, limit = 60) }
             PosterGrid(null, paged.items, loader::retry, topPad = 0.dp, onNearEnd = paged::more,
-                extraActions = { item, hide ->
+                extraActions = { item, hide, unhide ->
                     listOf(MenuAction("Show in recommendations again", Icons.eyeOff) {
                         hide()
                         scope.launch {
                             runCatching { graph.catalog.setNotInterested(item.id, false); graph.forgetDiscovery() }
                                 .onSuccess { Toast.show("Back in your recommendations") }
-                                .onFailure { Toast.show("Couldn't reach Silo. Try again.") }
+                                .onFailure { unhide(); Toast.show("Couldn’t reach your server. ${item.title} stays hidden.") }
                         }
                     })
                 })

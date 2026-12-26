@@ -57,6 +57,8 @@ class TvFixesTest {
     @OptIn(coil3.annotation.DelicateCoilApi::class)
     @Before fun setUp() {
         coil3.SingletonImageLoader.reset()
+        // An offer to undo from the test before would take this one's Menu key.
+        app.aurora.tv.ui.components.Undo.flush()
         app.aurora.tv.ui.components.loaderDispatcher = kotlinx.coroutines.Dispatchers.Main
         graph = (ApplicationProvider.getApplicationContext<AuroraApp>()).graph
         graph.enterDemo(true)
@@ -84,15 +86,15 @@ class TvFixesTest {
     @Test fun anAnswerTheAppCannotReadIsNotCalledANetworkFault() {
         val unread = friendly(SiloException(200, "watch/…, at versions[0].intro", SiloException.UNREADABLE))
         assertTrue(unread, "could not read the answer" in unread && "watch/…, at versions[0].intro" in unread)
-        assertFalse(unread, "can't reach" in unread || "network" in unread)
+        assertFalse(unread, "can’t reach" in unread || "network" in unread)
         val cut = friendly(SiloException(200, "playback/start", SiloException.CUT_SHORT))
         assertTrue(cut, "dropped while your Silo server was answering" in cut && "playback/start" in cut)
         // Any other answer from Silo is shown with its number, whatever the number.
         val odd = friendly(SiloException(304, "Not modified."))
-        assertTrue(odd, "304" in odd && "can't reach" !in odd)
+        assertTrue(odd, "304" in odd && "can’t reach" !in odd)
         // The old words stay for what they are true of: no answer at all.
-        assertTrue("can't reach" in friendly(SiloException(0, "x")))
-        assertTrue("can't reach" in friendly(java.io.IOException("reset")))
+        assertTrue("can’t reach" in friendly(SiloException(0, "x")))
+        assertTrue("can’t reach" in friendly(java.io.IOException("reset")))
         assertTrue("Silo refused this request (400)" in friendly(SiloException(400, "The cursor is malformed.", "https://silo.example/problems/invalid_cursor")))
     }
 
@@ -138,12 +140,16 @@ class TvFixesTest {
         Lift.judge(turns = 40, percent = null)
         assertFalse(Lift.strained)
         assertEquals(Lift.Turn.Open(card), Lift.turn("main", "details:m1", live))
-        // What the Fire TV showed: 65.4% over a session's moves.
+        // What the Fire TV showed: 65.4% over a session's moves. The move gets lighter first, and goes only if that is too much as well.
+        Lift.strained = false
         Lift.judge(turns = Lift.STRAIN_TURNS, percent = 65.4)
+        assertEquals(1, Lift.step); assertFalse(Lift.strained)
+        Lift.judge(turns = Lift.STRAIN_TURNS * 2, percent = 65.4)
         assertTrue(Lift.strained)
         assertEquals("pages fade from here on", Lift.Turn.Fade, Lift.turn("main", "details:m1", live))
-        Lift.judge(turns = 60, percent = 99.5)
-        assertTrue("and it stays so for this run", Lift.strained)
+        // Nothing more is counted, nothing changes.
+        Lift.judge(turns = Lift.STRAIN_TURNS * 2, percent = 65.4)
+        assertTrue(Lift.strained)
         val line = Pulse.lines(Pulse.Report(700, 2900, 20, 60, 100, 89.2, 4000, null, 83, turnPercent = 65.4, turns = 14, turnFrames = 300)).first { it.title == "Page turns" }
         assertTrue(line.help, "pages change with a short fade" in line.help)
     }

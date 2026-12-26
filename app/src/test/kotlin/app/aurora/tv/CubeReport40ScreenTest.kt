@@ -41,6 +41,8 @@ class CubeReport40ScreenTest {
     @OptIn(coil3.annotation.DelicateCoilApi::class)
     @org.junit.Before fun setUp() {
         coil3.SingletonImageLoader.reset()
+        // An offer to undo from the test before would take this one's Menu key.
+        app.aurora.tv.ui.components.Undo.flush()
         app.aurora.tv.ui.components.loaderDispatcher = kotlinx.coroutines.Dispatchers.Main
         graph.enterDemo(true)
         graph.store.profile = app.aurora.silo.Profile("p1", "Alex", isPrimary = true)

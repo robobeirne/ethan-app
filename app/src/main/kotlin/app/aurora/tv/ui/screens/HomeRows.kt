@@ -1,5 +1,8 @@
 package app.aurora.tv.ui.screens
 
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.focusProperties
+import app.aurora.tv.ui.components.PillButton
 import app.aurora.tv.Brand
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -43,7 +46,7 @@ import app.aurora.tv.OwnRows
 import app.aurora.tv.Settings
 import app.aurora.tv.ui.components.Art
 import app.aurora.tv.ui.components.Centered
-import app.aurora.tv.ui.components.EmptyNote
+import app.aurora.tv.ui.components.EmptyPage
 import app.aurora.tv.ui.components.ErrorPanel
 import app.aurora.tv.ui.components.Focusable
 import app.aurora.tv.ui.components.Gap
@@ -140,10 +143,10 @@ suspend fun loadOwnRows(graph: Graph, saved: String): List<HomeSection> = corout
 fun SeeAllTile(count: Int?, rowTitle: String, width: Dp, height: Dp, modifier: Modifier = Modifier, onFocus: (Boolean) -> Unit = {}, onClick: () -> Unit) {
     Focusable(onClick, modifier.size(width, height), onFocus = onFocus, label = "See all" + (count?.let { " ${titlesLabel(it)}" } ?: "") + " in $rowTitle") { f ->
         Box(
-            Modifier.fillMaxSize().background(if (f) Color(0x33F5F5F2) else Color(0x12F5F5F2)).drawBehind {
+            Modifier.fillMaxSize().background(if (f) G.fill(0.20f) else G.fill(0.07f)).drawBehind {
                 val w = 1.5.dp.toPx()
                 drawRoundRect(
-                    if (f) Color.Transparent else Color(0x80F5F5F2), topLeft = androidx.compose.ui.geometry.Offset(w, w),
+                    if (f) Color.Transparent else G.fill(0.50f), topLeft = androidx.compose.ui.geometry.Offset(w, w),
                     size = androidx.compose.ui.geometry.Size(size.width - 2 * w, size.height - 2 * w), cornerRadius = CornerRadius(G.cardRadius.toPx()),
                     style = Stroke(w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx()))),
                 )
@@ -151,10 +154,10 @@ fun SeeAllTile(count: Int?, rowTitle: String, width: Dp, height: Dp, modifier: M
             contentAlignment = Alignment.Center,
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.size(30.dp).clip(CircleShape).background(if (f) G.ink else Color(0x33F5F5F2)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.arrowRight, 16.dp, if (f) Color.Black else G.ink)
+                Box(Modifier.size(30.dp).clip(CircleShape).background(if (f) G.ink else G.fill(0.20f)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.arrowRight, 16.dp, if (f) G.onFocus else G.ink)
                 }
-                Gap(h = 6.dp)
+                Gap(h = 8.dp)
                 T("See all", Type.label)
                 if (count != null) T(titlesLabel(count), Type.caption, color = G.inkDim, maxLines = 1)
             }
@@ -166,6 +169,7 @@ fun SeeAllTile(count: Int?, rowTitle: String, width: Dp, height: Dp, modifier: M
 @Composable
 fun RowGridScreen(id: String, title: String) {
     val graph = LocalGraph.current
+    val nav = LocalNav.current
     val row = remember(id) { RowShelf.get(id) }
     val loader = rememberLoader(id to graph.demo) {
         val r = row ?: return@rememberLoader emptyList<Item>()
@@ -179,7 +183,9 @@ fun RowGridScreen(id: String, title: String) {
         when (val l = loader.load) {
             Load.Loading -> Centered { Spinner(36.dp) }
             is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
-            is Load.Ready -> if (l.value.isEmpty()) Centered { EmptyNote("This row has moved on", "Press Back and open it from Home again.") } else {
+            is Load.Ready -> if (l.value.isEmpty()) Box(Modifier.fillMaxSize().padding(start = G.contentX, top = G.safeTop + 8.dp)) {
+                Column { T(title, Type.page); EmptyPage("This row has moved on", "Home has a fresh one in its place.", Icons.home, "Go to Home", Modifier.padding(top = 48.dp)) { nav.home(app.aurora.tv.ui.nav.Tab.Home) } }
+            } else {
                 PosterGrid(title, l.value, loader::retry, firstFocus = first, subtitle = titlesLabel(l.value.size))
                 LaunchedEffect(Unit) { first.focusSoon() }
             }
@@ -234,6 +240,7 @@ fun withRowScore(f: BrowseFilter, key: String): BrowseFilter {
  * or not, when it was released, how good, in what order and as which cards. The preview
  * runs the rules as they change. Rows live on this Fire TV, with the profile's settings.
  */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun RowMakerScreen(index: Int) {
     val graph = LocalGraph.current
@@ -244,6 +251,7 @@ fun RowMakerScreen(index: Int) {
     var posters by remember { mutableStateOf(existing?.posters ?: false) }
     var open by remember { mutableStateOf<String?>(null) }
     val first = remember { FocusRequester() }
+    val done = remember { FocusRequester() }
     val facets = rememberLoader(f.type to graph.demo) { runCatching { graph.catalog.facets(f.type) }.getOrNull() }
     val libraries = rememberLoader("libs" to graph.demo) { runCatching { graph.catalog.libraries() }.getOrDefault(emptyList()) }
     val libs = (libraries.load as? Load.Ready)?.value.orEmpty()
@@ -258,10 +266,11 @@ fun RowMakerScreen(index: Int) {
     val orders = OwnRows.sorts + if (f.sort == "rating_tmdb" || (coverage != null && !coverage.full("rating_imdb") && !coverage.none("rating_tmdb"))) listOf("rating_tmdb" to "Top rated on TMDB") else emptyList()
 
     app.aurora.tv.ui.theme.SkyBox {
-        Row(Modifier.padding(start = G.contentX, top = G.safeTop + 6.dp, end = G.safeX)) {
-            Column(Modifier.width(420.dp).verticalScroll(rememberScrollState()).padding(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                T(if (existing == null) "Make your own row" else "Change your row", Type.page)
-                T("Pick the rules. The row fills itself and stays up to date.", Type.meta)
+        Row(Modifier.padding(start = G.contentX - 16.dp, top = G.safeTop + 8.dp, end = G.safeX)) {
+            // Right from any rule goes to the button that keeps the row.
+            Column(Modifier.width(436.dp).focusProperties { exit = { if (it == androidx.compose.ui.focus.FocusDirection.Right) done else FocusRequester.Default } }.focusGroup().verticalScroll(rememberScrollState()).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                T(if (existing == null) "Make your own row" else "Change your row", Type.page, Modifier.padding(start = 16.dp))
+                T("Pick the rules. The row fills itself and stays up to date.", Type.meta, Modifier.padding(start = 16.dp))
                 Gap(h = 8.dp)
                 Box(Modifier.focusRequester(first)) {
                     SettingRow("Show", "", when (f.type) { "movie" -> "Films"; "series" -> "Series"; else -> "Films & Series" }) { open = "type" }
@@ -273,27 +282,29 @@ fun RowMakerScreen(index: Int) {
                 SettingRow("Score", "", rowScoreLabel(f)) { open = "score" }
                 SettingRow("Order", "", orders.firstOrNull { it.first == f.sort }?.second ?: "Recently added") { open = "sort" }
                 SettingRow("Cards", "", if (posters) "Posters" else "Wide cards") { open = "cards" }
-                Gap(h = 8.dp)
-                SettingRow(if (existing == null) "Add this row to Home" else "Save", "", "") {
-                    settings.ownRows = OwnRows.put(settings.ownRows, index, OwnRow(existing?.name.orEmpty(), f, posters))
-                    Toast.show(if (existing == null) "Added to Home: $name" else "Saved")
-                    nav.back()
-                }
                 if (existing != null) SettingRow("Delete this row", "", "") {
-                    settings.ownRows = OwnRows.remove(settings.ownRows, index)
-                    Toast.show("Row deleted")
+                    val before = settings.ownRows
+                    settings.ownRows = OwnRows.remove(before, index)
+                    app.aurora.tv.ui.components.Undo.after("Deleted ${existing.title(library)}") { settings.ownRows = before }
                     nav.back()
                 }
             }
-            Gap(w = 40.dp)
+            Gap(w = 48.dp)
             Column(Modifier.padding(top = 58.dp)) {
-                T("ON HOME", Type.caption)
-                Gap(h = 6.dp)
+                T("On Home", Type.caption)
+                Gap(h = 8.dp)
                 T(name, Type.title, maxLines = 2)
-                Gap(h = 4.dp)
+                Gap(h = 12.dp)
+                // What the page is for stands with the row it makes, in one place whatever the rules bring: no thirteenth rule at the foot of the list.
+                PillButton(if (existing == null) "Add this row to Home" else "Save", Icons.check, focusRequester = done, onClick = {
+                    settings.ownRows = OwnRows.put(settings.ownRows, index, OwnRow(existing?.name.orEmpty(), f, posters))
+                    Toast.show(if (existing == null) "Added to Home: $name" else "Saved")
+                    nav.back()
+                })
+                Gap(h = 12.dp)
                 when (val l = preview.load) {
                     Load.Loading -> Spinner(22.dp, G.muted)
-                    is Load.Failed -> T("Couldn't reach Silo to try these rules.", Type.meta)
+                    is Load.Failed -> T("Couldn’t reach your server to try these rules.", Type.meta)
                     is Load.Ready -> {
                         val total = l.value.total ?: l.value.items.size
                         if (coverageNote != null) { T(coverageNote, Type.meta, Modifier.width(380.dp), color = G.fair, maxLines = 3); Gap(h = 4.dp) }
@@ -302,17 +313,17 @@ fun RowMakerScreen(index: Int) {
                             T(titlesLabel(total) + if (total > OwnRows.SHOWN) ". The row shows $SEE_ALL_AFTER, then a See all tile." else "", Type.meta)
                             Gap(h = 12.dp)
                             l.value.items.take(if (posters) 6 else 4).chunked(if (posters) 3 else 2).forEach { line ->
-                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     line.forEach { item ->
                                         val shape = RoundedCornerShape(G.cardRadius)
-                                        if (posters) Art(item.posterUrl ?: item.seriesPosterUrl, Modifier.size(G.posterW, G.posterH).clip(shape))
+                                        if (posters) Art(item.posterUrl ?: item.seriesPosterUrl, Modifier.size(PREVIEW, PREVIEW * 3 / 2).clip(shape))
                                         else Box(Modifier.size(G.cardW, G.cardH).clip(shape)) {
                                             Art(item.backdropUrl ?: item.posterUrl, Modifier.fillMaxSize())
-                                            T(item.title, Type.caption, Modifier.align(Alignment.BottomStart).padding(6.dp), color = G.ink, maxLines = 1, shadow = true)
+                                            T(item.title, Type.caption, Modifier.align(Alignment.BottomStart).padding(8.dp), color = G.ink, maxLines = 1, shadow = true)
                                         }
                                     }
                                 }
-                                Gap(h = 10.dp)
+                                Gap(h = 8.dp)
                             }
                         }
                     }
@@ -345,3 +356,6 @@ fun RowMakerScreen(index: Int) {
     }
     LaunchedEffect(Unit) { first.focusSoon() }
 }
+
+/** How wide a poster stands in the row maker's preview: two lines of them end inside the safe edge. */
+private val PREVIEW = 84.dp

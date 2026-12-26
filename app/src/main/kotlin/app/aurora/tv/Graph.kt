@@ -18,6 +18,7 @@ import app.aurora.tv.ui.theme.Aura
 import app.aurora.tv.ui.theme.Aurora
 import app.aurora.tv.ui.theme.Look
 import app.aurora.tv.ui.theme.Motion
+import app.aurora.tv.ui.theme.TextSize
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
@@ -55,6 +56,8 @@ import okhttp3.OkHttpClient
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import app.aurora.tv.ui.theme.SceneArt
+import app.aurora.silo.look.Looks
 
 /** Session state kept in SharedPreferences. Survives app restarts and updates. */
 class PrefsSessionStore(private val prefs: SharedPreferences) : SessionStore {
@@ -64,7 +67,9 @@ class PrefsSessionStore(private val prefs: SharedPreferences) : SessionStore {
     override var server: String? get() = str("server"); set(v) = put("server", v)
     override var accessToken: String? get() = str("access"); set(v) = put("access", v)
     override var refreshToken: String? get() = str("refresh"); set(v) = put("refresh", v)
-    override var profileToken: String? get() = str("ptoken"); set(v) = put("ptoken", v)
+    /** What a right PIN earned. It lives as long as the app does: the next start asks for the PIN again. */
+    @Volatile override var profileToken: String? = null
+    init { if (prefs.contains("ptoken")) put("ptoken", null) }
     override var account: Account?
         get() = str("account")?.let { runCatching { SiloJson.decodeFromString(Account.serializer(), it) }.getOrNull() }
         set(v) = put("account", v?.let { SiloJson.encodeToString(Account.serializer(), it) })
@@ -76,6 +81,17 @@ class PrefsSessionStore(private val prefs: SharedPreferences) : SessionStore {
     var demo: Boolean
         get() = prefs.getBoolean("demo", false)
         set(v) = prefs.edit().putBoolean("demo", v).apply()
+
+    /** When the app was last on screen. 0 where nobody has noted it yet. */
+    var seenAt: Long
+        get() = prefs.getLong("seen_at", 0L)
+        set(v) = prefs.edit().putLong("seen_at", v).apply()
+
+    /** Everyone who watches here, as the server last said it: the faces stand at once as the app opens, and with the server gone. */
+    var household: List<Profile>
+        get() = str(house)?.let { runCatching { SiloJson.decodeFromString(kotlinx.serialization.builtins.ListSerializer(Profile.serializer()), it) }.getOrNull() }.orEmpty()
+        set(v) = put(house, SiloJson.encodeToString(kotlinx.serialization.builtins.ListSerializer(Profile.serializer()), v))
+    private val house get() = if (demo) "household:demo" else "household:${server.orEmpty()}|${account?.id.orEmpty()}"
 
     /** When the app last looked for an update on its own. */
     var updateCheckedAt: Long
@@ -94,6 +110,7 @@ class PrefsSessionStore(private val prefs: SharedPreferences) : SessionStore {
  */
 class Graph(context: Context) {
     private val app = context.applicationContext
+    init { SceneArt.files = context.applicationContext.assets }
     val store = PrefsSessionStore(app.getSharedPreferences(Brand.KEY, Context.MODE_PRIVATE))
 
     val http: OkHttpClient = OkHttpClient.Builder()
@@ -125,7 +142,7 @@ class Graph(context: Context) {
     /** Set when the server ends the session; the root returns to sign-in and clears it. */
     var signedOut by mutableStateOf(false)
 
-    val settings = Settings(app.getSharedPreferences(Brand.KEY + "-settings", Context.MODE_PRIVATE)).also { it.load(store.profile?.id); Motion.refresh(app, it.reduceMotion); Aura.on = it.artColour; Look.classic = it.look == "classic"; Lift.on = it.pageLift }
+    val settings = Settings(app.getSharedPreferences(Brand.KEY + "-settings", Context.MODE_PRIVATE)).also { it.load(store.profile?.id); Motion.refresh(app, it.reduceMotion); Aura.on = it.artColour; Lift.on = it.pageLift }
         .also { st -> Discovery.foreignApart = { st.foreignApart } }
 
     /** Sagas, history and the advent calendar, shared by the Lounge's pages. */
@@ -136,7 +153,7 @@ class Graph(context: Context) {
     val faces by lazy { Faces(this) }
 
     /** Call after choosing a profile: settings and caches are per profile. */
-    fun profileChanged() { Listed.now.clear(); restartLive(); featuresKey = null; features = ServerFeatures(); settings.load(store.profile?.id); Motion.refresh(app, settings.reduceMotion); Aura.on = settings.artColour; Look.classic = settings.look == "classic"; Lift.on = settings.pageLift; Aura.rest(); lounge.forget(); networks.forget(); kidsBook.forget(); memHome = null; PagedCache.clear(); RowsMemo.clear(); DetailsMemo.clear(); TileArt.clear(); SearchMemo.results = null }
+    fun profileChanged() { Listed.now.clear(); restartLive(); featuresKey = null; features = ServerFeatures(); settings.load(store.profile?.id); Motion.refresh(app, settings.reduceMotion); Aura.on = settings.artColour; dress(); Lift.on = settings.pageLift; Aura.rest(); lounge.forget(); networks.forget(); kidsBook.forget(); memHome = null; PagedCache.clear(); RowsMemo.clear(); DetailsMemo.clear(); TileArt.clear(); SearchMemo.clear() }
 
     /** Outlives any screen: used for reports that must reach the server after a page closes. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -152,14 +169,33 @@ class Graph(context: Context) {
 
     /** True while this profile browses in Kids mode: on by choice, or by default for a kids profile. */
     val kids: Boolean get() = when (settings.kidsMode) { "on" -> true; "off" -> false; else -> store.profile?.isChild == true }
-    /** A grown-up answered the sum: the full settings are open until Home shows again. */
+    /** The place this child sees: the one chosen, or the first of those their age is offered. */
+    val kidsPlace get() = Looks.child(settings.kidsLook, Kids.level(settings.kidsLevel))
+    /** Puts on the look the profile chose, with its size of letters and its contrast, or the child's own in Kids mode. */
+    fun dress() { Look.strong = settings.strongContrast; TextSize.now = TextSize.of(settings.textSize); Look.id = settings.look; Look.child(kidsPlace.id.takeIf { kids }) }
+    init { dress() }
+
+    /** A grown-up opened the door: the full settings are open until Home shows again, the app leaves the screen or nobody has pressed a key for [GROWN_UP_MS]. */
     var grownUp by mutableStateOf(false)
+    companion object {
+        /** How long a grown-up's visit lasts with no key pressed. */
+        const val GROWN_UP_MS = 600_000L
+    }
+    /** Goes up when a grown-up's visit has ended by itself: the pages behind the door close, and the child's Home stands there again. */
+    var doorShut by mutableStateOf(0)
+        private set
+    /** Ends a grown-up's visit in Kids mode. */
+    fun shutDoor() { if (kids || settings.simpleMode) { grownUp = false; doorShut++ } }
     private val kidsLevel get() = Kids.level(settings.kidsLevel)
     private val kidsDemo by lazy { KidsCatalog(demoCatalog) { kidsLevel } }
     private val kidsSilo by lazy { KidsCatalog(silo) { kidsLevel } }
 
+    /** A library that tests put in the server's place, such as one that stops answering. */
+    @androidx.annotation.VisibleForTesting var standIn: Catalog? = null
+
     /** Every screen reads titles through here, so in Kids mode nothing reaches any of them unchecked. */
     val catalog: Catalog get() {
+        standIn?.let { return it }
         // The demo library keeps a shelf of family titles for Kids mode.
         if (demo && demoCatalog.family != kids) demoCatalog.family = kids
         return if (kids) (if (demo) kidsDemo else kidsSilo) else if (demo) demoCatalog else silo
@@ -167,7 +203,8 @@ class Graph(context: Context) {
 
     /** Kids mode went on or off, or its age band moved: everything kept for the other view is dropped. */
     fun kidsChanged() {
-        PagedCache.clear(); RowsMemo.clear(); DetailsMemo.clear(); TileArt.clear()
+        dress()
+        PagedCache.clear(); RowsMemo.clear(); DetailsMemo.clear(); TileArt.clear(); SearchMemo.clear()
         memHome = null; lounge.forget(); networks.forget(); studios.forget(); kidsBook.forget()
         homeTick++
     }
@@ -233,12 +270,13 @@ class Graph(context: Context) {
     private var homeBump: kotlinx.coroutines.Job? = null
     private var foreground = false
 
-    val live = LiveEvents(scope, { if (demo || store.profile == null || store.accessToken == null) null else silo }) { a ->
+    val live = LiveEvents(scope, { if (demo || store.accessToken == null || store.profile.let { it == null || it.hasPin && store.profileToken == null }) null else silo }) { a ->
         when (a) {
             LiveAction.Home -> bumpHome()
             is LiveAction.Notification -> {
                 refreshUnread()
-                a.item?.let { n -> val (t, sub) = notificationText(n); Toast.show(listOfNotNull(t, sub).joinToString(". ")) }
+                // News is for grown-ups, as the page it leads to is.
+                if (!kids) a.item?.let { n -> val (t, sub) = notificationText(n); Toast.show(listOfNotNull(t, sub).joinToString(". ")) }
             }
             LiveAction.NotificationRead -> refreshUnread()
             LiveAction.Settings -> { featuresKey = null; loadFeatures() }
@@ -266,7 +304,27 @@ class Graph(context: Context) {
     fun playbackEnded() = bumpHome()
 
     /** The app came on screen or left it. The socket runs only while it is on screen. */
-    fun onScreen(on: Boolean) { foreground = on; if (on) live.start() else live.stop() }
+    fun onScreen(on: Boolean) {
+        foreground = on
+        if (on) { if (left) { left = false; atDoor = asks(cold = false) }; live.start() } else { shutDoor(); live.stop(); left = true; store.seenAt = System.currentTimeMillis() }
+    }
+    private var left = false
+
+    // ---- Who is watching ----
+    /** What the app asks before it shows a page again. The root answers it and puts it back to nothing. */
+    var atDoor by mutableStateOf(Door.Asks.Nothing)
+
+    /** What stands before the pages now. [cold]: the app has just started, and no PIN typed before counts. */
+    fun asks(cold: Boolean): Door.Asks {
+        val p = store.profile ?: return Door.Asks.Nothing
+        val seen = store.seenAt
+        val a = Door.asks(settings.askWho, store.household.size, p.hasPin, store.profileToken != null, settings.simpleMode || kids, cold, if (seen == 0L) 0L else System.currentTimeMillis() - seen)
+        if (a != Door.Asks.Nothing) store.profileToken = null
+        return a
+    }
+
+    /** The profiles of this account, kept for the next start. */
+    suspend fun household(): List<Profile> = catalog.profiles().also { if (it.isNotEmpty()) store.household = it }
 
     private fun restartLive() { live.stop(); if (foreground) live.start() }
 
@@ -293,12 +351,12 @@ class Graph(context: Context) {
         speedError = null
         scope.launch {
             runCatching {
-                if (!c.speedTestOn()) throw SiloException(501, "This server can't test your connection.")
+                if (!c.speedTestOn()) throw SiloException(501, "This server can’t test your connection.")
                 c.measureSpeed(if (manual) 400_000_000 else 20_000_000, if (manual) 8_000 else 3_000)
             }.onSuccess { r ->
                 speed = r; speedAt = System.currentTimeMillis()
                 runCatching { c.reportSpeed(r, transport(), manual) }
-            }.onFailure { if (manual) speedError = it.message ?: "The speed test didn't finish." }
+            }.onFailure { if (manual) speedError = it.message ?: "The speed test didn’t finish." }
             speedTesting = false
         }
     }
@@ -329,7 +387,7 @@ class Graph(context: Context) {
         val c = catalog
         scope.launch {
             runCatching { c.saveProfileSetting(ServerFeatures.SHOW_ADVISORY, kotlinx.serialization.json.JsonPrimitive(on)) }
-                .onFailure { features = before; Toast.show("Couldn't save that to Silo. Try again.") }
+                .onFailure { features = before; Toast.show("Couldn’t save that to Silo. Try again.") }
         }
     }
 
@@ -339,7 +397,7 @@ class Graph(context: Context) {
         val c = catalog
         scope.launch {
             runCatching { c.saveProfileSetting(ServerFeatures.BUFFERING_MODE, kotlinx.serialization.json.JsonPrimitive(mode)) }
-                .onFailure { features = before; Toast.show("Couldn't save that to Silo. Try again.") }
+                .onFailure { features = before; Toast.show("Couldn’t save that to Silo. Try again.") }
         }
     }
 
@@ -374,7 +432,8 @@ class Graph(context: Context) {
 
     /** Reads the saved Home on a background thread at launch, so the first screen needs no disk read. */
     fun warmHome() {
-        if (demo || store.profile == null) return
+        // Behind a PIN nothing is read before the PIN is.
+        if (demo || store.profile == null || store.profile?.hasPin == true) return
         val key = homeKey
         scope.launch { readHomeFile()?.let { if (memHome == null && homeKey == key) memHome = key to it } }
     }

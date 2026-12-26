@@ -73,7 +73,7 @@ fun DiagnosticsPanel(onClose: () -> Unit) {
     Box(Modifier.fillMaxSize().background(Color(0x99000000))) {
         val list = androidx.compose.foundation.lazy.rememberLazyListState()
         val scroll = androidx.compose.runtime.rememberCoroutineScope()
-        Column(Modifier.align(Alignment.CenterEnd).width(620.dp).fillMaxHeight().background(G.surface).padding(top = G.safeTop + 6.dp, start = 28.dp, end = 28.dp).modal()) {
+        Column(Modifier.align(Alignment.CenterEnd).width(620.dp).fillMaxHeight().background(G.surface).padding(top = G.safeTop + 8.dp, start = 32.dp, end = 32.dp).modal()) {
             T("About this Fire TV", Type.page)
             T("What ${Brand.NAME} measured here and tells your server.", Type.meta)
             LazyColumn(Modifier.fillMaxWidth().focusRequester(fr).focusable().onPreviewKeyEvent { e ->
@@ -81,9 +81,9 @@ fun DiagnosticsPanel(onClose: () -> Unit) {
                 val step = when (e.key) { Key.DirectionDown -> 240f; Key.DirectionUp -> -240f; else -> 0f }
                 if (step != 0f && e.type == KeyEventType.KeyDown) scroll.launch { list.animateScrollBy(step) }
                 step != 0f
-            }, state = list, contentPadding = PaddingValues(top = 14.dp, bottom = 60.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            }, state = list, contentPadding = PaddingValues(top = 12.dp, bottom = 60.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(sections) { (title, rows) ->
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         T(title, Type.title)
                         rows.forEach { (k, v) ->
                             Row {
@@ -129,7 +129,7 @@ private fun report(context: Context, device: app.aurora.silo.DeviceProfile, serv
         },
         "Sound" to listOfNotNull(
             "Decodes" to caps.codecsAudio.joinToString(", "),
-            "App's own decoder" to app.aurora.silo.lounge.OwnSound.line(app.aurora.tv.ui.player.OwnDecoder.loaded, device.ownSound, app.aurora.tv.ui.player.OwnDecoder.version),
+            "App’s own decoder" to app.aurora.silo.lounge.OwnSound.line(app.aurora.tv.ui.player.OwnDecoder.loaded, device.ownSound, app.aurora.tv.ui.player.OwnDecoder.version),
             "Plain PCM out" to "up to ${device.pcmChannels} channels",
             "Passthrough" to (pt?.passthroughCodecs?.takeIf { it.isNotEmpty() }?.joinToString(", ") ?: "None (sound is decoded here)"),
             pt?.let { "Channels" to "up to ${it.maxChannels}" },

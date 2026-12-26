@@ -76,15 +76,15 @@ class SidecarText(private val http: OkHttpClient, private val main: Handler, pri
          * room below such lines. A picture subtitle, and a line the file places low, carry their place with them,
          * and that room does not move them. On the device subtitle text was drawn underneath the buttons.
          */
-        fun lifted(cue: Cue): Cue {
+        fun lifted(cue: Cue, clearBelow: Float = CLEAR_BELOW): Cue {
             if (cue.line == Cue.DIMEN_UNSET) return cue
             if (cue.lineType == Cue.LINE_TYPE_NUMBER) {
                 // Counted in lines, and from the bottom when negative: the last line is -1.
-                return if (cue.line < 0) cue.buildUpon().setLine(cue.line - LIFT_LINES, Cue.LINE_TYPE_NUMBER).build() else cue
+                return if (cue.line < 0) cue.buildUpon().setLine(cue.line - LIFT_LINES * (1f - clearBelow) / (1f - CLEAR_BELOW), Cue.LINE_TYPE_NUMBER).build() else cue
             }
             val height = if (cue.bitmap != null && cue.bitmapHeight != Cue.DIMEN_UNSET) cue.bitmapHeight else TEXT_HEIGHT
             val top = when (cue.lineAnchor) { Cue.ANCHOR_TYPE_END -> cue.line - height; Cue.ANCHOR_TYPE_MIDDLE -> cue.line - height / 2; else -> cue.line }
-            val over = top + height - CLEAR_BELOW
+            val over = top + height - clearBelow
             return if (over <= 0f) cue else cue.buildUpon().setLine((cue.line - over).coerceAtLeast(0f), Cue.LINE_TYPE_FRACTION).build()
         }
 
@@ -118,13 +118,22 @@ class SidecarText(private val http: OkHttpClient, private val main: Handler, pri
         }
     }
 
+    /** How much later than their file the lines show, in milliseconds: a delay being tried, seen on the film before it is saved. */
+    @Volatile var shiftMs = 0; private set
+    /** Moves the lines now. False for picture subtitles, whose stretches come from the server already timed. */
+    fun shift(ms: Int): Boolean {
+        if (wanted == null || pictureUrl != null) return false
+        shiftMs = ms
+        return true
+    }
+
     /** Where the lines are drawn. Set when the picture's view exists. */
     var view: SubtitleView? = null
         set(v) { field = v; v?.setCues(placed(shown)) }
-    /** True while the control bar shows: every line is drawn clear of it. */
-    var lift = false
+    /** The share of the picture's height, from its foot, that the control bar or a sheet covers: every line is drawn clear of it. */
+    var covered = 0f
         set(v) { if (field != v) { field = v; view?.setCues(placed(shown)) } }
-    private fun placed(cues: List<Cue>): List<Cue> = if (lift) cues.map(::lifted) else cues
+    private fun placed(cues: List<Cue>): List<Cue> = if (covered > 0f) cues.map { lifted(it, 1f - covered) } else cues
     /** Told what to say about the chosen file: slow, empty, not loaded. Null clears the line. */
     var onNote: (String?) -> Unit = {}
 
@@ -162,7 +171,7 @@ class SidecarText(private val http: OkHttpClient, private val main: Handler, pri
     private val beat = object : Runnable {
         override fun run() {
             if (released || wanted == null) return
-            val us = positionMs() * 1000
+            val us = (positionMs() - shiftMs) * 1000
             val pictures = pictureUrl
             if (pictures != null) {
                 val wait = if (failures == 0) 0L else Sup.waitAfter(failures) ?: Long.MAX_VALUE

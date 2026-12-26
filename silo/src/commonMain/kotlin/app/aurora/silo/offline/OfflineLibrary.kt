@@ -51,6 +51,8 @@ interface OfflineHost {
     fun net(): Net
     /** Free bytes where the files live. */
     fun freeBytes(): Long
+    /** All the bytes there are where the files live, taken and free. 0 where the device does not say. */
+    fun wholeBytes(): Long = 0
     fun device(): DeviceProfile
     /** True when the player opens the file at [path]. */
     suspend fun opens(path: String): Boolean
@@ -132,7 +134,9 @@ class OfflineLibrary(
         // Deleted on a full device, where the book had no room to say so: the file is gone, and so is the title.
         val gone = b.items.filter { it.stage == Stage.Done && sizeOf(Path(folder(it), it.media ?: "")) == 0L }.toSet()
         // The app ended in the middle of a transfer: it waits its turn again.
-        b.copy(items = (b.items - gone).map { if (it.stage == Stage.Transferring) it.copy(stage = Stage.Queued) else it },
+        b.copy(items = (b.items - gone).map { if (it.stage == Stage.Transferring) it.copy(stage = Stage.Queued) else it }
+            // From before the certificate stood in the book: the manifest beside the file may name it.
+            .map { d -> if (d.rated != null) d else manifest(d)?.let { d.copy(rated = Rated(it.contentRating, null, it.genres)) } ?: d },
             farewells = b.farewells + gone.map { Farewell(it.entryId, it.owner, it.profileToken) })
     }
 
@@ -177,6 +181,9 @@ class OfflineLibrary(
     /** The bytes every file here takes, for this profile. */
     fun used(items: List<LocalDownload> = mine()): Long = items.sumOf { if (it.stage == Stage.Done) it.bytes else _live.value[it.key]?.done ?: it.done }
     fun free(): Long = host.freeBytes()
+    fun whole(): Long = host.wholeBytes()
+    /** What a new download may take: the free space, less what the others on their way still need and the part that always stays free. */
+    fun room(): Long = (host.freeBytes() - OfflineRules.KEEP_FREE - book.value.items.filter { it.active || it.stage == Stage.Paused }.sumOf { (it.bytes - (_live.value[it.key]?.done ?: it.done)).coerceAtLeast(0) }).coerceAtLeast(0)
     /** The connection as it is now. */
     fun reach(): Net = host.net()
     /** True where the phone's own system moves the files, as on an iPhone. */
@@ -231,7 +238,7 @@ class OfflineLibrary(
                 else -> there
             }
         } ?: throw SiloException(404, "Your server has no file to download for this title.")
-        adopt(owner, listOf(entry), mapOf(item.id to item), series?.title ?: item.seriesTitle)
+        adopt(owner, listOf(entry), mapOf(item.id to item), series?.title ?: item.seriesTitle, series)
         host.start()
     }
 
@@ -251,13 +258,13 @@ class OfflineLibrary(
         try {
             do {
                 val page = api.createDownload(acting, req, cursor)
-                adopt(owner, page.items, names, series.title)
+                adopt(owner, page.items, names, series.title, series)
                 skipped += page.skipped
                 cursor = page.page?.nextCursor?.takeIf { page.page.hasMore }
             } while (cursor != null)
         } catch (e: SiloException) {
             // What the server took before the connection went is on its list.
-            if (e.status == 0 || e.isCutShort) runCatching { api.downloads(acting) }.getOrNull()?.filter { it.batchId == req.batchId }?.let { adopt(owner, it, names, series.title) }
+            if (e.status == 0 || e.isCutShort) runCatching { api.downloads(acting) }.getOrNull()?.filter { it.batchId == req.batchId }?.let { adopt(owner, it, names, series.title, series) }
             if (_book.value.items.any { it.active }) host.start()
             throw e
         }
@@ -265,8 +272,11 @@ class OfflineLibrary(
         return OfflineRules.skipped(skipped)
     }
 
+    /** Whether it is a child who asks for a download now. The app sets it. */
+    var childAsks: () -> Boolean = { false }
+
     /** Takes the server's entries into the book. One already here keeps its bytes. */
-    private suspend fun adopt(owner: Owner, entries: List<DownloadEntry>, names: Map<String, Item>, seriesTitle: String?) {
+    private suspend fun adopt(owner: Owner, entries: List<DownloadEntry>, names: Map<String, Item>, seriesTitle: String?, series: Item?) {
         edit { b ->
             val known = b.items.filter { it.owner.same(owner) }.associateBy { it.itemId }
             val fresh = entries.filter { it.itemId !in known && it.status !in GONE }.map { e ->
@@ -276,12 +286,28 @@ class OfflineLibrary(
                     fileId = e.fileId, quality = e.quality, deliveryFormat = e.deliveryFormat, revision = e.revision,
                     title = i?.title.orEmpty(), seriesTitle = seriesTitle.takeIf { e.itemId != e.contentId }, season = i?.seasonNumber, episode = i?.episodeNumber, year = i?.year,
                     stage = if (e.status == "preparing") Stage.Preparing else Stage.Queued, bytes = e.fileSize, addedAt = now(),
-                    duration = i?.totalSeconds ?: 0.0,
+                    duration = i?.totalSeconds ?: 0.0, byChild = childAsks(),
+                    rated = i?.let(Rated::of), seriesRated = series?.takeIf { e.itemId != e.contentId }?.let(Rated::of),
                 )
             }
             b.copy(items = b.items + fresh)
         }
         nudge.trySend(Unit)
+    }
+
+    /** The titles the age check has to ask the server about: an episode's series, or a film, that nothing was written down of. */
+    fun unrated(b: Book = _book.value): Set<String> = mine(b).mapNotNullTo(LinkedHashSet()) { d -> if (d.isEpisode) d.contentId.takeIf { d.seriesRated == null } else d.itemId.takeIf { d.rated?.blank != false } }
+
+    private val rateAsked = HashSet<String>()
+
+    /** Fetches what [unrated] names, each once while the app runs, so downloads from before pass or fail by what they are. */
+    suspend fun rate(ask: suspend (String) -> Item) {
+        if (host.net() == Net.None) return
+        for (id in unrated()) {
+            if (!rateAsked.add(id)) continue
+            val i = try { ask(id) } catch (e: CancellationException) { rateAsked -= id; throw e } catch (e: Exception) { if (e is SiloException && e.isOffline) rateAsked -= id; continue }
+            edit { b -> b.copy(items = b.items.map { d -> if (d.contentId != id) d else if (d.isEpisode) d.copy(seriesRated = Rated.of(i)) else d.copy(rated = Rated.of(i)) }) }
+        }
     }
 
     // ---------- the viewer's buttons ----------
@@ -339,6 +365,19 @@ class OfflineLibrary(
         edit { b -> b.copy(farewells = emptyList(), events = b.events.filterNot { it.owner.server == o.server && it.owner.account == o.account }) }
     }
 
+    /**
+     * The same server at a new address. What is kept here goes along with it: no file is read again, and
+     * a place that waits to go up goes to where the server is now.
+     */
+    suspend fun movedTo(server: String) = syncing.withLock {
+        val from = store.server
+        fun Owner.along() = if (this.server == from) copy(server = server) else this
+        edit { b ->
+            store.server = server
+            b.copy(items = b.items.map { it.copy(owner = it.owner.along()) }, farewells = b.farewells.map { it.copy(owner = it.owner.along()) }, events = b.events.map { it.copy(owner = it.owner.along()) })
+        }
+    }
+
     // ---------- talking to the server ----------
 
     private fun here(o: Owner) = o.server == store.server && o.account == store.account?.id.orEmpty()
@@ -377,7 +416,8 @@ class OfflineLibrary(
     suspend fun sync() {
         val account = store.account?.id
         if (store.accessToken != null && account != null) {
-            val foreign = _book.value.items.filter { it.owner.server != store.server || it.owner.account != account }
+            // Never between the two halves of a move to a new address.
+            val foreign = writing.withLock { _book.value.items.filter { it.owner.server != store.server || it.owner.account != account } }
             if (foreign.isNotEmpty()) {
                 edit { b -> b.copy(items = b.items - foreign.toSet(), farewells = b.farewells.filter { here(it.owner) }, events = b.events.filter { here(it.owner) }) }
                 withContext(Dispatchers.IO) { foreign.forEach { runCatching { erase(folder(it)) } } }
@@ -916,6 +956,7 @@ class OfflineLibrary(
         manifest(d)?.takeIf { it.revision >= d.revision }?.let { return it }
         val m = api.downloadManifest(d.acting, d.entryId)
         put(Path(folder(d), "manifest.json"), SiloJson.encodeToString(OfflineManifest.serializer(), m))
+        change(d.key) { it.copy(rated = (it.rated ?: Rated()).or(Rated(m.contentRating, null, m.genres))) }
         return m
     }
 

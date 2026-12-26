@@ -28,6 +28,17 @@ fun dayHeading(date: String, today: LocalDate = app.aurora.silo.today()): String
     }
 }
 
+/** A day as people say it, from "2026-12-08" or a full time: "today", "tomorrow", "yesterday", "8 Dec", and with its year when that is another. */
+fun dayWord(iso: String, today: LocalDate = app.aurora.silo.today()): String {
+    val d = runCatching { LocalDate.parse(iso.take(10)) }.getOrNull() ?: return iso
+    return when (d) {
+        today -> "today"
+        today.plus(DatePeriod(days = 1)) -> "tomorrow"
+        today.minus(DatePeriod(days = 1)) -> "yesterday"
+        else -> "${d.day} ${app.aurora.silo.MONTHS[d.month.ordinal]}" + if (d.year == today.year) "" else " ${d.year}"
+    }
+}
+
 /** The line under a calendar poster: the episode and its time, or which home release a film gets. */
 fun eventLine(e: CalendarEvent, zone: TimeZone = kotlinx.datetime.TimeZoneContext.System.currentTimeZone()): String {
     val ep = if (e.seasonNumber != null && e.episodeNumber != null) "S${e.seasonNumber}:E${e.episodeNumber}" else null
@@ -97,9 +108,13 @@ fun notificationText(n: NotificationItem): Pair<String, String?> {
     }
 }
 
-/** "Good morning", "Good afternoon", "Good evening", by this device's clock. */
-fun greeting(hour: Int = kotlin.time.Clock.System.now().toLocalDateTime(kotlinx.datetime.TimeZoneContext.System.currentTimeZone()).hour): String = when (hour) {
+/** "Good morning", "Good afternoon", "Good evening", and "Up late" in the small hours, by this device's clock. */
+fun greeting(hour: Int = hourNow()): String = when (hour) {
     in 5..11 -> "Good morning"
     in 12..17 -> "Good afternoon"
-    else -> "Good evening"
+    in 18..23 -> "Good evening"
+    else -> "Up late"
 }
+
+/** The hour of the day here, 0 to 23. */
+fun hourNow(): Int = kotlin.time.Clock.System.now().toLocalDateTime(kotlinx.datetime.TimeZoneContext.System.currentTimeZone()).hour

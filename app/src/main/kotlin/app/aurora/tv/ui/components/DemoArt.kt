@@ -40,22 +40,32 @@ class DemoArtFetcher(private val spec: String, private val options: Options) : F
         val seed = parts.getOrElse(1) { "0" }.toIntOrNull() ?: 0
         val title = parts.getOrElse(2) { "" }
         val bmp = when (kind) {
-            "logo" -> Bitmap.createBitmap(900, 300, Bitmap.Config.ARGB_8888).also { logo(Canvas(it), RectF(0f, 0f, 900f, 300f), title, alignLeft = true) }
+            // A name is cut to its letters and fills the box with those, so it is drawn nearly twice as large as asked.
+            "logo" -> sheet(900, 300, 1.8f).also { logo(canvas(it, 900), RectF(0f, 0f, 900f, 300f), title, alignLeft = true) }
             "poster" -> poster(seed, title)
             "still" -> scene(640, 360, seed, still = true)
             "face" -> face(seed)
             else -> scene(1280, 720, seed)
         }
-        return ImageFetchResult(bmp.asImage(), isSampled = false, dataSource = DataSource.MEMORY)
+        return ImageFetchResult(bmp.asImage(), isSampled = true, dataSource = DataSource.MEMORY)
     }
+
+    /** A sheet for a drawing of [w] by [h], as large as the screen will show it: shrinking a finished picture leaves steps in its edges. */
+    private fun sheet(w: Int, h: Int, more: Float = 1f): Bitmap {
+        val tw = (options.size.width as? coil3.size.Dimension.Pixels)?.px; val th = (options.size.height as? coil3.size.Dimension.Pixels)?.px
+        val k = if (tw == null || th == null) 1f else (maxOf(tw / w.toFloat(), th / h.toFloat()) * more).coerceIn(0.1f, 1.5f)
+        return Bitmap.createBitmap((w * k).toInt().coerceAtLeast(8), (h * k).toInt().coerceAtLeast(8), Bitmap.Config.ARGB_8888)
+    }
+
+    private fun canvas(sheet: Bitmap, w: Int) = Canvas(sheet).apply { val k = sheet.width / w.toFloat(); scale(k, k) }
 
     // ------------------------------------------------------------------ scenes
 
     private data class Grade(val skyTop: Int, val skyLow: Int, val glow: Int, val near: Int)
 
     private fun scene(w: Int, h: Int, seed: Int, still: Boolean = false): Bitmap {
-        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        val c = Canvas(bmp)
+        val bmp = sheet(w, h)
+        val c = canvas(bmp, w)
         val rnd = Random(seed * 7919L + 17)
         val g = GRADES[(seed * 5 + 3).mod(GRADES.size)]
         val motif = if (still) (seed * 3).mod(MOTIFS) else seed.mod(MOTIFS)
@@ -163,7 +173,7 @@ class DemoArtFetcher(private val spec: String, private val options: Options) : F
 
     private fun poster(seed: Int, title: String): Bitmap {
         val art = scene(500, 750, seed + 2)
-        val c = Canvas(art)
+        val c = canvas(art, 500)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         p.shader = LinearGradient(0f, 750f * 0.45f, 0f, 750f, 0, 0xE6000000.toInt(), Shader.TileMode.CLAMP)
         c.drawRect(0f, 0f, 500f, 750f, p)
@@ -172,8 +182,8 @@ class DemoArtFetcher(private val spec: String, private val options: Options) : F
     }
 
     private fun face(seed: Int): Bitmap {
-        val s = 300; val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
-        val c = Canvas(bmp); val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        val s = 300; val bmp = sheet(s, s)
+        val c = canvas(bmp, s); val p = Paint(Paint.ANTI_ALIAS_FLAG)
         val g = GRADES[(seed * 3 + 1).mod(GRADES.size)]
         p.shader = LinearGradient(0f, 0f, s.toFloat(), s.toFloat(), lighten(g.skyLow, 0.15f), g.skyTop, Shader.TileMode.CLAMP)
         c.drawRect(0f, 0f, s.toFloat(), s.toFloat(), p); p.shader = null
@@ -227,13 +237,14 @@ class DemoArtFetcher(private val spec: String, private val options: Options) : F
         val pre = if (main != text) text.substringBefore(": ") else null
         val lines = wrap(main, f.maxChars)
         val preH = if (pre != null) box.height() * 0.2f else 0f
-        var size = (box.height() - preH) / lines.size * 0.92f
+        var size = (box.height() - preH) / lines.size * (if (f.upper) 0.92f else 0.86f)
         p.textSize = size
         val widest = lines.maxOf { p.measureText(it) }
         if (widest > box.width()) { size *= box.width() / widest; p.textSize = size }
         val lineH = size * 0.98f
         val blockH = lines.size * lineH + preH
-        var y = box.bottom - blockH + preH + size * 0.8f
+        // Small letters reach under their line: they stand a little higher, so a y keeps its foot.
+        var y = box.bottom - blockH + preH + size * (if (f.upper) 0.8f else 0.69f)
         fun x(w: Float) = if (alignLeft) box.left + 4f else box.centerX() - w / 2
         if (pre != null) {
             val sp = Paint(p).apply { textSize = preH * 0.7f; letterSpacing = 0.3f }
@@ -301,8 +312,9 @@ class DemoArtFetcher(private val spec: String, private val options: Options) : F
     }
 
     private fun haze(c: Canvas, p: Paint, W: Float, H: Float, g: Grade) {
-        p.shader = LinearGradient(0f, H * 0.45f, 0f, H * 0.75f, 0, withA(g.skyLow, 0x30), Shader.TileMode.MIRROR)
-        c.drawRect(0f, H * 0.45f, W, H * 0.75f, p); p.shader = null
+        // It thickens towards the ground and thins again, so it ends nowhere.
+        p.shader = LinearGradient(0f, H * 0.42f, 0f, H * 0.98f, intArrayOf(0, withA(g.skyLow, 0x30), 0), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+        c.drawRect(0f, H * 0.42f, W, H * 0.98f, p); p.shader = null
     }
 
     /** Vignette and film grain: the two things that make flat shapes read as a frame. */
@@ -312,9 +324,10 @@ class DemoArtFetcher(private val spec: String, private val options: Options) : F
         c.drawRect(0f, 0f, W, H, p); p.shader = null
         val n = w * h / 40
         repeat(n) {
-            p.color = if (rnd.nextBoolean()) 0x12FFFFFF else 0x16000000
+            // As fine as film: seen as a texture, never as specks.
+            p.color = if (rnd.nextBoolean()) 0x0CFFFFFF else 0x0C000000
             val x = rnd.nextFloat() * W; val y = rnd.nextFloat() * H
-            c.drawRect(x, y, x + 1.2f, y + 1.2f, p)
+            c.drawRect(x, y, x + 0.8f, y + 0.8f, p)
         }
     }
 

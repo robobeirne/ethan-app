@@ -9,7 +9,9 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.test.core.app.ApplicationProvider
@@ -53,6 +55,8 @@ class HabitsScreenTest {
     @OptIn(coil3.annotation.DelicateCoilApi::class)
     @Before fun setUp() {
         coil3.SingletonImageLoader.reset()
+        // An offer to undo from the test before would take this one's Menu key.
+        app.aurora.tv.ui.components.Undo.flush()
         app.aurora.tv.ui.components.loaderDispatcher = kotlinx.coroutines.Dispatchers.Main
         graph = (ApplicationProvider.getApplicationContext<AuroraApp>()).graph
         graph.enterDemo(true)
@@ -89,7 +93,7 @@ class HabitsScreenTest {
     }.orEmpty()
 
     private fun snap(name: String) = rule.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
-    private fun has(text: String) = rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+    private fun has(text: String) = rule.onAllNodesWithText(text, substring = true, ignoreCase = true).fetchSemanticsNodes().isNotEmpty()
     private fun labelled(text: String) = rule.onAllNodes(hasContentDescription(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
 
     // ---- Your next film
@@ -100,16 +104,16 @@ class HabitsScreenTest {
         // in AuroraLookTest. Off here, so the row is on the first screen.
         graph.settings.tonightStrip = false
         show(Route.Main(), 6000)
-        // 0.47: Continue Watching is two rows, films and series.
-        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionDown))
+        // Two films and several series are under way: they share one Continue watching row.
+        keys(listOf(Key.DirectionDown, Key.DirectionDown))
         assertTrue("the row is on Home", has("Your next film"))
         assertTrue("under Continue Watching comes the next film: ${focusedLabel()}", focusedLabel().contains("Undercurrent"))
-        assertTrue("the billboard says why it is offered", has("Your next film on the Tideline road. You have watched 1 of"))
+        assertTrue("beside it stands the road it is on", has("Tideline") && has("You have watched 1 of"))
         snap("140-your-next-film")
         keys(listOf(Key.Menu))
         assertTrue(has("See the Tideline road"))
         rule.onNodeWithText("Drop from Your next film").performClick(); settle(2000)
-        assertFalse("the row leaves with its only film", has("Your next film"))
+        assertFalse("the row leaves with its only film: ${rule.onAllNodes(androidx.compose.ui.test.hasText("Your next film", substring = true)).fetchSemanticsNodes().map { it.config }}", has("Your next film"))
         assertEquals(mapOf("tideline" to 1), app.aurora.silo.lounge.NextFilms.dropped(graph.settings.nextFilmDropped))
     }
 
@@ -118,7 +122,7 @@ class HabitsScreenTest {
         // Tonight's programme has its own tests in AuroraLookTest: these count Home's rows.
         graph.settings.tonightStrip = false
         show(Route.Main(), 6000)
-        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionDown))
+        keys(listOf(Key.DirectionDown, Key.DirectionDown))
         assertFalse(has("Your next film"))
     }
 
@@ -131,7 +135,8 @@ class HabitsScreenTest {
         graph.settings.ownRows = OwnRows.save(listOf(OwnRow("", BrowseFilter(sort = "title"))))
         val total = read { graph.demoCatalog.query(BrowseFilter(sort = "title").let { CatalogQuery(type = "video", sort = "title", desc = false, limit = 100) }) }.items.size
         show(Route.Main(), 6000)
-        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionDown))
+        // Two films and several series are under way: they share one Continue watching row.
+        keys(listOf(Key.DirectionDown, Key.DirectionDown))
         assertTrue("the row is named after its rules", has("Films and series, A to Z"))
         assertTrue("first card of the own row: ${focusedLabel()}", focusedLabel().isNotEmpty() && !focusedLabel().contains("See all"))
         keys(List(20) { Key.DirectionRight }, after = 1500)
@@ -182,7 +187,7 @@ class HabitsScreenTest {
         graph.settings.tonightStrip = false
         graph.settings.ownRows = OwnRows.save(listOf(OwnRow("", BrowseFilter(type = "series", sort = "rating_imdb"), posters = true), OwnRow("Friday night", BrowseFilter(type = "movie", genre = "Drama", sort = "random"))))
         show(Route.Main(), 6000)
-        keys(listOf(Key.DirectionDown, Key.DirectionDown, Key.DirectionDown))
+        keys(listOf(Key.DirectionDown, Key.DirectionDown))
         assertTrue(has("Top rated series"))
         snap("143-own-rows-on-home")
         keys(listOf(Key.DirectionDown))
@@ -196,7 +201,7 @@ class HabitsScreenTest {
         graph.settings.simpleMode = true
         show(Route.Main(), 6000)
         assertTrue(has("Hello, Alex"))
-        assertTrue(has("Carry on watching"))
+        assertTrue(has("Carry on"))
         assertFalse("no side bar", labelled("Settings") || has("Settings"))
         assertTrue("focus starts on a card that plays: ${focusedLabel()}", focusedLabel().startsWith("Play "))
         snap("144-simple-mode")
@@ -231,9 +236,8 @@ class HabitsScreenTest {
     @Test fun simpleModeIsSetUpWithAPinEnteredTwice() {
         show(Route.SimpleSetup)
         assertTrue(has("Simple mode"))
-        assertTrue(has("OK plays at once"))
         snap("146-simple-mode-setup")
-        assertEquals("Choose a PIN and turn it on", focusedLabel())
+        assertTrue(focusedLabel(), focusedLabel().startsWith("Simple mode, choose a PIN and turn it on") && "OK plays at once" in focusedLabel())
         keys(listOf(Key.Enter))
         assertTrue(has("Choose a 4-digit PIN"))
         keys(List(4) { Key.Enter }, after = 1200)
@@ -269,7 +273,7 @@ class HabitsScreenTest {
     @Test fun aSeriesKeepsTheSpeedYouChoose() {
         show(Route.Player(PlayRequest("s0e1x4", startAt = 900.0)), 5000)
         keys(listOf(Key.Info), after = 1500)
-        assertTrue(has("Playback speed"))
+        assertTrue("the sheet opens on speed", has("Speed") && has("Voices"))
         assertTrue(has("Kept for every episode of this series"))
         rule.onNodeWithText("1.25×").performClick(); settle(800)
         assertEquals(1.25f, SpeedBook.get(graph.settings.seriesSpeeds, "s0"))
@@ -287,12 +291,14 @@ class HabitsScreenTest {
         rule.onRoot().performKeyInput { keyUp(Key.DirectionCenter) }
         settle(3500)
         keys(listOf(Key.Info), after = 1500)
-        assertTrue("the panel says it in full", has("can't be sped up"))
+        assertTrue("the panel says it in full", has("can’t be sped up"))
         snap("149-speed-locked")
     }
 
     @Test fun foreignSoundTurnsSubtitlesOn() {
         // Ice Road is Norwegian. The profile reads English.
+        // Step by step: left to itself the test clock runs past the few seconds the line stands.
+        rule.mainClock.autoAdvance = false
         show(Route.Player(PlayRequest("s5e1x1")), 1500)
         assertTrue("says why subtitles came on: ${app.aurora.tv.ui.components.Toast.message}", app.aurora.tv.ui.components.Toast.message?.startsWith("Subtitles on: this is in Norwegian") == true)
     }
@@ -309,8 +315,10 @@ class HabitsScreenTest {
     }
 
     @Test fun incognitoLeavesNoResumePoint() {
+        rule.mainClock.autoAdvance = false
         show(Route.Player(PlayRequest("m3", startAt = 600.0, incognito = true)), 1200)
         assertTrue(app.aurora.tv.ui.components.Toast.message?.startsWith("Incognito") == true)
+        rule.mainClock.autoAdvance = true
         settle(4000)
         keys(listOf(Key.DirectionCenter), after = 1000)
         assertTrue("the badge shows with the controls", has("Incognito: not saved to your history"))
@@ -329,14 +337,15 @@ class HabitsScreenTest {
 
     @Test fun markingAWholeSeriesAsksFirst() {
         show(Route.Details("s3"))
-        // 0.46: a series has its own Mark watched button in place of the More item.
-        rule.onNodeWithText("Mark watched").performClick(); settle(1500)
+        // Under More, with the rest of what is done once in a while.
+        fun ask() { rule.onNodeWithText("More").performClick(); settle(1500); rule.onNodeWithText("Mark every episode watched").performClick(); settle(1500) }
+        ask()
         assertTrue(has("Mark all of Signal Fires as watched?"))
         assertEquals("Cancel has focus, so a second press of OK is safe", "Cancel", focusedLabel())
         snap("151-confirm-series-mark")
         keys(listOf(Key.Enter), after = 1500)
         assertFalse("Cancel changes nothing", read { graph.demoCatalog.item("s3") }.played)
-        rule.onNodeWithText("Mark watched").performClick(); settle(1500)
+        ask()
         rule.onNodeWithText("Mark every episode watched").performClick(); settle(2500)
         assertTrue(read { graph.demoCatalog.item("s3") }.played)
     }
@@ -351,7 +360,9 @@ class HabitsScreenTest {
         keys(listOf(Key.Menu), after = 1500)
         assertTrue("asks before it marks: ${focusedLabel()}", has("Mark all of Season"))
         snap("152-confirm-season-mark")
-        rule.onNodeWithText("Mark as watched").performClick(); settle(2500)
+        // Both answers stand beside Cancel, every word whole.
+        rule.onNodeWithText("Unwatched").assertIsDisplayed()
+        rule.onNodeWithText("Watched").performClick(); settle(2500)
         val season = read { graph.demoCatalog.seasons("s0") }.first()
         assertTrue("every episode of the season is watched", read { graph.demoCatalog.episodes("s0", season.number) }.all { it.played })
     }
@@ -395,7 +406,7 @@ class HabitsScreenTest {
 
     @Test fun theNewSwitchesAreInSettings() {
         show(Route.SettingsPage("playback"))
-        listOf("Subtitles for foreign-language sound", "Ask after episodes in a row", "Ask once at bedtime").forEach { name ->
+        listOf("Subtitles for foreign sound", "Ask after episodes in a row", "Ask once at bedtime").forEach { name ->
             var seen = has(name)
             repeat(30) { if (!seen) { keys(listOf(Key.DirectionDown), after = 0); seen = has(name) } }
             assertTrue("$name is missing from Playback", seen)

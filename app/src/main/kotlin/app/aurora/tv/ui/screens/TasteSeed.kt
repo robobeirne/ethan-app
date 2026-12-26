@@ -1,5 +1,6 @@
 package app.aurora.tv.ui.screens
 
+import app.aurora.silo.look.whose
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -137,17 +138,17 @@ fun TasteSeedScreen() {
                 val server = runCatching { graph.catalog.tasteProfile() }.getOrNull()?.takeIf { !it.isEmpty }
                 saved = Saved(server ?: Taste.summary(picks), picks, server != null)
                 saving = false
-            }.onFailure { saving = false; Toast.show("Couldn't save those to Silo. Try again.") }
+            }.onFailure { saving = false; Toast.show("Couldn’t save those to Silo. Try again.") }
         }
     }
 
     app.aurora.tv.ui.theme.SkyBox {
-        Column(Modifier.fillMaxSize().padding(top = G.safeTop + 4.dp)) {
+        Column(Modifier.fillMaxSize().padding(top = G.safeTop + 8.dp)) {
             Row(Modifier.padding(start = G.contentX, end = G.safeX), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     T("What do you love?", Type.headline)
                     Gap(h = 4.dp)
-                    T("OK ticks a title. ${Taste.earns(picked.size)}", Type.meta, maxLines = 1)
+                    T((if (picked.isEmpty()) "OK ticks a title. " else "") + Taste.earns(picked.size), Type.meta, maxLines = 1)
                 }
                 TasteMeter(picked.size)
                 Gap(w = 16.dp)
@@ -155,14 +156,14 @@ fun TasteSeedScreen() {
                 Gap(w = 8.dp)
                 PillButton("Not now", onClick = { graph.settings.tasteAsked = true; nav.back() })
             }
-            Gap(h = 14.dp)
+            Gap(h = 12.dp)
             when (val l = loader.load) {
                 Load.Loading -> Centered { Spinner(36.dp) }
                 is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
-                is Load.Ready -> if (shown.isEmpty()) Centered { EmptyNote("Nothing to pick from yet", "Silo needs a few titles in your libraries first.") } else {
-                    LazyVerticalGrid(GridCells.Fixed(COLUMNS), Modifier.padding(start = G.contentX - 6.dp, end = G.safeX - 6.dp),
-                        contentPadding = PaddingValues(start = 6.dp, end = 6.dp, top = 8.dp, bottom = 60.dp),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                is Load.Ready -> if (shown.isEmpty()) app.aurora.tv.ui.components.EmptySpot("Nothing to pick from yet", "Silo needs a few titles in your libraries first.", app.aurora.tv.ui.components.Icons.film) else {
+                    LazyVerticalGrid(GridCells.Fixed(COLUMNS), Modifier.padding(start = G.contentX - 8.dp, end = G.safeX - 8.dp),
+                        contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 60.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         itemsIndexed(shown, key = { _, it -> it.id }) { i, item ->
                             val on = item.id in picked
                             Box(Modifier.width(G.posterW), contentAlignment = Alignment.TopCenter) {
@@ -188,7 +189,7 @@ fun TasteSeedScreen() {
 /** Three pips that fill as the first three picks land; after that, a count. */
 @Composable
 private fun TasteMeter(picked: Int) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         repeat(Taste.MIN) { i ->
             val on = picked > i
             Box(Modifier.size(12.dp).background(if (on) G.accent else Color.Transparent, CircleShape).border(1.5.dp, if (on) G.accent else G.muted, CircleShape))
@@ -200,7 +201,7 @@ private fun TasteMeter(picked: Int) {
 /** A ticked poster dims under a large tick: unlike the small watched mark a card already carries. */
 @Composable
 private fun TasteTick(on: Boolean) {
-    val a by animateFloatAsState(if (on) 1f else 0f, tween(G.fast), label = "tick")
+    val a by animateFloatAsState(if (on) 1f else 0f, app.aurora.tv.ui.theme.Motion.brisk(), label = "tick")
     if (a <= 0f) return
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f * a)), contentAlignment = Alignment.Center) {
         Box(Modifier.size((44 * (0.8f + 0.2f * a)).dp).background(G.accent, CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.check, 26.dp, G.onAccent) }
@@ -241,19 +242,19 @@ private fun TastePage(taste: TasteProfile?, picks: List<Item>, fromServer: Boole
         Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(G.accent.copy(alpha = 0.16f), Color.Transparent), center = androidx.compose.ui.geometry.Offset(1500f, 300f), radius = 1100f)))
         Row(Modifier.fillMaxSize().padding(start = G.contentX, end = G.safeX, top = G.safeTop, bottom = G.safeBottom), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).widthIn(max = 470.dp)) {
-                T(if (name.isBlank()) "YOUR TASTE" else "${name.uppercase()}'S TASTE", Type.caption, color = G.accent, weight = androidx.compose.ui.text.font.FontWeight.Bold)
+                T(if (name.isBlank()) "Your taste" else "${whose(name)} taste", Type.caption, color = G.accent, weight = androidx.compose.ui.text.font.FontWeight.Bold)
                 Gap(h = 8.dp)
                 T(line ?: if (fresh) "Thanks. Your picks are saved." else "Nothing learned yet.", Type.headline, maxLines = 4)
                 Gap(h = 12.dp)
                 val genres = taste?.topGenres.orEmpty().take(5)
                 if (genres.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     genres.forEachIndexed { i, g ->
-                        Box(Modifier.background(if (i == 0) G.ink else G.surface, RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 6.dp)) {
+                        Box(Modifier.background(if (i == 0) G.ink else G.surface, RoundedCornerShape(50)).padding(horizontal = 16.dp, vertical = 8.dp)) {
                             T(g, Type.label, color = if (i == 0) Color.Black else G.ink)
                         }
                     }
                 }
-                Gap(h = 14.dp)
+                Gap(h = 12.dp)
                 val fed = Taste.fedBy(taste)
                 T(when {
                     line == null && !fresh -> "Pick three or more titles you love, and Home starts to follow you."
@@ -263,13 +264,13 @@ private fun TastePage(taste: TasteProfile?, picks: List<Item>, fromServer: Boole
                     fromServer -> "Every favourite, rating and finished film sharpens it."
                     else -> "Read from your favourites. Silo works out the rest as you watch."
                 }, Type.body, maxLines = 3)
-                Gap(h = 22.dp)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Gap(h = 24.dp)
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     PillButton(if (fresh) "See your Home" else "Done", Icons.check, onClick = onDone, focusRequester = go, active = true)
                     PillButton(if (line == null && !fresh) "Pick favourites" else "Change picks", onClick = onChange)
                 }
             }
-            Gap(w = 36.dp)
+            Gap(w = 32.dp)
             TasteFan(picks.take(7), Modifier.weight(1f))
         }
     }
@@ -286,7 +287,7 @@ private fun TasteFan(picks: List<Item>, modifier: Modifier = Modifier) {
             val i = picks.size - 1 - r
             val turn = (i - (picks.size - 1) / 2f) * 4f
             Box(Modifier.offset(x = step * i, y = (kotlin.math.abs(turn) * 1.6f).dp).rotate(turn).size(w, w * 3 / 2)
-                .clip(RoundedCornerShape(8.dp)).border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(8.dp)).background(G.surface)) {
+                .clip(RoundedCornerShape(G.rCard)).border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(G.rCard)).background(G.surface)) {
                 Art(item.posterUrl ?: item.seriesPosterUrl, Modifier.fillMaxSize())
             }
         }

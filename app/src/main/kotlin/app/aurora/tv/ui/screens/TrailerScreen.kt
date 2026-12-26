@@ -1,5 +1,6 @@
 package app.aurora.tv.ui.screens
 
+import androidx.compose.ui.unit.sp
 import android.annotation.SuppressLint
 import android.os.Handler
 import android.os.Looper
@@ -105,6 +106,9 @@ fun TrailerScreen(video: String, title: String) {
     var poke by remember { mutableIntStateOf(0) }
     var chrome by remember { mutableStateOf(true) }
     val focus = remember { FocusRequester() }
+    // The page the trailer was opened from knows the title's lettering and picture.
+    val graph = app.aurora.tv.LocalGraph.current
+    val about = remember { (nav.stack.getOrNull(nav.stack.lastIndex - 1) as? app.aurora.tv.ui.nav.Route.Details)?.id?.let { DetailsMemo["$it|${graph.demo}|${graph.store.profile?.id}"]?.first }?.takeIf { it.title == title } }
 
     BackHandler { nav.back() }
     LaunchedEffect(poke, state) { chrome = true; if (state == YtState.PLAYING) { delay(3_000); chrome = false } }
@@ -169,29 +173,44 @@ fun TrailerScreen(video: String, title: String) {
             onRelease = { it.stopLoading(); it.loadUrl("about:blank"); it.destroy() },
         )
 
-        if (!ready && failed == null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Spinner(36.dp, G.muted) }
+        // Until YouTube answers, the title's own picture stands there, as it does before a film.
+        AnimatedVisibility(!ready && failed == null, enter = androidx.compose.animation.EnterTransition.None, exit = fadeOut(tween(G.slow))) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                about?.backdropUrl?.let { app.aurora.tv.ui.components.Art(it, Modifier.fillMaxSize(), alignment = Alignment.TopCenter, placeholder = Color.Transparent); Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.42f))) }
+                Spinner(36.dp, G.onArtDim)
+            }
+        }
 
         AnimatedVisibility(chrome || state == YtState.PAUSED || failed != null, enter = fadeIn(tween(G.fast)), exit = fadeOut(tween(G.normal))) {
             Box(Modifier.fillMaxSize()) {
                 Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xCC000000), Color.Transparent)))
-                    .padding(start = G.safeX, end = G.safeX, top = G.safeTop, bottom = 40.dp)) {
-                    T("Trailer", Type.caption, color = G.muted)
-                    T(title, Type.title)
+                    .padding(start = G.contentX, end = G.safeX, top = G.safeTop, bottom = 48.dp)) {
+                    if (about != null) app.aurora.tv.ui.components.TitleArt(about, maxWidth = 280.dp, height = 48.dp) else MarqueeText(title, 28.sp, color = G.onArt, maxLines = 1, shadow = true)
+                    app.aurora.tv.ui.components.Gap(h = 8.dp)
+                    T("Trailer", Type.meta, color = G.onArtDim, shadow = true)
                 }
                 Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000))))
-                    .padding(start = G.safeX, end = G.safeX, bottom = G.safeBottom, top = 40.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                    .padding(start = G.contentX, end = G.safeX, bottom = G.safeBottom, top = 48.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
                     val f = failed
-                    if (f != null) T(if (id == null) "This trailer can't be played." else "YouTube won't play this trailer here. Opening the YouTube app…", Type.body, align = TextAlign.Start)
+                    if (f != null) T(if (id == null) "This trailer can’t be played." else "YouTube won’t play this trailer here. Opening the YouTube app…", Type.body, align = TextAlign.Start)
                     else {
-                        T(if (state == YtState.PAUSED) "OK  Play" else "OK  Pause", Type.meta)
-                        T("◀ ▶  10 seconds", Type.meta)
-                        T("Back  Return to ${title.ifBlank { "the title" }}", Type.meta)
+                        KeySays("OK", if (state == YtState.PAUSED) "Play" else "Pause")
+                        KeySays("Left and Right", "10 seconds")
+                        KeySays("Back", "Return to ${title.ifBlank { "the title" }}")
                     }
                 }
             }
         }
         DisposableEffect(Unit) { onDispose { web = null } }
     }
+}
+
+/** A key of the remote in a cap of its own, and what it does here. */
+@Composable
+private fun KeySays(key: String, does: String) = Row(verticalAlignment = Alignment.CenterVertically) {
+    Box(Modifier.background(G.onArt.copy(alpha = 0.16f), androidx.compose.foundation.shape.RoundedCornerShape(G.rSmall)).padding(horizontal = 8.dp, vertical = 4.dp)) { T(key, Type.caption, color = G.onArt, maxLines = 1) }
+    app.aurora.tv.ui.components.Gap(w = 8.dp)
+    T(does, Type.meta, color = G.onArtDim, maxLines = 1)
 }
 
 private val TRAILER_KEYS = setOf(

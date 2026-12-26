@@ -48,6 +48,8 @@ class ActorsAwardsScreensTest {
     @OptIn(coil3.annotation.DelicateCoilApi::class)
     @Before fun setUp() {
         coil3.SingletonImageLoader.reset()
+        // An offer to undo from the test before would take this one's Menu key.
+        app.aurora.tv.ui.components.Undo.flush()
         app.aurora.tv.ui.components.loaderDispatcher = kotlinx.coroutines.Dispatchers.Main
         Today.now = { LocalDate.of(2026, 12, 9) }
         graph = (ApplicationProvider.getApplicationContext<AuroraApp>()).graph
@@ -133,8 +135,8 @@ class ActorsAwardsScreensTest {
     @Test fun theLoungeHasAnActorsTile() {
         show(Route.Main(Tab.Lounge)); settle(2000)
         snap("223-lounge-actors")
-        assertTrue("the Lounge offers Actors: ${texts()}", has("Actors") && has("The films of the faces you know"))
-        assertTrue("beside the doors it had", has("Sagas") && has("Directors") && has("Channels") && has("Badges"))
+        assertTrue("the Lounge offers Actors: ${texts()}", has("Actors") && has("The faces you know"))
+        assertTrue("beside the doors it had", has("Sagas") && has("Directors") && has("Channels") && has("Movie Night"))
     }
 
     @Test fun categoriesLeadsWithPrizesAndTheBestOfAllTime() {
@@ -166,10 +168,10 @@ class ActorsAwardsScreensTest {
         keys(List(5) { Key.DirectionDown }, after = 2500)
         snap("227-categories-years")
         assertTrue("the years have a row of their own: ${texts()}", has("The best of each year") && has(newest.name))
-        assertTrue("a tile says what the list is", has("the critics' order"))
+        assertTrue("a tile says what the list is", has("the critics’ order"))
         click(newest.name); settle(2500)
         snap("228-best-of-a-year")
-        assertTrue("a year opens as a road: ${texts()}", has(newest.name) && has("THE CRITICS' CHOICE ·"))
+        assertTrue("a year opens as a road: ${texts()}", has(newest.name) && has("THE CRITICS’ CHOICE ·"))
         assertTrue("ten to a chapter, the favourite first", has("The top ten"))
         assertTrue("what the server lacks stands on the road", has("The Film Not Here") && has("1 missing"))
     }
@@ -182,6 +184,6 @@ class ActorsAwardsScreensTest {
         assertFalse("a film list is not offered for series", has("Best Films of"))
         click(newest.name); settle(2500)
         snap("229-best-series-of-a-year")
-        assertTrue("the road names its year: ${texts()}", has(newest.name) && has("THE CRITICS' CHOICE ·") && has("SERIES"))
+        assertTrue("the road names its year: ${texts()}", has(newest.name) && has("THE CRITICS’ CHOICE ·") && has("SERIES"))
     }
 }

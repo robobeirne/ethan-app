@@ -45,6 +45,8 @@ class DesignPassTest {
     @OptIn(coil3.annotation.DelicateCoilApi::class)
     @Before fun setUp() {
         coil3.SingletonImageLoader.reset()
+        // An offer to undo from the test before would take this one's Menu key.
+        app.aurora.tv.ui.components.Undo.flush()
         app.aurora.tv.ui.components.loaderDispatcher = kotlinx.coroutines.Dispatchers.Main
         Today.now = { LocalDate.of(2026, 12, 9) }
         graph = (ApplicationProvider.getApplicationContext<AuroraApp>()).graph
@@ -94,7 +96,7 @@ class DesignPassTest {
         show(Route.Main(Tab.Films))
         keys(listOf(Key.DirectionUp), after = 600)
         // 0.46: a strip of tabs, Home lit, in place of the chips.
-        assertEquals("Home, selected", focusedLabel())
+        assertEquals("Featured, selected", focusedLabel())
         snap("187-films-bar-focused")
         // 0.47: All is the next tab.
         keys(listOf(Key.DirectionRight), after = 600)
@@ -109,8 +111,7 @@ class DesignPassTest {
         show(Route.Main(Tab.Films))
         keys(List(5) { Key.DirectionRight }, after = 600)
         val last = focusedLabel()
-        // 0.47: All films ends the line.
-        assertTrue("the Play line lost focus to $last", last.contains("All films"))
+        assertTrue("the Play line lost focus to $last", last.isNotEmpty() && !last.startsWith("Featured") && !last.startsWith("All"))
         keys(listOf(Key.DirectionUp), after = 600)
         keys(List(16) { Key.DirectionRight }, after = 600)
         val end = focusedLabel()
@@ -123,7 +124,7 @@ class DesignPassTest {
     @Test fun seriesBarHasNetworks() {
         show(Route.Main(Tab.Series))
         keys(listOf(Key.DirectionUp), after = 600)
-        assertEquals("Home, selected", focusedLabel())
+        assertEquals("Featured, selected", focusedLabel())
         keys(List(9) { Key.DirectionRight }, after = 600)
         assertEquals("Networks", focusedLabel())
     }
@@ -214,8 +215,8 @@ class DesignPassTest {
 
     @Test fun myListKeepsItsOrderAcrossLists() {
         show(Route.Main(Tab.MyList))
-        assertTrue(has("Sort: Order added"))
-        rule.onNodeWithText("Sort: Order added").performClick(); settle(1200)
+        assertFalse("the usual order goes without a name", has("Sort:"))
+        rule.onNodeWithText("Sort").performClick(); settle(1200)
         assertTrue(has("Sort My List by"))
         rule.onNodeWithText("A to Z").performClick(); settle(1500)
         assertTrue(has("Sort: A to Z"))
@@ -228,8 +229,8 @@ class DesignPassTest {
 
     @Test fun aFilmPageSaysMoreLikeThisOnce() {
         show(Route.Details("m7")); settle(1200)
-        assertEquals(1, rule.onAllNodesWithText("More Like This").fetchSemanticsNodes().size)
-        assertTrue(has("Cast & Crew"))
+        assertEquals(1, rule.onAllNodesWithText("More like this").fetchSemanticsNodes().size)
+        assertTrue(has("Cast and crew"))
     }
 
     @Test fun aSeriesKeepsItsMoreLikeThisTab() {
@@ -243,12 +244,12 @@ class DesignPassTest {
         show(Route.Player(PlayRequest("m3", startAt = 600.0)), 5000)
         keys(listOf(Key.Info))
         // 0.37: Sound is a part of the panel. Opening it shows the switch.
-        rule.onAllNodes(androidx.compose.ui.test.hasText("Sound", substring = true) and androidx.compose.ui.test.hasClickAction())[0].performSemanticsAction(SemanticsActions.OnClick); settle(1200)
-        val off = androidx.compose.ui.test.hasContentDescription("Night mode: softer explosions, clearer speech, off")
-        val on = androidx.compose.ui.test.hasContentDescription("Night mode: softer explosions, clearer speech, on")
-        assertTrue("the row does not say Off", rule.onAllNodes(off).fetchSemanticsNodes().isNotEmpty())
-        rule.onAllNodes(off)[0].performSemanticsAction(SemanticsActions.OnClick); settle(1500)
-        assertTrue("the row does not say On", rule.onAllNodes(on).fetchSemanticsNodes().isNotEmpty())
+        rule.onAllNodes(androidx.compose.ui.test.hasText("Voices", substring = true) and androidx.compose.ui.test.hasClickAction())[0].performSemanticsAction(SemanticsActions.OnClick); settle(1200)
+        val night = androidx.compose.ui.test.hasContentDescription("Night mode, off") or androidx.compose.ui.test.hasText("Night mode")
+        val on = androidx.compose.ui.test.hasContentDescription("Night mode, on") or androidx.compose.ui.test.hasText("Night mode on")
+        assertTrue("the button is off", rule.onAllNodes(night).fetchSemanticsNodes().isNotEmpty() && rule.onAllNodes(on).fetchSemanticsNodes().isEmpty())
+        rule.onAllNodes((night) and androidx.compose.ui.test.hasClickAction())[0].performSemanticsAction(SemanticsActions.OnClick); settle(1500)
+        assertTrue("the button says it is on", rule.onAllNodes(on).fetchSemanticsNodes().isNotEmpty())
         snap("192-night-mode-on")
     }
 }

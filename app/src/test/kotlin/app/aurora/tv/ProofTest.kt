@@ -42,6 +42,8 @@ class ProofTest {
     @OptIn(coil3.annotation.DelicateCoilApi::class)
     @Before fun setUp() {
         coil3.SingletonImageLoader.reset()
+        // An offer to undo from the test before would take this one's Menu key.
+        app.aurora.tv.ui.components.Undo.flush()
         app.aurora.tv.ui.components.loaderDispatcher = kotlinx.coroutines.Dispatchers.Main
         graph = (ApplicationProvider.getApplicationContext<AuroraApp>()).graph
         graph.enterDemo(true)
@@ -170,7 +172,7 @@ class ProofTest {
 
     @Test fun everyPageButHomeNamesItself() {
         assertNull("Home's tabs name themselves", paneName(Route.Main()))
-        assertEquals("Who's watching", paneName(Route.Profiles))
+        assertEquals("Who’s watching", paneName(Route.Profiles))
         assertEquals("Settings, home screen", paneName(Route.SettingsPage("home-screen")))
         assertEquals("Greta Lind", paneName(Route.Person("p", "Greta Lind")))
         assertEquals("Person", paneName(Route.Person("p")))

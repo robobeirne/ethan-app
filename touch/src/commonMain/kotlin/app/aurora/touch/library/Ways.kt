@@ -1,5 +1,6 @@
 package app.aurora.touch.library
 
+import app.aurora.silo.discover.Continue
 import app.aurora.silo.Catalog
 import app.aurora.silo.CatalogQuery
 import app.aurora.silo.HomeSection
@@ -40,6 +41,9 @@ class Door(val key: String, val name: String, val filter: BrowseFilter?, val tin
     fun wearing(picture: String?) = Door(key, name, filter, tint, picture, way)
 }
 
+/** The colour of a genre, the same wherever it has a door: its own, or for one not known here the next of the palette. */
+internal fun genreTint(genre: String, i: Int): Long = LIBRARY_GENRES.firstOrNull { it.first.equals(genre, true) }?.second ?: DOOR_PALETTE[i % DOOR_PALETTE.size]
+
 /** The genres and decades at the top of Films or Series. */
 class LibraryDoors(val genres: List<Door> = emptyList(), val decades: List<Door> = emptyList())
 
@@ -64,10 +68,14 @@ fun libraryGenreDoors(type: String, genres: List<String>): List<Door> {
     val rank = LIBRARY_GENRES.mapIndexed { i, (n, _) -> n.lowercase() to i }.toMap()
     return genres.filter { it.isNotBlank() && it.lowercase() !in LIBRARY_SKIP }.distinctBy { it.lowercase() }
         .sortedWith(compareBy({ rank[it.lowercase()] ?: Int.MAX_VALUE }, { it.lowercase() })).take(LIBRARY_MAX_GENRES).mapIndexed { i, g ->
-            val tint = LIBRARY_GENRES.firstOrNull { it.first.equals(g, true) }?.second ?: DOOR_PALETTE[i % DOOR_PALETTE.size]
+            val tint = genreTint(g, i)
             Door("genre:$g", g, BrowseFilter(type = type, genre = g, sort = "rating_imdb", title = "$g $word"), tint)
         }
 }
+
+/** Search's genre tiles, films and series together, in the same order and colours. */
+fun searchGenreDoors(genres: List<String>): List<Door> =
+    libraryGenreDoors("movie", genres).map { d -> Door("search:" + d.name, d.name, BrowseFilter(genre = d.name, sort = "rating_imdb", title = d.name), d.tint) }
 
 fun libraryDecadeDoors(type: String): List<Door> {
     val word = if (type == "movie") "Films" else "Series"
@@ -130,10 +138,10 @@ suspend fun serverRows(catalog: Catalog, kind: String, foreignApart: Boolean = t
  * The Films or Series page as the TV builds it (0.47): Continue Watching, what reached the
  * server last, then the newest releases. Strips of tiles follow.
  */
-fun libraryHomeRows(library: List<Item>, kind: String, fresh: List<HomeSection>, foreignApart: Boolean = true): List<HomeSection> {
+fun libraryHomeRows(library: List<Item>, kind: String, fresh: List<HomeSection>, foreignApart: Boolean = true, book: Continue.Book? = null): List<HomeSection> {
     val every = library.filter { if (kind == MOVIES) it.type == "movie" else it.isSeries }.sortedByDescending { it.addedAt ?: "" }
     val rows = mutableListOf<HomeSection>()
-    val cw = every.filter { it.progress != null && !it.played }.sortedByDescending { it.progressUpdatedAt ?: "" }
+    val cw = every.filter { it.progress != null && !it.played }.let { book?.sort(it) ?: Continue.recentFirst(it) }
     if (cw.isNotEmpty()) rows += HomeSection("cw-$kind", "Continue Watching", "continue_watching", items = cw.take(30))
     val films = kind == MOVIES
     val order = if (films) listOf("srv-added_at-$kind", "srv-release_date-$kind") else listOf("srv-added_at-$kind", "srv-latest_episode_added-$kind", "srv-last_air_date-$kind")
@@ -244,9 +252,10 @@ fun finaleLine(saga: app.aurora.silo.discover.Saga, today: kotlinx.datetime.Loca
 /** The line under a poster in a tab's grid: what the tab is about. */
 fun tabCaption(item: Item, id: String): String? = when (id) {
     app.aurora.silo.discover.LibraryTabs.CONTINUE -> if (item.isSeries) app.aurora.silo.discover.LibraryTabs.unwatchedCount(item)?.let { if (it == 1) "1 episode to go" else "$it episodes to go" }
+        else if (item.isEpisode) listOfNotNull(item.episodeLabel, item.title.takeIf { it.isNotBlank() }).joinToString("  ")
         else if (item.resumeSeconds > 0 && item.totalSeconds > 0) "${(item.resumeSeconds * 100 / item.totalSeconds).toInt()}% watched" else null
-    app.aurora.silo.discover.LibraryTabs.BEST -> listOfNotNull(item.ratingRtCritic?.takeIf { !item.isSeries }?.let { "$it%" }, item.ratingImdb?.let { "IMDb $it" }).joinToString("  ·  ")
-        .ifEmpty { item.ratingTmdb?.let { "TMDB " + (kotlin.math.round(it * 10) / 10.0) } }
+    app.aurora.silo.discover.LibraryTabs.BEST -> listOfNotNull(item.ratingRtCritic?.takeIf { !item.isSeries }?.let { "$it%" }, item.ratingImdb?.let { "$it IMDb" }).joinToString("  ")
+        .ifEmpty { item.ratingTmdb?.let { "${kotlin.math.round(it * 10) / 10.0} TMDB" } }
     app.aurora.silo.discover.LibraryTabs.UNWATCHED -> item.addedAt?.let { "Added " + shortDate(it) }
     else -> null
 }

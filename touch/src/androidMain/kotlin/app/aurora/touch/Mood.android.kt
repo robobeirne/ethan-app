@@ -1,21 +1,11 @@
 package app.aurora.touch
 
-import androidx.compose.ui.graphics.Color
 import coil3.BitmapImage
 
-actual fun moodOf(image: coil3.Image): Color? {
-    val b = (image as? BitmapImage)?.bitmap ?: return null
-    if (b.config == android.graphics.Bitmap.Config.HARDWARE) return null
-    return average(b.width, b.height) { x, y -> b.getPixel(x, y) }
-}
-
-/** The mean of an 8 by 8 grid of samples: cheap, and steady from one frame of a film to the next. */
-internal inline fun average(w: Int, h: Int, px: (Int, Int) -> Int): Color? {
-    if (w <= 0 || h <= 0) return null
-    var r = 0L; var g = 0L; var bl = 0L; var n = 0
-    for (i in 0 until 8) for (j in 0 until 8) {
-        val c = px((w * (2 * i + 1)) / 16, (h * (2 * j + 1)) / 16)
-        r += (c shr 16) and 0xFF; g += (c shr 8) and 0xFF; bl += c and 0xFF; n++
-    }
-    return Color((r / n).toInt(), (g / n).toInt(), (bl / n).toInt())
+actual fun samplesOf(image: coil3.Image, w: Int, h: Int): IntArray? {
+    val kept = (image as? BitmapImage)?.bitmap ?: return null
+    // A picture held by the graphics chip cannot be read where it lies.
+    val b = if (kept.config == android.graphics.Bitmap.Config.HARDWARE) kept.copy(android.graphics.Bitmap.Config.ARGB_8888, false) ?: return null else kept
+    if (b.width <= 0 || b.height <= 0) return null
+    return IntArray(w * h) { i -> b.getPixel((b.width * (2 * (i % w) + 1)) / (2 * w), (b.height * (2 * (i / w) + 1)) / (2 * h)) }.also { if (b !== kept) b.recycle() }
 }

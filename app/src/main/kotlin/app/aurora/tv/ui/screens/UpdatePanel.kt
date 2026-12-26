@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -92,8 +93,8 @@ fun UpdatePanel(preset: UpdateCheck? = null, ready: File? = null, onClose: () ->
     Box(Modifier.fillMaxSize().background(Color(0x99000000))) {
         Column(
             Modifier.align(Alignment.CenterEnd).width(520.dp).fillMaxHeight().background(G.surface)
-                .padding(horizontal = 40.dp, vertical = G.safeTop + 10.dp).modal(),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+                .padding(horizontal = 48.dp, vertical = G.safeTop + 12.dp).modal(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             T("Updates", Type.title)
             T("This is ${Brand.NAME} ${BuildConfig.VERSION_NAME}.", Type.meta)
@@ -102,13 +103,13 @@ fun UpdatePanel(preset: UpdateCheck? = null, ready: File? = null, onClose: () ->
                 null -> { T("Checking GitHub for a newer version…", Type.body); Spinner(28.dp) }
                 is UpdateCheck.Current -> {
                     T("You have the newest version.", Type.body)
-                    Gap(h = 10.dp)
+                    Gap(h = 8.dp)
                     OptionRow("Close", false, fr) { onClose() }
                     LaunchedEffect(Unit) { fr.focusSoon() }
                 }
                 is UpdateCheck.Failed -> {
                     T(c.reason, Type.body)
-                    Gap(h = 10.dp)
+                    Gap(h = 8.dp)
                     OptionRow("Try again", false, fr) { check = null; scope.launch { check = graph.updater.check() } }
                     OptionRow("Close", false) { onClose() }
                     LaunchedEffect(Unit) { fr.focusSoon() }
@@ -121,8 +122,8 @@ fun UpdatePanel(preset: UpdateCheck? = null, ready: File? = null, onClose: () ->
                     val p = progress
                     if (p != null) {
                         T(if (pct >= 1f) step else "Downloading ${(pct * 100).toInt()}%", Type.body, maxLines = 4)
-                        Box(Modifier.fillMaxWidth().height(4.dp).background(Color(0x33FFFFFF), RoundedCornerShape(2.dp))) {
-                            Box(Modifier.fillMaxWidth(pct).height(4.dp).background(G.accent, RoundedCornerShape(2.dp)))
+                        Box(Modifier.fillMaxWidth().height(4.dp).background(G.fill(0.2f), CircleShape)) {
+                            Box(Modifier.fillMaxWidth(pct).height(4.dp).background(G.accent, CircleShape))
                         }
                     } else {
                         // What stopped the last try stands above the way to try again.
@@ -153,7 +154,7 @@ fun UpdatePanel(preset: UpdateCheck? = null, ready: File? = null, onClose: () ->
                             }
                         }
                         OptionRow("Not now", false) { onClose() }
-                        downloaderLine()?.let { Gap(h = 10.dp); T(it, Type.caption, color = G.inkDim, maxLines = 3) }
+                        downloaderLine()?.let { Gap(h = 8.dp); T(it, Type.caption, color = G.inkDim, maxLines = 3) }
                         LaunchedEffect(Unit) { fr.focusSoon() }
                     }
                 }

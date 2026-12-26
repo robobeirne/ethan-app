@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -126,8 +127,8 @@ fun YearReviewScreen() {
                 ) {
                     Crossfade(year to i, animationSpec = tween(G.slow), label = "year-card") { (_, n) -> cards.getOrNull(n)?.let { CardFrame(it) } }
                     // One segment for each card, as on a story.
-                    Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(start = G.safeX, end = G.safeX, top = G.safeTop - 8.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        cards.indices.forEach { n -> Box(Modifier.weight(1f).height(3.dp).background(if (n <= i) Color.White else Color(0x40FFFFFF), RoundedCornerShape(2.dp))) }
+                    Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(start = G.safeX, end = G.safeX, top = G.safeTop - 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        cards.indices.forEach { n -> Box(Modifier.weight(1f).height(3.dp).background(if (n <= i) Color.White else G.fill(0.25f), CircleShape)) }
                     }
                     val hint = listOfNotNull(
                         if (i < cards.lastIndex) "Right for more" else "OK for your badges",
@@ -150,13 +151,13 @@ private fun BoxScope.CardFrame(card: YearCard) {
 }
 
 @Composable
-private fun Kicker(text: String, tint: Color) = T(text.uppercase(), Type.label, color = tint.copy(alpha = 0.55f).compositeOver(Color.White), size = 15.sp)
+private fun Kicker(text: String, tint: Color) = T(text, Type.label, color = tint.copy(alpha = 0.55f).compositeOver(Color.White), size = 16.sp)
 
 @Composable
 private fun BigStat(number: String, label: String, tint: Color, size: Int = 104) {
     Column {
         MarqueeText(number, size.sp, color = tint.copy(alpha = 0.5f).compositeOver(Color.White), shadow = true)
-        T(label.uppercase(), Type.label, color = G.ink)
+        T(label, Type.label, color = G.ink)
     }
 }
 
@@ -164,12 +165,12 @@ private fun BigStat(number: String, label: String, tint: Color, size: Int = 104)
 @Composable
 private fun Bars(rows: List<Pair<String, Int>>, tint: Color) {
     val most = rows.maxOfOrNull { it.second }?.coerceAtLeast(1) ?: 1
-    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         rows.forEachIndexed { n, (label, count) ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 T(label, Type.title, Modifier.width(190.dp), maxLines = 1, color = if (n == 0) G.ink else G.inkDim)
-                Box(Modifier.width(420.dp * (count.toFloat() / most).coerceAtLeast(0.03f)).height(20.dp).background(if (n == 0) tint else Color(0x59FFFFFF), RoundedCornerShape(3.dp)))
-                Gap(w = 10.dp)
+                Box(Modifier.width(420.dp * (count.toFloat() / most).coerceAtLeast(0.03f)).height(20.dp).background(if (n == 0) tint else G.fill(0.35f), CircleShape))
+                Gap(w = 12.dp)
                 T("$count", Type.label)
             }
         }
@@ -180,12 +181,12 @@ private fun Bars(rows: List<Pair<String, Int>>, tint: Color) {
 @Composable
 private fun MonthChart(months: List<Int>, tint: Color) {
     val most = months.max().coerceAtLeast(1)
-    Row(Modifier.height(150.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom) {
+    Row(Modifier.height(150.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Bottom) {
         months.forEachIndexed { m, n ->
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 if (n > 0) T("$n", Type.caption, color = G.ink, size = 14.sp)
-                Box(Modifier.width(36.dp).height(110.dp * (n.toFloat() / most).coerceAtLeast(0.02f)).background(if (n == most && n > 0) tint else Color(0x59FFFFFF), RoundedCornerShape(3.dp)))
-                Gap(h = 5.dp)
+                Box(Modifier.width(36.dp).height(110.dp * (n.toFloat() / most).coerceAtLeast(0.02f)).background(if (n == most && n > 0) tint else G.fill(0.35f), CircleShape))
+                Gap(h = 4.dp)
                 T(Month.of(m + 1).getDisplayName(TextStyle.SHORT, Locale.UK).take(3), Type.caption, size = 14.sp)
             }
         }
@@ -195,7 +196,7 @@ private fun MonthChart(months: List<Int>, tint: Color) {
 @Composable
 private fun Remembered(label: String, item: Item, note: String, tint: Color) {
     Column(Modifier.width(220.dp)) {
-        Art(item.tall(), Modifier.size(120.dp, 180.dp).clip(RoundedCornerShape(6.dp)))
+        Art(item.tall(), Modifier.size(120.dp, 180.dp).clip(RoundedCornerShape(G.rSmall)))
         Gap(h = 8.dp)
         Kicker(label, tint)
         T(item.title, Type.title, maxLines = 2)
@@ -207,7 +208,7 @@ private val YEAR_TINTS = listOf(0xFFE8473B, 0xFF2D9CDB, 0xFFF2C94C, 0xFF27AE60, 
 
 /** The cards for one year. A card with nothing to say is left out. */
 private fun yearCards(r: YearReview, name: String, running: Boolean): List<YearCard> {
-    val whose = if (name.isBlank()) "Your" else "$name's"
+    val whose = if (name.isBlank()) "Your" else app.aurora.silo.look.whose(name)
     if (r.empty) return listOf(YearCard(YEAR_TINTS[0], null, "Nothing watched in ${r.year} yet.") {
         Kicker("$whose year", YEAR_TINTS[0])
         MarqueeText("${r.year}", 150.sp)
@@ -227,7 +228,7 @@ private fun yearCards(r: YearReview, name: String, running: Boolean): List<YearC
     }
     card(r.first?.wide(), "${plural(r.films, "film")}, ${r.series} series, ${plural(r.filmHours, "hour")} of film.") { tint ->
         Kicker("The numbers", tint)
-        Gap(h = 6.dp)
+        Gap(h = 8.dp)
         Row(horizontalArrangement = Arrangement.spacedBy(64.dp)) {
             BigStat("${r.titles}", if (r.titles == 1) "title" else "titles", tint)
             BigStat("${r.films}", if (r.films == 1) "film" else "films", tint)
@@ -239,7 +240,7 @@ private fun yearCards(r: YearReview, name: String, running: Boolean): List<YearC
     if (r.genres.isNotEmpty()) card(r.best?.wide(), "Your genre of the year: ${r.genres.first().first}.") { tint ->
         Kicker("Your genre of the year", tint)
         MarqueeText(r.genres.first().first, 84.sp, shadow = true)
-        Gap(h = 14.dp)
+        Gap(h = 12.dp)
         Bars(r.genres, tint)
     }
     r.busiestMonth?.let { m ->
@@ -247,7 +248,7 @@ private fun yearCards(r: YearReview, name: String, running: Boolean): List<YearC
         card(r.longest?.wide(), "Your busiest month: ${monthName(m)}, ${plural(r.months[m - 1], "title")}.") { tint ->
             Kicker("Your busiest month", tint)
             MarqueeText(monthName(m), 84.sp, shadow = true)
-            Gap(h = 10.dp)
+            Gap(h = 8.dp)
             MonthChart(r.months, tint)
             Gap(h = 12.dp)
             if (day != null) T("${day}s were your day: ${plural(r.weekdays[r.busiestWeekday!! - 1], "title")}.", Type.title)
@@ -256,7 +257,7 @@ private fun yearCards(r: YearReview, name: String, running: Boolean): List<YearC
     if (r.decades.isNotEmpty()) card(r.oldest?.wide(), "Your favourite era: the ${r.decades.first().first}s.") { tint ->
         Kicker("Your favourite era", tint)
         MarqueeText("The ${r.decades.first().first}s", 84.sp, shadow = true)
-        Gap(h = 14.dp)
+        Gap(h = 12.dp)
         Bars(r.decades.take(5).sortedByDescending { it.first }.map { "${it.first}s" to it.second }, tint)
         Gap(h = 12.dp)
         r.oldest?.let { T("The oldest thing you watched: ${it.title} (${it.year}).", Type.title, maxLines = 1) }
@@ -269,11 +270,11 @@ private fun yearCards(r: YearReview, name: String, running: Boolean): List<YearC
     if (three.size >= 2) card(null, "To remember: " + three.joinToString(", ") { "${it.first}, ${it.second.title}" } + ".") { tint ->
         Kicker(if (three.size == 3) "Three to remember" else "Two to remember", tint)
         Gap(h = 12.dp)
-        Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) { three.forEach { (label, item, note) -> Remembered(label, item, note, tint) } }
+        Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) { three.forEach { (label, item, note) -> Remembered(label, item, note, tint) } }
     }
     card(r.latest?.wide(), "${plural(r.activeDays, "day")} with something on" + (if (r.streak > 1) ", ${r.streak} days in a row at best." else ".")) { tint ->
         Kicker("Your habits", tint)
-        Gap(h = 6.dp)
+        Gap(h = 8.dp)
         Row(horizontalArrangement = Arrangement.spacedBy(48.dp)) {
             BigStat("${r.activeDays}", if (r.activeDays == 1) "day with something on" else "days with something on", tint, 84)
             if (r.streak > 1) BigStat("${r.streak}", "days in a row", tint, 84)
@@ -285,8 +286,8 @@ private fun yearCards(r: YearReview, name: String, running: Boolean): List<YearC
     }
     card(null, if (running) "${r.year} so far. OK for your badges." else "That was ${r.year}. OK for your badges.") { tint ->
         // A wall of what was watched, newest first.
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { r.wall.take(7).forEach { Art(it.tall(), Modifier.size(104.dp, 156.dp).clip(RoundedCornerShape(5.dp))) } }
-        Gap(h = 18.dp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { r.wall.take(7).forEach { Art(it.tall(), Modifier.size(104.dp, 156.dp).clip(RoundedCornerShape(G.rSmall))) } }
+        Gap(h = 16.dp)
         MarqueeText(if (running) "${r.year} so far" else "That was ${r.year}", 84.sp, shadow = true)
         T(plural(r.titles, "title") + " down. See what they earned you.", Type.title)
     }

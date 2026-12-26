@@ -86,6 +86,13 @@ data class ItemPage(
     @SerialName("total_exact") val totalExact: Boolean = true,
 )
 
+/** The value behind a card's place in a sorted list. */
+@Serializable
+data class SortMetrics(
+    /** Under "date_viewed": the last finished play, for a series that of its episodes. */
+    @SerialName("viewed_at") val viewedAt: String? = null,
+)
+
 @Serializable
 data class UserState(
     val played: Boolean = false,
@@ -395,6 +402,8 @@ data class Item(
     @SerialName("still_is_episode_still") val stillIsEpisodeStill: Boolean? = null,
     /** The title's TMDB id, on a detail answer: the key Silo's request service uses. */
     @SerialName("tmdb_id") val tmdbId: String? = null,
+    /** What a sorted list was sorted on. Silo fills in the one that belongs to the sort asked for. */
+    @SerialName("sort_metrics") val sortMetrics: SortMetrics? = null,
 ) {
     val isSeries get() = type == "series"
     val isEpisode get() = type == "episode"

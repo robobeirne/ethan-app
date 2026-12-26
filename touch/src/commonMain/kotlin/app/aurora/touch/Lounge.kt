@@ -1,12 +1,16 @@
 package app.aurora.touch
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.remember
+import app.aurora.touch.design.Headed
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import app.aurora.touch.design.Icons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -133,15 +137,15 @@ object Lounge {
     const val MAX_HISTORY = 2000
 }
 
-/** A name in the marquee face, in capitals, as the TV sets the Lounge's big words. */
+/** A name in the marquee face, as the TV sets the Lounge's big words. */
 @Composable
 fun MarqueeText(text: String, size: TextUnit, modifier: Modifier = Modifier, color: Color = G.ink, maxLines: Int = 1, shadow: Boolean = false, align: TextAlign? = null) =
-    T(text.uppercase(), Type.marquee.copy(lineHeight = size * 1.02f), modifier, color = color, size = size, maxLines = maxLines, shadow = shadow, align = align)
+    T(text, Type.display, modifier, color = color, size = if (G.spec.names == app.aurora.silo.look.Face.Wide) app.aurora.touch.design.Scale.under(size) else size, maxLines = maxLines, shadow = shadow, align = align)
 
 /** A bar that fills in [tint]: the Lounge's progress line. */
 @Composable
 fun TintBar(fraction: Float, tint: Color, modifier: Modifier = Modifier) {
-    Box(modifier.height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x33FFFFFF))) {
+    Box(modifier.height(4.dp).clip(RoundedCornerShape(G.rSmall)).background(G.fill(0.20f))) {
         Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).height(4.dp).background(tint))
     }
 }
@@ -152,8 +156,6 @@ private fun roadLine(roads: List<SagaRoad>?, waiting: String, none: String, one:
     else -> roads.firstOrNull { it.started && !it.complete }?.let { "${it.saga.name}: ${it.watched} of ${it.owned} watched" }
         ?: if (roads.size == 1) one else "${roads.size} $many"
 }
-
-private fun SagaRoad.art(): String? = (next ?: stops.firstOrNull { it.owned })?.item?.backdropUrl
 
 /**
  * The Lounge: the app's playful side, a tile each, as on the TV. Sagas, directors and actors to
@@ -180,74 +182,73 @@ fun LoungeScreen(width: Int) {
     val opened = Advent.opened(Lounge.adventSaved(env), year)
     val best = Lounge.count(env, "quizBest")
 
-    class Tile(val name: String, val line: String, val icon: ImageVector, val tint: Long, val art: String?, val go: () -> Unit)
+    class Tile(val name: String, val line: String, val icon: ImageVector, val group: Int, val go: () -> Unit)
+    // What is behind each door now, for its picture: the film on air, tonight's first match, the next stop of a road.
+    val films = (rememberLoad(k, memo = "lounge-films:$k") { Lounge.films(env) }.state as? Load.Done)?.value.orEmpty().filter { it.backdropUrl != null }
+    val match = (rememberLoad(k, memo = "lounge-match:$k") { (Lounge.night ?: Lounge.bracket(env, Lounge.nightSeed))?.let { b -> b.pair ?: b.champion?.let { c -> c to null } } }.state as? Load.Done)?.value
+    fun stop(list: List<SagaRoad>?) = list?.let { l -> (l.firstOrNull { it.started && !it.complete } ?: l.firstOrNull())?.let { r -> (r.next ?: r.stops.firstOrNull { it.owned })?.item } }
+    val behind = remember(roads, directors, actors, onAir?.now?.item?.id, films, match, history, badges, day) {
+        val first = stop(roads); val second = stop(directors?.filter { stop(listOf(it))?.id != first?.id })
+        val told = setOfNotNull(first?.id, second?.id, onAir?.now?.item?.id, match?.first?.id, match?.second?.id)
+        // Doors that open on the whole library show one of its films each, never one that another door shows.
+        val spare = films.filter { it.id !in told }.sortedBy { it.id }.iterator()
+        fun one() = if (spare.hasNext()) spare.next() else null
+        mapOf(
+            "Sagas" to Behind.of(first), "Directors" to Behind.of(second), "Actors" to Behind.of(stop(actors) ?: one()), "Channels" to Behind.of(onAir?.now?.item),
+            "Movie Night" to Behind.of(match?.first, match?.second), "Quiz Night" to Behind.of(one()), "Can't Decide?" to Behind.of(one()),
+            "Time Machine" to Behind.of(films.filter { it.id !in told && it.year != null }.minByOrNull { it.year!! }),
+            "Your $year" to Behind.of(history?.firstOrNull()), "Advent Calendar" to Behind.of(one()).with(sign = "$day"),
+            "Badges" to Behind.of(one()).with(sign = badges?.count { it.earned }?.toString()),
+            // The film on the ticket keeps its name back, and its picture too.
+            "Blind Ticket" to Behind.of(one()).with(hidden = true),
+        )
+    }
     val tiles = buildList {
         add(Tile("Sagas", roadLine(roads, "Finding the roads on your server", "A saga shows once your server holds two of its titles", "1 road to follow", "roads to follow"),
-            Icons.Filled.Route, 0xFF2D9CDB, roads?.firstOrNull()?.art()) { nav.open(Page.Roads("sagas")) })
+            Icons.road, 0) { nav.open(Page.Roads("sagas")) })
         add(Tile("Directors", roadLine(directors, "Finding your directors", "A director shows once your server holds two of their films", "1 director to follow", "directors to follow"),
-            Icons.Filled.Theaters, 0xFFC8A951, directors?.firstOrNull()?.art()) { nav.open(Page.Roads("directors")) })
+            Icons.reel, 0) { nav.open(Page.Roads("directors")) })
         add(Tile("Actors", roadLine(actors, "The films of the faces you know, in order", "The films of the faces you know, in order", "1 actor to follow", "actors to follow"),
-            Icons.Filled.Star, 0xFFEF6C00, actors?.firstOrNull()?.art()) { nav.open(Page.Roads("actors")) })
+            Icons.star, 0) { nav.open(Page.Roads("actors")) })
         add(Tile("Channels", when {
             channels == null -> "Your films, on air"
             channels.isEmpty() -> "Channels fill once you hold six films of a kind"
             onAir != null -> "On ${onAir.channel.name} now: ${onAir.now.item.title}"
             else -> "${channels.size} channels on air"
-        }, Icons.Filled.Tv, 0xFFEB5757, onAir?.now?.item?.backdropUrl) { nav.open(Page.Lounge("channels")) })
-        add(Tile("Movie Night", "Eight films. Seven matches. One winner.", Icons.Filled.EmojiEvents, 0xFFF2994A, null) { nav.open(Page.Lounge("night")) })
-        add(Tile("Quiz Night", if (best > 0) "Ten questions. Your best: $best" else "Ten questions about your own films", Icons.Filled.Bolt, 0xFF2D9CDB, null) { nav.open(Page.Lounge("quiz")) })
-        add(Tile("Blind Ticket", "A film picked for you, its name kept back", Icons.Filled.ConfirmationNumber, 0xFFB3261E, null) { nav.open(Page.Lounge("ticket")) })
-        add(Tile("Time Machine", "Your library as it stood in any year", Icons.Filled.Schedule, 0xFFF2B36B, null) { nav.open(Page.Lounge("time")) })
+        }, Icons.tv, 1) { nav.open(Page.Lounge("channels")) })
+        add(Tile("Movie Night", "Eight films. Seven matches. One winner.", Icons.trophy, 1) { nav.open(Page.Lounge("night")) })
+        add(Tile("Quiz Night", if (best > 0) "Ten questions. Your best: $best" else "Ten questions about your own films", Icons.bolt, 2) { nav.open(Page.Lounge("quiz")) })
+        add(Tile("Blind Ticket", "A film picked for you, its name kept back", Icons.ticket, 1) { nav.open(Page.Lounge("ticket")) })
+        add(Tile("Time Machine", "Your library as it stood in any year", Icons.clock, 2) { nav.open(Page.Lounge("time")) })
         if (Advent.inSeason(today)) add(Tile("Advent Calendar", when {
             day >= Advent.DOORS && opened.size >= Advent.DOORS -> "Every door is open"
             day !in opened -> "Door $day is ready to open"
             else -> "Door $day is open. ${opened.size} of ${Advent.DOORS} opened."
-        }, Icons.Filled.CardGiftcard, 0xFFC62828, null) { nav.open(Page.Lounge("advent")) })
+        }, Icons.gift, 1) { nav.open(Page.Lounge("advent")) })
         add(Tile("Your $year", when (yearCount) { null -> "$year so far"; 0 -> "Nothing watched in $year yet"; 1 -> "1 title so far in $year"; else -> "$yearCount titles so far in $year" },
-            Icons.Filled.AutoAwesome, 0xFF9B51E0, history?.firstOrNull()?.let { it.backdropUrl ?: it.seriesBackdropUrl }) { nav.open(Page.Lounge("year")) })
-        add(Tile("Badges", badges?.let { b -> "${b.count { it.earned }} of ${b.size} earned" } ?: "What have you earned?", Icons.Filled.WorkspacePremium, 0xFFF2C94C, null) { nav.open(Page.Lounge("badges")) })
-        add(Tile("Can't Decide?", "One pick at a time, in your taste", Icons.Filled.Casino, 0xFF27AE60, null) { nav.open(Page.Lounge("tonight")) })
+            Icons.sparkle, 2) { nav.open(Page.Lounge("year")) })
+        add(Tile("Badges", badges?.let { b -> "${b.count { it.earned }} of ${b.size} earned" } ?: "What have you earned?", Icons.crown, 2) { nav.open(Page.Lounge("badges")) })
+        add(Tile("Can't Decide?", "One pick at a time, in your taste", Icons.dice, 1) { nav.open(Page.Lounge("tonight")) })
     }
     val wide = isWide(width)
-    val across = if (width >= 900) 4 else if (wide) 3 else 2
-    SkyBox {
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.statusBars)
-                .padding(horizontal = G.gutter, vertical = 12.dp),
-        ) {
-            MarqueeText("The Lounge", 40.sp)
+    val list = rememberScrollState()
+    ToTop { list.animateScrollTo(0) }
+    SkyBox { Headed("The Lounge", back = false) {
+        Column(Modifier.fillMaxSize().verticalScroll(list).padding(horizontal = G.gutter)) {
             T("Channels to tune in, film nights to settle, a quiz, and a year to look back on.", Type.body)
-            Gap(h = 14.dp)
-            tiles.chunked(across).forEach { row ->
-                Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    row.forEach { t -> LoungeTile(t.name, t.line, t.icon, Color(t.tint), t.art?.let { env.catalog.imageUrl(it) }, Modifier.weight(1f), if (wide) 140 else 128, t.go) }
-                    repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
+            // Three kinds of thing, each under its name and in its own tint.
+            listOf("Tonight" to 1, "Roads to follow" to 0, "Play and look back" to 2).forEach { (name, group) ->
+                val here = tiles.filter { it.group == group }
+                T(name, Type.lead, Modifier.padding(top = 24.dp, bottom = 12.dp).semantics { heading() })
+                val across = if (wide) here.size.coerceAtMost(if (width >= 840) 5 else 3) else 2
+                here.chunked(across).forEach { row ->
+                    Row(Modifier.fillMaxWidth().padding(bottom = G.cardGap), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
+                        row.forEach { t -> PictureDoor(t.name, t.line, t.icon, G.tints[group], behind[t.name] ?: Behind(), Modifier.weight(1f).height(((if (wide) (if (windowHigh() >= 700) 176 else 156) else 148) * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)).dp), t.go) }
+                        if (wide) repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
                 }
             }
-            Gap(h = 20.dp)
+            Gap(h = foot(20))
         }
-    }
-}
-
-/** A Lounge tile as on the TV: a wash of its colour, or its picture, a faint large icon, the name and a line. */
-@Composable
-fun LoungeTile(name: String, line: String, icon: ImageVector, tint: Color, art: String?, modifier: Modifier, height: Int, onClick: () -> Unit) {
-    Box(
-        modifier.height(height.dp).clip(RoundedCornerShape(10.dp))
-            .background(Brush.linearGradient(listOf(tint.copy(alpha = 0.6f).compositeOver(G.surface), tint.copy(alpha = 0.12f).compositeOver(G.surface))))
-            .tap("$name. $line", null, onClick),
-    ) {
-        if (art != null) {
-            Art(art, name, Modifier.fillMaxSize(), placeholder = Color.Transparent)
-            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to tint.copy(alpha = 0.75f).compositeOver(Color.Black), 0.6f to Color(0x99000000), 1f to Color(0x33000000))))
-        } else {
-            Icon(icon, null, Modifier.align(Alignment.TopEnd).offset(x = 12.dp, y = (-10).dp).size(76.dp), tint = Color.White.copy(alpha = 0.1f))
-        }
-        Column(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 12.dp, bottom = 10.dp)) {
-            Icon(icon, null, Modifier.size(18.dp), tint = Color.White)
-            Gap(h = 4.dp)
-            MarqueeText(name, 22.sp, shadow = true)
-            T(line, Type.caption, color = G.ink, maxLines = 2, shadow = true)
-        }
-    }
+    } }
 }

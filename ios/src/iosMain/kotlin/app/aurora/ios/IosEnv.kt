@@ -23,6 +23,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import platform.Foundation.NSUUID
+import platform.AVKit.AVPictureInPictureController
 import platform.Foundation.NSUserDefaults
 import platform.UIKit.UIDevice
 import platform.UIKit.UIViewController
@@ -100,6 +101,20 @@ class IosEnv(
 
     val downloads = IosDownloads(this, fresh)
     override val offline: app.aurora.silo.offline.OfflineLibrary get() = downloads.library
+
+    /** Face ID, Touch ID or the code, as this device asks for it. Null where no code is set. */
+    @OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+    override fun deviceLock(): ((() -> Unit) -> Unit)? {
+        val policy = platform.LocalAuthentication.LAPolicyDeviceOwnerAuthentication
+        if (!platform.LocalAuthentication.LAContext().canEvaluatePolicy(policy, null)) return null
+        return { then ->
+            platform.LocalAuthentication.LAContext().evaluatePolicy(policy, "Opens the grown-ups’ door.") { opened, _ ->
+                if (opened) platform.darwin.dispatch_async(platform.darwin.dispatch_get_main_queue()) { then() }
+            }
+        }
+    }
+
+    override val smallWindow: Boolean by lazy { AVPictureInPictureController.isPictureInPictureSupported() }
 
     private val player = IosPlayer(this)
 

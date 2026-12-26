@@ -44,6 +44,9 @@ import org.robolectric.annotation.GraphicsMode
 class CubeReport42Test {
     @get:Rule val rule = androidx.compose.ui.test.junit4.createAndroidComposeRule<androidx.activity.ComponentActivity>()
 
+    /** The panel reads the profile's own language and look of subtitles. */
+    private val graph get() = ApplicationProvider.getApplicationContext<AuroraApp>().graph
+
     private fun settle(ms: Long = 1500) {
         repeat((ms / 100).toInt()) { i ->
             Thread.sleep(100); rule.mainClock.advanceTimeBy(100); rule.waitForIdle()
@@ -99,7 +102,7 @@ class CubeReport42Test {
         rule.setContent {
             val mode = androidx.compose.ui.platform.LocalInputModeManager.current
             androidx.compose.runtime.DisposableEffect(Unit) { mode.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard); onDispose { } }
-            AudioSubtitlePanel(started(asked = uhd, playing = hd, sound = 1), current = null, onAudio = { picked = it }, onSubtitle = {})
+            androidx.compose.runtime.CompositionLocalProvider(LocalGraph provides graph) { AudioSubtitlePanel(started(asked = uhd, playing = hd, sound = 1), current = null, onAudio = { picked = it }, onSubtitle = {}) }
         }
         settle()
         assertTrue("the playing file's first track", has("TrueHD"))
@@ -116,7 +119,7 @@ class CubeReport42Test {
         rule.setContent {
             val mode = androidx.compose.ui.platform.LocalInputModeManager.current
             androidx.compose.runtime.DisposableEffect(Unit) { mode.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard); onDispose { } }
-            AudioSubtitlePanel(started(asked = uhd, playing = uhd, sound = 4), current = null, onAudio = {}, onSubtitle = {})
+            androidx.compose.runtime.CompositionLocalProvider(LocalGraph provides graph) { AudioSubtitlePanel(started(asked = uhd, playing = uhd, sound = 4), current = null, onAudio = {}, onSubtitle = {}) }
         }
         settle()
         assertEquals(1, rule.onAllNodes(androidx.compose.ui.test.isFocused()).fetchSemanticsNodes().size)
@@ -132,7 +135,7 @@ class CubeReport42Test {
                 onRetry = { asked = "retry" }, onLower = { asked = "lower" }, onBack = { asked = "back" }, onRestart = { asked = "restart" })
         }
         settle()
-        assertTrue(has("The Lighthouse Keeper has stopped"))
+        assertTrue(has("The Lighthouse Keeper")); assertTrue(has("This film has stopped"))
         assertTrue(has("the player in this app has stopped answering"))
         assertFalse("the server is not blamed", has("server has sent nothing"))
         rule.onNodeWithText("Restart the app").assertIsFocused()

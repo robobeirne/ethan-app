@@ -2,6 +2,10 @@ package app.aurora.tv.ui.theme
 
 import android.graphics.Bitmap
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -31,18 +35,10 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
-
-/**
- * The look of the whole app. Aurora is the app's own: a curtain of northern light over every
- * ground and a green accent. Classic is the plain dark ground and red accent of every release
- * before 0.35, kept for anyone who liked it: a redesign here never takes the old look away.
- */
-object Look {
-    var classic by mutableStateOf(false)
-}
 
 /**
  * The aurora, as two curtains of light. Each is drawn once, small, as a white shape whose
@@ -117,11 +113,11 @@ object Aurora {
         return Bitmap.createBitmap(px, W, H, Bitmap.Config.ARGB_8888).asImageBitmap()
     }
 
-    /** A second colour for the far curtain: the same light, a third of the way round the wheel. */
+    /** A second colour for the far curtain: the same light, a short step round the wheel, so the two always belong together. */
     fun cousin(c: Color): Color {
         val hsv = FloatArray(3)
         android.graphics.Color.colorToHSV(android.graphics.Color.argb(255, (c.red * 255).toInt(), (c.green * 255).toInt(), (c.blue * 255).toInt()), hsv)
-        hsv[0] = (hsv[0] + 96f) % 360f; hsv[1] = hsv[1].coerceIn(0.45f, 0.75f); hsv[2] = 1f
+        hsv[0] = (hsv[0] + 38f) % 360f; hsv[1] = hsv[1].coerceIn(0.45f, 0.75f); hsv[2] = 1f
         return Color(android.graphics.Color.HSVToColor(hsv))
     }
 }
@@ -131,11 +127,19 @@ object Aurora {
  * the app's own green and violet. With [follow] it takes the colour of the artwork in focus,
  * the way the halo round a poster does. [drift] lets it sway, for pages where nothing else
  * moves: the first-run screens. [tint] colours the far curtain alone and leaves the near one in
- * the app's green: the profile in focus on the picker. The Classic look draws the plain ground.
+ * the app's green: the profile in focus on the picker. Another look paints its own scene here, or none.
  */
 @Composable
-fun Sky(modifier: Modifier = Modifier.fillMaxSize(), follow: Boolean = false, drift: Boolean = false, strength: Float = 1f, stars: Boolean = drift, tint: Color? = null) {
-    if (Look.classic) { Canvas(modifier) { drawRect(G.ground) }; return }
+fun Sky(modifier: Modifier = Modifier.fillMaxSize(), follow: Boolean = false, drift: Boolean = false, strength: Float = 1f, stars: Boolean = drift, tint: Color? = null, look: Palette = Look.now) {
+    when (look.scene) {
+        app.aurora.silo.look.Scene.Aurora -> {}
+        app.aurora.silo.look.Scene.Plain -> { Plain(modifier, follow, look); return }
+        else -> { SceneGround(look, modifier); return }
+    }
+    // Pages with no film on them stand before the picture: snow, still water, and the same light moving over them.
+    val clear = Room.clear()
+    val photo = look === Look.now && clear > 0.5f
+    if (photo) SceneGround(look, modifier, clear)
     // A sky that does not follow never reads the colour, so a change of colour leaves it alone.
     val lit = if (follow && Aura.on && Aura.lit) Aura.color else null
     val lead by animateColorAsState(lit ?: G.aurora, tween(Motion.ms(900)), label = "sky-lead")
@@ -146,17 +150,60 @@ fun Sky(modifier: Modifier = Modifier.fillMaxSize(), follow: Boolean = false, dr
         val r = kotlin.random.Random(7)
         List(54) { floatArrayOf(r.nextFloat(), r.nextFloat() * 0.62f, 0.5f + r.nextFloat() * 1.1f, 0.18f + r.nextFloat() * 0.42f) }
     }
+    // Each main page has its own stretch of the sky, and a page opened from it looks the other way.
+    // Where the sky is the picture it leans nowhere, and there it also stands outside the app: the page a phone gets has no navigator.
+    val nav = if (drift) null else app.aurora.tv.ui.nav.LocalNav.current
+    val lean by androidx.compose.animation.core.animateFloatAsState(if (look !== Look.now || nav == null) 0f else LEAN[nav.tab.ordinal % LEAN.size] * (if (nav.stack.size % 2 == 0) -1f else 1f), tween(Motion.ms(1400)), label = "sky-lean")
+    // At rest the light still wanders, less than a point at a time and four times a second: too slow to see it move, and cheap.
+    var beat by remember { mutableFloatStateOf(0f) }
+    if (!drift && !Motion.reduced) androidx.compose.runtime.LaunchedEffect(Unit) { while (beat < WANDER_S * 4) { kotlinx.coroutines.delay(250); beat += 0.25f } }
     // A layer of its own: while the sky changes colour, the page over it is not drawn again.
     Canvas(modifier.graphicsLayer()) {
         // The ground, with a deep blue lift at the top that keeps the black from reading as a switched-off
-        // screen. One fill of the screen: the ground and the lift were two.
-        drawRect(Brush.verticalGradient(0f to Color(0xFF0B1424), 0.7f to G.ground, 1f to G.ground), size = size)
-        if (stars) for (d in dots) drawCircle(Color.White.copy(alpha = d[3]), d[2] * density, Offset(d[0] * size.width, d[1] * size.height))
-        val p = t.value
-        curtain(Aurora.far, back, 0.30f * strength, shift = -0.045f * p, stretch = 1.12f)
-        curtain(Aurora.near, lead, 0.42f * strength, shift = 0.035f * p, stretch = 1.10f)
+        // screen, and at the foot a breath of the light that falls on it. One fill of the screen for all three.
+        val lift = Color(0xFF0B1424); val fallen = androidx.compose.ui.graphics.lerp(look.ground, lead, 0.055f * strength.coerceAtMost(1f))
+        if (!photo) drawRect(Brush.verticalGradient(0f to lift, 0.55f to androidx.compose.ui.graphics.lerp(look.ground, fallen, 0.2f), 1f to fallen), size = size)
+        if (stars && !photo) for (d in dots) drawCircle(Color.White.copy(alpha = d[3]), d[2] * density, Offset(d[0] * size.width, d[1] * size.height))
+        val glow = if (photo) 0.55f * strength else strength
+        val p = if (drift) t.value else sin(2 * PI.toFloat() * beat / WANDER_S)
+        curtain(Aurora.far, back, 0.30f * glow, shift = -0.045f * p - lean * 0.6f, stretch = 1.12f + 0.28f * abs(lean) / 0.2f)
+        curtain(Aurora.near, lead, 0.42f * glow, shift = 0.035f * p + lean, stretch = 1.10f + 0.34f * abs(lean) / 0.2f)
     }
 }
+
+/** How far the curtain stands to the side on each main page, as a share of its width. */
+private val LEAN = floatArrayOf(-0.17f, 0.12f, -0.12f, 0.17f, 0f, -0.18f, 0.06f, 0.18f, -0.09f)
+/** One slow wander there and back, in seconds. After four of them the sky rests. */
+private const val WANDER_S = 120f
+
+/** The ground of a look without a scene: its own flat colour, and with [follow] a wash of the film's along the top. */
+@Composable
+private fun Plain(modifier: Modifier, follow: Boolean, look: Palette) {
+    val wash by animateColorAsState(if (follow && Aura.on && Aura.lit) Aura.color else look.ground, tween(Motion.ms(900)), label = "wash")
+    Canvas(modifier.graphicsLayer()) {
+        val top = androidx.compose.ui.graphics.lerp(look.ground, wash, 0.16f)
+        drawRect(Brush.verticalGradient(0f to top, 0.5f to look.ground, 1f to look.ground))
+        // A dark room with the screen off: a little light from high on the right, and nothing else.
+        if (look.spec.scope) drawRect(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.085f), Color.White.copy(alpha = 0.03f), Color.Transparent), Offset(size.width * 0.82f, -size.height * 0.12f), size.width * 0.72f))
+    }
+}
+
+/** The foot of the aurora's curtain along the top edge of a page that is all film: it lights the edge, and the film goes on under it. */
+@Composable
+internal fun Crown() {
+    // It is the film's own light up there, never a green of ours laid over a red desert. Until the film has given its colour there is none.
+    if (!Aura.on || !Aura.lit) return
+    val c by animateColorAsState(Aura.color, tween(Motion.ms(900)), label = "crown")
+    val near = androidx.compose.ui.graphics.lerp(c, Color.White, 0.30f); val far = androidx.compose.ui.graphics.lerp(c, Color.White, 0.12f)
+    Canvas(Modifier.fillMaxWidth().height(CROWN).graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }) {
+        val whole = 540.dp.toPx()
+        for ((mask, c, a) in listOf(Triple(Aurora.far, far, 0.34f), Triple(Aurora.near, near, 0.46f))) drawImage(mask, IntOffset.Zero, IntSize(mask.width, mask.height),
+            IntOffset((size.width * 0.10f).toInt(), 0), IntSize((size.width * 1.1f).toInt(), whole.toInt()), alpha = a, colorFilter = ColorFilter.tint(c), filterQuality = FilterQuality.Low)
+        drawRect(Brush.verticalGradient(0f to Color.Black, 0.35f to Color.Black.copy(alpha = 0.55f), 1f to Color.Transparent), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+        drawRect(Brush.horizontalGradient(0.30f to Color.Transparent, 0.62f to Color.Black), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+    }
+}
+private val CROWN = 128.dp
 
 private fun DrawScope.curtain(mask: ImageBitmap, color: Color, alpha: Float, shift: Float, stretch: Float) {
     val w = size.width * stretch

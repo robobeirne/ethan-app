@@ -20,11 +20,11 @@ import java.time.ZoneOffset
 class SettingsPagesTest {
     @Test fun everySiloPageIsThere() {
         val want = mapOf(
-            SettingsSection.Playback to listOf("Playback", "Language & Subtitles", "Your Devices"),
-            SettingsSection.Appearance to listOf("Navigation & Cards", "Title Pages", "Accessibility"),
-            SettingsSection.Home to listOf("Home Screen", "Libraries", "Personalize"),
-            SettingsSection.Connections to listOf("Connect Apps", "Watch Providers", "Webhook Sync", "History Import"),
-            SettingsSection.Account to listOf("Notifications", "Your Data", "Profiles", "Account", "Signed-in sessions"),
+            SettingsSection.Playback to listOf("Playback", "Language and subtitles", "Your devices"),
+            SettingsSection.Appearance to listOf("Cards and menus", "Title pages", "Accessibility", "Remote keys"),
+            SettingsSection.Home to listOf("Home screen", "Libraries", "Taste and picks"),
+            SettingsSection.Connections to listOf("Other apps", "Watch services", "Webhook sync", "History import"),
+            SettingsSection.Account to listOf("Notifications", "Your data", "Profiles", "Account", "Signed-in sessions"),
         )
         want.forEach { (sec, titles) -> assertEquals(titles, SettingsPages.all.filter { it.section == sec }.map { it.title }) }
     }
@@ -32,7 +32,7 @@ class SettingsPagesTest {
     @Test fun webAddressNeverNeedsAScheme() {
         assertEquals("silo.example.com/settings/playback", webAddress("https://silo.example.com/", "playback"))
         assertEquals("10.0.0.2:8080/settings/sessions", webAddress("http://10.0.0.2:8080", "sessions"))
-        assertEquals("Silo's web app, Settings", webAddress(null, "x"))
+        assertEquals("Silo’s web app, Settings", webAddress(null, "x"))
     }
 
     @Test fun seenWhenReadsLikeSpeech() {

@@ -133,28 +133,28 @@ object Pulse {
     /** The report as the speed page prints it, one line per bar. */
     fun lines(r: Report): List<Line> = listOf(
         verdict(r.firstFrameMs, FIRST_FRAME_BAR).let { v ->
-            Line("Start to first picture", "From the press that opens the app to the first thing on screen. Amazon's bar: under 1.5 seconds.", said(r.firstFrameMs?.let(::secs), v), v)
+            Line("Start to first picture", "From the press that opens the app to the first thing on screen. Amazon’s bar: under 1.5 seconds.", said(r.firstFrameMs?.let(::secs), v), v)
         },
         verdict(r.homeReadyMs, HOME_READY_BAR).let { v ->
-            Line("Start to Home", "From the same press to Home with its rows. Amazon's bar: under 8 seconds.", said(r.homeReadyMs?.let(::secs), v), v)
+            Line("Start to Home", "From the same press to Home with its rows. Amazon’s bar: under 8 seconds.", said(r.homeReadyMs?.let(::secs), v), v)
         },
         verdict(r.keyMedianMs, KEY_BAR).let { v ->
             Line("Key press to screen", "From a press on the remote to the frame that answers it" +
-                (if (r.keyCount > 0) ", over your last ${minOf(r.keyCount, 200)} presses. The slowest one in twenty took ${r.keySlowMs} ms" else "") + ". Amazon's bar: under 100 ms.",
+                (if (r.keyCount > 0) ", over your last ${minOf(r.keyCount, 200)} presses. The slowest one in twenty took ${r.keySlowMs} ms" else "") + ". Amazon’s bar: under 100 ms.",
                 said(r.keyMedianMs?.let { "$it ms" }, v), v)
         },
         fluidVerdict(r.fluidPercent).let { v ->
-            Line("Frames on time", "The share of frames drawn within the screen's own beat" + (if (r.frames > 0) ", over ${r.frames} frames" else "") + ". Amazon's bar: over 99%.",
+            Line("Frames on time", "The share of frames drawn within the screen’s own beat" + (if (r.frames > 0) ", over ${r.frames} frames" else "") + ". Amazon’s bar: over 99%.",
                 said(r.fluidPercent?.let { "%.1f%%".format(java.util.Locale.ENGLISH, it) }, v), v)
         },
         fluidVerdict(r.turnPercent).let { v ->
             Line("Page turns", "Frames on time while one page opens from another" + (if (r.turns > 0) ", over ${r.turns} page turns" else "") +
-                ". The same bar: over 99%. " + (if (app.aurora.tv.ui.nav.Lift.strained) "This device missed it by a wide margin, so pages change with a short fade until the app closes."
+                ". The same bar: over 99%. " + (if (app.aurora.tv.ui.nav.Lift.strained) "This device missed it by a wide margin, so pages change with a short fade until it keeps up again."
                     else "If this misses, switch Pages open from the card off in Settings, Appearance, Navigation & Cards. Pages then fade."),
                 if (r.turnPercent == null) "Open a few titles first" else said("%.1f%%".format(java.util.Locale.ENGLISH, r.turnPercent), v), v)
         },
         verdict(r.memoryMb, MEMORY_BAR).let { v ->
-            Line("Memory", "What the app holds now, artwork included. Amazon's bar: under 400 MiB.", said(r.memoryMb?.let { "$it MiB" }, v), v)
+            Line("Memory", "What the app holds now, artwork included. Amazon’s bar: under 400 MiB.", said(r.memoryMb?.let { "$it MiB" }, v), v)
         },
         Line("Play to picture", "From Play to the first picture of the last title you started. Amazon publishes no bar for this. Under 2 seconds feels instant.",
             r.firstPictureMs?.let(::secs) ?: "Play something first", if (r.firstPictureMs == null) Verdict.Unknown else verdict(r.firstPictureMs, 2000)),

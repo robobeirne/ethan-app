@@ -25,7 +25,7 @@ final class ScenarioTests: FakeSiloCase {
         tap("More info")
         wait("Night Signal")
         tap("More", exact: true)
-        tap("Version: 1080p")
+        tap("Version")
         wait("720p")
         snap("versions")
         tap("720p")
@@ -151,7 +151,7 @@ final class ScenarioTests: FakeSiloCase {
     /// A wrong password says so, and keeps the sign-in screen.
     func testWrongPasswordSaysSo() {
         start("badlogin"); signIn(home: false)
-        wait("That username and password don't match.", timeout: 20)
+        wait("That username and password don’t match.", timeout: 20)
         snap("refused")
     }
 
@@ -169,15 +169,18 @@ final class ScenarioTests: FakeSiloCase {
         snap("profiles")
         tap("Grown-up")
         wait("PIN for Grown-up")
-        type("0000", into: "PIN", secure: false)
+        pad("0000")
         tap("Open", exact: true)
-        wait("That PIN is not right.")
+        wait("Wrong PIN")
         snap("wrong-pin")
-        type("1234", into: "PIN", secure: false)
+        pad("1234")
         tap("Open", exact: true)
         wait("More info", timeout: 30)
         XCTAssertEqual(seen().pins, ["0000", "1234"])
     }
+
+    /// A PIN goes in on the app's own pad, a key for each digit.
+    private func pad(_ pin: String) { for d in pin { tap(String(d), exact: true) } }
 
     /// Home's first call fails and every call is slow: the app offers Try again, and Home comes.
     func testFlakyServerRecovers() {
@@ -233,12 +236,13 @@ final class ScenarioTests: FakeSiloCase {
         waitSeen("the stream closed") { $0.open.isEmpty }
     }
 
-    /// Leaving mid-episode pauses it and gives the stream back to Silo at once; coming back opens a
-    /// fresh stream at the same second, paused. Ended mid-episode while out of sight, the app leaves
+    /// Leaving a paused episode gives the stream back to Silo at once; coming back opens a fresh stream
+    /// at the same second, still paused. One that plays goes on in the corner of the screen instead. Ended mid-episode while out of sight, the app leaves
     /// nothing open and starts again signed in.
     func testLeavingAndComingBackMidEpisode() {
         start(); signIn(); playFirstEpisode()
         wait("Recap skipped", timeout: 45)
+        pausePlayer()
         XCUIDevice.shared.press(.home)
         let left = waitSeen("the stream closed when the app left the screen") { $0.starts.count == 1 && $0.open.isEmpty }
         let at = left.stopPositions.last ?? -1
@@ -259,6 +263,7 @@ final class ScenarioTests: FakeSiloCase {
         // Out of sight mid-episode, then ended, as iOS does to make room: nothing stays open.
         tap("Play S1:E1")
         wait("Recap skipped", timeout: 45)
+        pausePlayer()
         XCUIDevice.shared.press(.home)
         waitSeen("the third stream closed when the app left the screen") { $0.starts.count == 3 && $0.open.isEmpty }
         app.terminate()

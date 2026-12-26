@@ -244,7 +244,7 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
                 ),
                 cast = cast(f.cast, i), crew = listOf(CrewMember(people[f.director], "Director", art("face", f.director, people[f.director]), "p${f.director}")),
                 studios = listOf(studio),
-                releaseDate = recentFilms[i]?.let(::daysAgo) ?: "${f.year}-0${1 + i % 9}-1${i % 9}", addedAt = "2026-${if (i >= 17) 12 else 10 + i % 2}-${10 + i % 18}",
+                releaseDate = recentFilms[i]?.let(::daysAgo) ?: "${f.year}-0${1 + i % 9}-1${i % 9}", addedAt = if (i >= 17) "2026-12-${(5 + i % 18).toString().padStart(2, '0')}" else "2026-${10 + i % 2}-${10 + i % 18}",
                 preview = TimeRange(600.0, 630.0),
                 badges = if (i == 19 || i == 4) listOf("new") else emptyList(),
             )
@@ -516,13 +516,17 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
         listOf(Library("L1", "Films", "movies", 0), Library("L2", "Series", "series", 1)).filter { it.id !in hidden }
     }
 
-    override suspend fun browse(query: BrowseQuery) = wait {
+    override suspend fun browse(query: BrowseQuery): ItemPage = if (query.source == "section") sectionPage(query) else wait {
         var l = when (query.libraryId) { "L1" -> movies; "L2" -> series; else -> titles }
         if (query.source == "watchlist") l = list.mapNotNull { items[it] }
         query.genre?.let { g -> l = l.filter { g in it.genres } }
         query.text?.takeIf { it.isNotBlank() }?.lowercase()?.let { q -> l = textSearch(q) }
         ItemPage(sortItems(l, query.sort?.trimStart('-') ?: "", query.sort?.startsWith("-") == true).map(::live), PageInfo(false), l.size)
     }
+
+    /** A Home row in full. The demo's rows are short, so this is the row itself. */
+    private suspend fun sectionPage(query: BrowseQuery): ItemPage =
+        home().firstOrNull { it.id == query.sectionId }?.items.orEmpty().let { ItemPage(it, PageInfo(false), it.size) }
 
     private fun textSearch(q: String): List<Item> = titles.filter { t ->
         t.title.lowercase().contains(q) || t.genres.any { it.lowercase().contains(q) } || t.keywords.any { it.contains(q) } ||
@@ -950,6 +954,7 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
 
     override suspend fun canClearProgress() = true
     override suspend fun clearProgress(id: String) = wait { pos -= id; Unit }
+    override suspend fun putProgress(places: List<ResumePlace>) = wait { places.forEach { pos[it.id] = it.seconds }; emptyList<String>() }
 
     /** Profile settings as Silo stores them. Tests flip these. */
     val demoSettings = mutableMapOf<String, kotlinx.serialization.json.JsonElement>("playback.buffering_quality_mode" to kotlinx.serialization.json.JsonPrimitive("always"))
@@ -1107,6 +1112,12 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
     override suspend fun setInCollection(collection: PersonalCollection, itemId: String, on: Boolean) = wait {
         val (c, ids) = personal[collection.id] ?: return@wait
         personal[collection.id] = c to (if (on) (ids + itemId).distinct() else ids - itemId)
+    }
+
+    override suspend fun createCollection(name: String) = wait {
+        val c = PersonalCollection("u-${personal.size + 1}-${name.hashCode()}", name)
+        personal[c.id] = c to emptyList()
+        c
     }
 
     private val demoTiming = mutableMapOf<String, SubtitleTiming>()

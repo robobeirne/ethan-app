@@ -14,6 +14,7 @@ import app.aurora.silo.ItemPage
 import app.aurora.silo.QueryRule
 import app.aurora.silo.RecommendationRow
 import app.aurora.silo.RequestMedia
+import app.aurora.silo.Shuffle
 import app.aurora.silo.SiloException
 import app.aurora.silo.WatchTonight
 import app.aurora.silo.WatchTonightCards
@@ -98,12 +99,35 @@ object Kids {
     fun ratingGroup(level: KidsLevel, serverRatings: Collection<String>): List<QueryRule>? =
         allowed(level, serverRatings).takeIf { it.isNotEmpty() }?.map { QueryRule("content_rating", "is", JsonPrimitive(it)) }
 
+    private val HERO_STUDIOS = listOf("Marvel Studios", "Marvel Entertainment", "DC Studios", "DC Entertainment", "DC Comics", "DC Films")
+    /** Few servers file a film under Sport, so its title speaks for it too. */
+    private val SPORT = listOf("Soccer", "Football", "Goal!", "Beckham", "Karate Kid", "Space Jam", "Rookie", "Olympic")
+
     /** The rows of the Kids Home, each a question the server answers with suitable titles only. */
     data class Row(val id: String, val title: String, val query: CatalogQuery)
 
-    fun homeRows(): List<Row> {
+    /** What an eleven-year-old asks for, by name: heroes, anime, football. A small child's words for things ("Funny films") are not theirs. */
+    fun homeRows(level: KidsLevel = KidsLevel.Kids): List<Row> {
         fun genre(g: String) = QueryRule("genre", "is", JsonPrimitive(g))
         fun q(type: String, sort: String, vararg rules: QueryRule) = CatalogQuery(type = type, rules = rules.toList(), sort = sort, desc = true, limit = 24, skipTotal = true)
+        fun any(type: String, field: String, op: String, names: List<String>, more: List<QueryRule> = emptyList()) =
+            q(type, "rating_imdb").copy(anyOf = listOf(names.map { QueryRule(field, op, JsonPrimitive(it)) } + more))
+        val japan = QueryRule("original_language", "is", JsonPrimitive("ja"))
+        if (level == KidsLevel.Older) return listOf(
+            Row("new-films", "New films", q("movie", "added_at")),
+            Row("heroes", "Superheroes", any("movie", "studio", "is", HERO_STUDIOS)),
+            Row("anime-series", "Anime series", q("series", "rating_imdb", genre("Animation"), japan)),
+            Row("anime", "Anime films", q("movie", "rating_imdb", genre("Animation"), japan)),
+            Row("sport", "Football and sport", any("movie", "title", "contains", SPORT, listOf("Sport", "Sports").map(::genre))),
+            Row("music", "Music and dance", q("movie", "rating_imdb", genre("Music"))),
+            Row("scifi", "Science fiction", q("movie", "rating_imdb", genre("Science Fiction"))),
+            Row("series", "New series", q("series", "added_at")),
+            Row("adventure", "Action and adventure", q("movie", "rating_imdb", genre("Adventure"))),
+            Row("fantasy", "Fantasy", q("movie", "rating_imdb", genre("Fantasy"))),
+            Row("comedy", "Comedies", q("movie", "rating_imdb", genre("Comedy"))),
+            Row("mystery", "Mysteries", q("movie", "rating_imdb", genre("Mystery"))),
+            Row("animated", "Animated films", q("movie", "rating_imdb", genre("Animation"))),
+        )
         return listOf(
             Row("new-films", "New films", q("movie", "added_at")),
             Row("cartoons", "Cartoons", q("movie", "rating_imdb", genre("Animation"))),
@@ -145,6 +169,9 @@ class KidsCatalog(private val inner: Catalog, private val level: () -> KidsLevel
     /** What each cursor's question was narrowed by, newest last. */
     private val minted = SharedMap<String, Pair<List<QueryRule>, List<List<QueryRule>>>>(MINTED)
 
+    /** The check of every list, for a title that came another way: the player's next episode, a film begun before. */
+    suspend fun allows(item: Item): Boolean = ok(item)
+
     private suspend fun ok(item: Item): Boolean {
         val lv = level()
         Kids.judge(item, lv)?.let { return it }
@@ -159,6 +186,10 @@ class KidsCatalog(private val inner: Catalog, private val level: () -> KidsLevel
     private suspend fun List<Item>.safe(): List<Item> = filter { ok(it) }
     private suspend fun ItemPage.safe(): ItemPage = copy(items = items.safe())
 
+    /** A title saved from outside the server carries no certificate this list was checked by. */
+    override suspend fun watchlistTitlesOn(): Boolean = false
+    override suspend fun watchlistTitles(): List<app.aurora.silo.WatchlistTitle> = emptyList()
+
     /** What the grown-ups are watching is not for this screen. */
     override suspend fun activeStreams(): List<app.aurora.silo.ActiveStream> = emptyList()
     override suspend fun home(): List<HomeSection> = inner.home().map { it.copy(items = it.items.safe()) }.filter { it.items.isNotEmpty() }
@@ -166,7 +197,9 @@ class KidsCatalog(private val inner: Catalog, private val level: () -> KidsLevel
     override suspend fun browse(query: BrowseQuery): ItemPage = inner.browse(query).safe()
     override suspend fun search(text: String): List<Item> = inner.search(text).safe()
 
-    override suspend fun item(id: String): Item = inner.item(id).also { if (!ok(it)) throw SiloException(403, "This title is not in Kids mode.") }
+    override suspend fun item(id: String): Item = inner.item(id).also { if (!ok(it)) throw SiloException(403, NOT_HERE) }
+    /** What the player reads before it asks for a stream: a title that fails the check is refused here, whatever door led to it. */
+    override suspend fun watch(id: String): Item = inner.watch(id).also { if (!ok(it)) throw SiloException(403, NOT_HERE) }
     override suspend fun moreLikeThis(id: String): List<Item> = inner.moreLikeThis(id).safe()
 
     /**
@@ -211,6 +244,33 @@ class KidsCatalog(private val inner: Catalog, private val level: () -> KidsLevel
     override suspend fun watchTonightCards(mode: String, exclude: List<String>, limit: Int): WatchTonightCards =
         inner.watchTonightCards(mode, exclude, limit).let { it.copy(items = it.items.safe()) }
 
+    /** The names of the collections stay. The titles shown from them go through the check. */
+    override suspend fun itemCollections(id: String): app.aurora.silo.ItemCollections = inner.itemCollections(id).let { it.copy(previewItems = it.previewItems.safe()) }
+
+    // Silo picks a shuffle by itself and knows nothing of Kids mode. Each pick is checked here, and one that fails is passed over.
+    override suspend fun startShuffle(kind: String, id: String): Shuffle = inner.startShuffle(kind, id).safe()
+    override suspend fun shuffle(id: String): Shuffle = inner.shuffle(id).safe()
+    override suspend fun advanceShuffle(id: String, from: String): Shuffle = inner.advanceShuffle(id, from).safe()
+    override suspend fun skipShuffle(id: String, next: String): Shuffle = inner.skipShuffle(id, next).safe()
+
+    /** Moves on until both the title that plays and the one after it pass. With no suitable one after it, the shuffle ends with the first. */
+    private suspend fun Shuffle.safe(): Shuffle {
+        var s = this
+        var turns = 0
+        while (!ok(s.current)) {
+            if (++turns > PICKS) throw SiloException(409, "Nothing here can play.")
+            s = inner.advanceShuffle(s.id, s.current.id)
+        }
+        val current = s.current
+        turns = 0
+        while (s.next.id != current.id && !ok(s.next)) {
+            val before = s.next.id
+            if (++turns <= PICKS) s = inner.skipShuffle(s.id, before)
+            if (turns > PICKS || s.next.id == before) return s.copy(current = current, next = current)
+        }
+        return s
+    }
+
     override suspend fun boxSet(id: String): BoxSet? = inner.boxSet(id)?.let { it.copy(items = it.items.safe()) }?.takeIf { it.items.isNotEmpty() }
     override suspend fun boxSetById(id: String, libraryId: String?): BoxSet? = inner.boxSetById(id, libraryId)?.let { it.copy(items = it.items.safe()) }?.takeIf { it.items.isNotEmpty() }
     override suspend fun searchBoxSets(q: String, limit: Int): List<BoxSet> = inner.searchBoxSets(q, limit).map { it.copy(items = it.items.safe()) }.filter { it.items.isNotEmpty() }
@@ -220,10 +280,14 @@ class KidsCatalog(private val inner: Catalog, private val level: () -> KidsLevel
     override suspend fun searchRequests(text: String): List<RequestMedia> = emptyList()
     override suspend fun requestDiscover(): List<DiscoverRow> = emptyList()
 
-    private companion object {
+    companion object {
+        /** What a title refused by the check answers with, beside 403. */
+        const val NOT_HERE = "This title is not in Kids mode."
         /** A failed ask for the server's certificates is not repeated for this long. */
-        const val RATINGS_RETRY_MS = 30_000L
+        private const val RATINGS_RETRY_MS = 30_000L
         /** Cursors whose question is remembered: more than the lists one screen pages at once. */
-        const val MINTED = 64
+        private const val MINTED = 64
+        /** Picks of a shuffle passed over in a row before it counts as empty. */
+        private const val PICKS = 40
     }
 }

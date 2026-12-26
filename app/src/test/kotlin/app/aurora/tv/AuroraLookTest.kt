@@ -59,6 +59,8 @@ class AuroraLookTest {
     @OptIn(coil3.annotation.DelicateCoilApi::class)
     @Before fun setUp() {
         coil3.SingletonImageLoader.reset()
+        // An offer to undo from the test before would take this one's Menu key.
+        app.aurora.tv.ui.components.Undo.flush()
         app.aurora.tv.ui.components.loaderDispatcher = kotlinx.coroutines.Dispatchers.Main
         graph = (ApplicationProvider.getApplicationContext<AuroraApp>()).graph
         graph.enterDemo(true)
@@ -66,13 +68,13 @@ class AuroraLookTest {
         graph.store.profile = Profile("p1", "Alex", isPrimary = true)
         Today.now = { LocalDate.of(2026, 12, 12) }
         Today.clock = { LocalTime.of(20, 15) }
-        Look.classic = false
+        Look.id = "aurora"
         PagedCache.clear(); RowsMemo.clear()
     }
 
     @After fun tearDown() {
         Today.now = { LocalDate.now() }; Today.clock = { LocalTime.now() }
-        Look.classic = false; RowsMemo.clear()
+        Look.id = "aurora"; RowsMemo.clear()
     }
 
     private fun show(route: Route, ms: Long = 5000) { rule.setContent { AuroraRoot(graph, route) }; settle(ms) }
@@ -145,7 +147,7 @@ class AuroraLookTest {
         assertEquals("Good morning", Today.greeting(LocalTime.of(7, 30)))
         assertEquals("Good afternoon", Today.greeting(LocalTime.of(15, 0)))
         assertEquals("Good evening", Today.greeting(LocalTime.of(21, 0)))
-        assertEquals("Good evening", Today.greeting(LocalTime.of(1, 0)))
+        assertEquals("Still up", Today.greeting(LocalTime.of(1, 0)))
     }
 
     // ---- Home opens on the title in progress ----
@@ -183,28 +185,62 @@ class AuroraLookTest {
         assertTrue("the sides fade out", light[(0.3f * Aurora.H).toInt() * Aurora.W] < 0.05f)
     }
 
-    @Test fun classicKeepsTheOldAccent() {
+    @Test fun classicKeepsTheOldRedOnItsLine() {
         val aurora = G.accent
-        Look.classic = true
+        Look.id = "classic"
         assertNotEquals(aurora, G.accent)
-        assertEquals(androidx.compose.ui.graphics.Color(0xFFE8473B), G.accent)
+        assertEquals("the old red on the line of progress", androidx.compose.ui.graphics.Color(0xFFE8473B), G.progress)
+        assertEquals("its deeper brother on what is on and what starts the film", app.aurora.tv.ui.theme.CLASSIC_RED, G.accent)
+        assertEquals("what you stand on is white", androidx.compose.ui.graphics.Color.White, G.focus)
         assertEquals(androidx.compose.ui.graphics.Color.White, G.onAccent)
+        assertEquals("on true black", androidx.compose.ui.graphics.Color.Black, G.ground)
+    }
+
+    /** With a film on the screen what has focus is white in every look, so the film's own colour stands alone on its line. */
+    @Test fun aFilmsPageHasOneColour() {
+        try {
+            for (l in app.aurora.silo.look.Looks.adults) {
+                Look.id = l.id; Look.film = true
+                assertEquals(l.id, androidx.compose.ui.graphics.Color.White, G.focus)
+                assertEquals(l.id, androidx.compose.ui.graphics.Color(0xFF101114), G.onFocus)
+            }
+        } finally { Look.film = false }
+    }
+
+    /** A side panel lets the page through. Its words still stand 4.5 to 1 or more on the darkest and on the brightest picture under them. */
+    @Test fun wordsOnASidePanelReadOnAnyPicture() {
+        val black = androidx.compose.ui.graphics.Color.Black; val white = androidx.compose.ui.graphics.Color.White
+        for (l in app.aurora.silo.look.Looks.every) {
+            val panel = androidx.compose.ui.graphics.Color(l.panel).copy(alpha = 1f)
+            val bright = l.light
+            for (under in listOf(black, white)) {
+                val paper = androidx.compose.ui.graphics.lerp(under, panel, if (bright) app.aurora.tv.ui.components.PAPER else app.aurora.tv.ui.components.NIGHT)
+                for (ink in listOf(l.ink, l.inkDim)) assertTrue("${l.id} on $under", app.aurora.tv.ui.theme.contrast(androidx.compose.ui.graphics.Color(ink), paper) >= 4.5f)
+            }
+        }
+    }
+
+    /** A bright look keeps its title pages bright. The player lowers the lights in every look. */
+    @Test fun aTitlePageStaysInTheLooksOwnLight() {
+        graph.settings.look = "daylight"; Look.id = "daylight"
+        show(Route.Details("s0"))
+        assertTrue("paper", Look.now.spec.light)
+        snap("220-title-daylight")
     }
 
     // ---- Screens ----
 
     @Test fun homeOpensOnWhatYouAreWatching() {
         show(Route.Main())
-        assertTrue("the billboard carries on", has("CARRY ON"))
+        assertTrue("the billboard says how much is left", (has("min left") && has("ends ")))
         assertEquals("Resume", focusedLabel())
-        assertTrue("it says when the title would end", has("left, ends"))
+        assertTrue("it says when the title would end", (has("min left") && has("ends ")))
         snap("214-home-aurora")
     }
 
     @Test fun aPickForYouBringsBackTheServersBillboard() {
         graph.settings.homeOpens = "pick"
         show(Route.Main())
-        assertFalse(has("CARRY ON"))
         assertEquals("Play", focusedLabel())
     }
 
@@ -215,7 +251,7 @@ class AuroraLookTest {
         assertTrue(has("Tonight"))
         assertTrue(has("Saturday 12 December"))
         val tile = focusedLabel()
-        assertTrue(tile, tile.contains("Tonight's film", ignoreCase = true) || tile.contains("On air", ignoreCase = true) || tile.contains("Advent", ignoreCase = true))
+        assertTrue(tile, tile.contains("Tonight’s film", ignoreCase = true) || tile.contains("On air", ignoreCase = true) || tile.contains("Advent", ignoreCase = true))
         snap("215-home-tonight")
         keys(listOf(Key.Enter))
         remoteBack()
@@ -232,7 +268,7 @@ class AuroraLookTest {
     @Test fun theProfilePickerGreetsYouUnderTheSky() {
         show(Route.Profiles)
         assertTrue(has("Good evening."))
-        assertTrue(has("Who's watching?"))
+        assertTrue(has("Who’s watching?"))
         snap("216-profiles-aurora")
         keys(listOf(Key.DirectionRight))
         snap("217-profiles-second-light")
@@ -244,10 +280,23 @@ class AuroraLookTest {
     }
 
     @Test fun classicLookIsStillThere() {
-        graph.settings.look = "classic"; Look.classic = true
+        graph.settings.look = "classic"; Look.id = "classic"
         show(Route.Main())
         assertEquals("Resume", focusedLabel())
         snap("219-home-classic")
+    }
+
+    @Test fun everyLookHasADoor() {
+        show(Route.Looks(kids = false)); settle(1500)
+        listOf("Aurora", "Daylight", "Picture House", "Noir", "Neon", "Classic").forEach { assertTrue(it, has(it)) }
+        snap("240-looks")
+    }
+
+    @Test fun aChildPicksAPlace() {
+        graph.settings.kidsMode = "on"; graph.kidsChanged()
+        show(Route.Looks(kids = true)); settle(1500)
+        listOf("Bedtime", "Deep Sea", "Outer Space", "Jungle", "Sweet Shop").forEach { assertTrue(it, has(it)) }
+        snap("241-places")
     }
 
     @Test fun theLookIsASetting() {
