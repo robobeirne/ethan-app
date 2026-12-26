@@ -102,8 +102,10 @@ internal fun BarSlivers() {
     LaunchedEffect(least) {
         snapshotFlow { BarEdge.top to BarEdge.moves }.collectLatest { over = emptyList(); delay(80); over = BarEdge.slivers(least) }
     }
-    if (over.isNotEmpty()) Layout({ over.forEach { _ -> Box(Modifier.selectableGroup()) } }) { parts, room ->
-        val laid = parts.mapIndexed { i, m -> over[i].let { r -> r to m.measure(Constraints.fixed(r.width.roundToInt(), r.height.roundToInt())) } }
+    // Read once: the parts and their places come from the same list, also when the page moves before they are laid out.
+    val now = over
+    if (now.isNotEmpty()) Layout({ now.forEach { _ -> Box(Modifier.selectableGroup()) } }) { parts, room ->
+        val laid = parts.zip(now) { m, r -> r to m.measure(Constraints.fixed(r.width.roundToInt(), r.height.roundToInt())) }
         layout(room.maxWidth, room.maxHeight) { laid.forEach { (r, p) -> p.place(r.left.roundToInt(), r.top.roundToInt()) } }
     }
 }
