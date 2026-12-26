@@ -52,7 +52,7 @@ abstract class RoundSevenHomeBase(protected val device: String) {
     protected fun into(who: String = "Alex", then: String = "Continue watching") { waitFor("Try the demo library"); tap(hasText("Try the demo library")); waitFor(who); tap(words(who)); waitFor(then) }
     protected fun settle() { rule.waitForIdle(); repeat(3) { Thread.sleep(120); rule.mainClock.advanceTimeBy(400); rule.waitForIdle() }; rule.hung() }
     protected fun snap(name: String) { settle(); rule.onAllNodes(isRoot()).onLast().captureRoboImage("build/outputs/roborazzi/$device-seven-$name.png") }
-    protected fun pixels(name: String) = android.graphics.BitmapFactory.decodeFile("build/outputs/roborazzi/$device-seven-$name.png")
+    protected fun pixels(name: String) = rule.onAllNodes(isRoot()).onLast().pixels("build/outputs/roborazzi/$device-seven-$name.png")
     protected fun openFilm() { tap(hasContentDescription("More info") or hasText("More info")); waitFor("Rate"); settle() }
     /** How far from the left the first bright stroke of the lettering stands, in dp, between two heights of a picture. */
     protected fun firstStroke(name: String, from: Float, to: Float): Float {

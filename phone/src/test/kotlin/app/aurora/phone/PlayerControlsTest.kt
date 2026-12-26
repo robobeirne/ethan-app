@@ -612,7 +612,7 @@ abstract class UprightPlayerBase(private val device: String) {
     @Test fun theSheetUnderTheFilmIsGlass() {
         val light = androidx.compose.runtime.mutableStateOf<FilmLight?>(null)
         rule.setContent { TouchTheme(stage = true) { androidx.compose.runtime.CompositionLocalProvider(LocalFilmLight provides light) { Page(state, panel = ChromePanel.Tracks) } } }
-        fun shot(name: String): android.graphics.Bitmap { snap(name); return android.graphics.BitmapFactory.decodeFile("build/outputs/roborazzi/$device-player-$name.png") }
+        fun shot(name: String): android.graphics.Bitmap { snap(name); return rule.onRoot().pixels("build/outputs/roborazzi/$device-player-$name.png") }
         val solid = shot("upright-solid")
         val (top, tall) = rule.onRoot().getUnclippedBoundsInRoot().let { uprightPicture(it.width, it.height, 24.dp)!! }
         val d = org.robolectric.RuntimeEnvironment.getApplication().resources.displayMetrics

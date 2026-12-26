@@ -1,6 +1,7 @@
 package app.aurora.phone
 
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -9,12 +10,20 @@ import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performSemanticsAction
+import com.github.takahirom.roborazzi.RoborazziOptions
+import com.github.takahirom.roborazzi.RoborazziTaskType
 import com.github.takahirom.roborazzi.captureRoboImage
 
 /** Runs [wait]. Where it finds nothing, a picture of what stood there instead is left beside the others, and the fault goes on. */
 internal fun ComposeTestRule.orPicture(test: Any, wait: () -> Unit) = try { wait() } catch (e: Throwable) {
     runCatching { onAllNodes(isRoot()).onLast().captureRoboImage("build/outputs/roborazzi/FAILED-${test::class.simpleName}.png") }
     throw e
+}
+
+/** What stands on the screen now, for a test that measures it. It is drawn on every run, also where no other picture is kept. */
+internal fun SemanticsNodeInteraction.pixels(file: String): android.graphics.Bitmap {
+    captureRoboImage(file, RoborazziOptions(taskType = RoborazziTaskType.Record))
+    return android.graphics.BitmapFactory.decodeFile(file)
 }
 
 /** Lets the demo's pictures, which another thread draws, arrive and fade in, however busy the machine is. */

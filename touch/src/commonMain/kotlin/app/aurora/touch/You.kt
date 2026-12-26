@@ -100,6 +100,8 @@ object Inbox {
     var hushed by mutableStateOf(false)
         private set
     val unread: Int get() = if (hushed) 0 else told
+    /** Another person's inbox comes. */
+    fun forget() { hushed = false; told = 0 }
     suspend fun refresh(catalog: app.aurora.silo.Catalog) {
         told = runCatching { catalog.unreadNotifications() }.getOrDefault(told)
     }

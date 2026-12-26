@@ -133,7 +133,7 @@ class PhoneGraph(context: Context) : TouchEnv {
     }
 }
 
-class PhoneApp : Application(), SingletonImageLoader.Factory {
+open class PhoneApp : Application(), SingletonImageLoader.Factory {
     val graph by lazy { PhoneGraph(this) }
 
     override fun onCreate() {

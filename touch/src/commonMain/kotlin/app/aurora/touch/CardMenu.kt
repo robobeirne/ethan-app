@@ -401,5 +401,5 @@ fun MoreDots(label: String, modifier: Modifier = Modifier, bare: Boolean = false
 fun clearTheTable() {
     Notice.settle()
     Ask.drop(); CardMenu.close(); DownloadAsk.item = null; GrownUps.drop(); Proof.drop()
-    Changed.clear(); Listed.now.clear(); SearchMemo.clear(); app.aurora.touch.Lounge.night = null
+    Changed.clear(); Listed.now.clear(); SearchMemo.clear(); Inbox.forget(); app.aurora.touch.Lounge.night = null
 }
