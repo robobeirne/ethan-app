@@ -41,12 +41,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.dp
 import app.aurora.silo.Item
@@ -386,9 +388,11 @@ fun MoreDots(label: String, modifier: Modifier = Modifier, bare: Boolean = false
     // Half gone at the edge of the screen it is no target yet, and nobody is told of one: a scroll brings it whole.
     val whole = remember { androidx.compose.runtime.mutableStateOf(true) }
     // The mark is small, the target is not.
-    Box(modifier.size(48.dp).onGloballyPositioned { c -> val seen = c.boundsInWindow(); whole.value = seen.isEmpty || seen.height >= c.size.height * 0.92f && seen.width >= c.size.width * 0.92f }
-        .then(if (whole.value) Modifier else Modifier.clearAndSetSemantics { })) {
-        Box(Modifier.fillMaxSize().clickable(role = Role.Button, onClick = onTap).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+    // Not even an empty node stays: a screen reader on iPhone would stop on it and say nothing.
+    val open by rememberUpdatedState(onTap)
+    val spoken = if (whole.value) Modifier.clickable(role = Role.Button) { open() }.semantics { contentDescription = label } else Modifier.pointerInput(Unit) { detectTapGestures { open() } }
+    Box(modifier.size(48.dp).onGloballyPositioned { c -> val seen = c.boundsInWindow(); whole.value = seen.isEmpty || seen.height >= c.size.height * 0.92f && seen.width >= c.size.width * 0.92f }) {
+        Box(Modifier.fillMaxSize().then(spoken), contentAlignment = Alignment.Center) {
             if (bare) Icon(Icons.moreUp, null, mark.size(20.dp), tint = G.inkDim)
             else Box(Modifier.size(30.dp).clip(G.pill).background(Color(0x99101114)), contentAlignment = Alignment.Center) {
                 Icon(Icons.moreUp, null, Modifier.size(18.dp), tint = Color.White)
