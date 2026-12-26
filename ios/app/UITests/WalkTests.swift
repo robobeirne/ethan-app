@@ -131,6 +131,12 @@ final class WalkTests: XCTestCase {
         snap("search")
         let field = app.textFields.firstMatch
         if field.waitForExistence(timeout: 5) { field.tap() } else { tap("Titles, people, genres", part: true) }
+        // Typing before the field has the keyboard fails the test, and a busy simulator may lose the tap.
+        let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
+        for _ in 1...3 where !focused.waitForExistence(timeout: 4) {
+            print("LOST TAP: the search field has no keyboard yet, tapping again")
+            if field.exists { field.tap() }
+        }
         // Return is the keyboard's search key: it puts the keyboard away, so the results under it can be tapped.
         app.typeText("salt\n")
         wait("Not on your server")
