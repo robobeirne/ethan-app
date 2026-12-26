@@ -138,19 +138,27 @@ class FakeSiloCase: XCTestCase {
 
     /// Pauses the film with Apple's own button, shown by a tap on the picture.
     func pausePlayer() {
+        XCTAssertTrue(paused(tries: 4), "the film is paused:\n\(app.debugDescription)")
+    }
+
+    /// True once Apple's button says Play: the film stands still, and the controls stay up.
+    private func paused(tries: Int) -> Bool {
         let pause = app.buttons["Pause"].firstMatch
         let play = app.buttons["Play"].firstMatch
-        for _ in 1...4 where !play.exists {
+        for _ in 1...tries where !play.exists {
             if !pause.exists { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).tap() }
             guard pause.waitForExistence(timeout: 3), let f = try? pause.snapshot().frame else { continue }
             app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.midX, dy: f.midY)).tap()
             _ = play.waitForExistence(timeout: 2)
         }
-        XCTAssertTrue(play.exists, "the film is paused:\n\(app.debugDescription)")
+        return play.exists
     }
 
     /// Closes the player with Apple's own button, shown by a tap on the picture.
+    /// The film is paused first. It lasts a minute, and at its end the app closes the player itself: on a
+    /// slow machine the tap meant for Close then came down on Back, on the page behind.
     func closePlayer() {
+        if !paused(tries: 2) { print("STILL PLAYING: the film was not paused before the player closes") }
         let done = app.buttons.matching(NSPredicate(format: "label IN %@", ["Close", "Done", "Dismiss"])).firstMatch
         let video = app.otherElements["Video"]
         for _ in 1...3 {
