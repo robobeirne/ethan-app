@@ -63,15 +63,17 @@ class ScenarioTests {
         launch(); signIn(); playFirstEpisode()
         find("Recap skipped", 45_000)
         tapControl("Sound and subtitles", opens = "Subtitles: French")
-        find("Subtitles: French"); find("Subtitles: English"); find("Subtitles: Off")
+        find("Subtitles: French"); find("Subtitles: English"); find("Holding the subtitles button") // off is a switch above the languages
         snap("subtitle-menu")
         tap("Subtitles: French")
         Thread.sleep(1_500)
         snap("french-subtitles")
-        // The sheet stays while languages are tried, until Done.
+        // The sheet stays while languages are tried, until it is closed.
         tap("Close")
-        tapControl("Sound and subtitles", opens = "Sound: English")
-        find("Sound: French")
+        // Subtitles and sound are the two halves of one sheet on a phone.
+        tapControl("Sound and subtitles", opens = "Subtitles: French")
+        findExact("Sound").click()
+        find("Sound: English"); find("Sound: French")
         snap("sound-menu")
         tap("Sound: French"); tap("Close")
         Thread.sleep(1_500)

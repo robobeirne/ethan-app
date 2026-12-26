@@ -145,7 +145,7 @@ class Driver(private val name: String, scenario: String = "basic") {
     fun tapPicture() = device.click(device.displayWidth / 2, device.displayHeight / 4)
 
     /** On a phone held upright the film stands at the top: lays it across the screen. True when it did, and Back then stands it up again. */
-    fun acrossTheScreen(): Boolean = shows("Close the player").let { shows("Full screen") }.also { if (it) { tapControl("Full screen", opens = "Hold upright"); Thread.sleep(1_500) } }
+    fun acrossTheScreen(): Boolean = shows("Close the player").let { shows("Full screen") }.also { if (it) { tapControl("Full screen", opens = "Fill screen"); Thread.sleep(1_500) } }
 
     /** Pauses the film and presses Home. A film that still plays goes on in a small window instead, with its stream open. */
     fun leavePaused() {

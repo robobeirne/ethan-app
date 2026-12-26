@@ -10,6 +10,8 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -391,6 +393,15 @@ abstract class RoundTenPhoneBase(device: String) : RoundTenUseBase(device) {
     @Test fun aSettingCarriesItsOwnName() {
         into(); rule.place("You", "Settings"); tap(words("Settings")); waitFor("Search settings")
         for (t in listOf("Autoplay", "Subtitles", "Look")) assertTrue(t, boxes(hasContentDescription(t, substring = true) and (hasClickAction() or isToggleable())).isNotEmpty())
+    }
+
+    /** The page runs on behind the floating bar and shows below it. A finger that misses the bar opens nothing there. */
+    @Test fun belowTheBarNothingAnswers() {
+        into(); val bar = boxes(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup)).single(); val page = rule.onAllNodes(isRoot()).onLast().fetchSemanticsNode().boundsInRoot
+        val home = boxes(hasContentDescription("Home") and hasClickAction()).last()
+        assertTrue("from the bar's top edge $home to the foot of the screen: $bar", bar.top <= home.top && bar.bottom == page.bottom && bar.left == page.left && bar.right == page.right)
+        for (x in listOf(0.2f, 0.5f, 0.8f)) { rule.onAllNodes(isRoot()).onLast().performTouchInput { click(androidx.compose.ui.geometry.Offset(page.width * x, page.bottom - 3f)) }; rule.waitForIdle() }
+        assertTrue("still on Home", shows(words("Continue watching")))
     }
 
     /** Words under a card have its menu beside them. */

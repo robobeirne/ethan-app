@@ -1,5 +1,7 @@
 package app.aurora.touch
 
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.selection.selectableGroup
 import kotlin.math.roundToInt
 import app.aurora.touch.design.Icons
 import androidx.compose.animation.AnimatedContent
@@ -302,7 +304,11 @@ private fun FloatingBar(nav: Nav, places: List<Tab>, frost: app.aurora.touch.des
         NavText {
             Box(Modifier.fillMaxWidth()
                 // Full ground where the pill begins: a line of words fades out above it and is never cut by its edge. Over a painted scene the page itself ends there instead (SkyBox).
-                .then(if (G.busy) Modifier else Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to G.ground.copy(alpha = 0f), 0.5f to G.ground.copy(alpha = 0.72f), 1f to G.ground, startY = with(LocalDensity.current) { 12.dp.toPx() }, endY = with(LocalDensity.current) { 26.dp.toPx() }))).windowInsetsPadding(WindowInsets.navigationBars).padding(start = 16.dp, end = 16.dp, top = 32.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
+                .then(if (G.busy) Modifier else Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to G.ground.copy(alpha = 0f), 0.5f to G.ground.copy(alpha = 0.72f), 1f to G.ground, startY = with(LocalDensity.current) { 12.dp.toPx() }, endY = with(LocalDensity.current) { 26.dp.toPx() })))
+                .padding(top = 32.dp)
+                // Beside and below the pill a sliver of the page shows. A finger that misses the bar opens nothing there, and a screen reader is told of nothing there.
+                .selectableGroup().pointerInput(Unit) { detectTapGestures { } }
+                .windowInsetsPadding(WindowInsets.navigationBars).padding(start = 16.dp, end = 16.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
                 val shape = if (G.sharp) G.pill else RoundedCornerShape(BAR.dp / 2)
                 Box(Modifier.widthIn(max = 520.dp).fillMaxWidth().height(BAR.dp)) {
                 Frosted(frost, shape)
