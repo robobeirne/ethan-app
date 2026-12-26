@@ -33,12 +33,12 @@ class ScenarioTests {
         launch(); signIn()
         tap("More info")
         find("Night Signal")
-        findExact("More").click()
+        tapExact("More")
         tap("Version")
         find("720p")
         snap("versions")
         tap("720p")
-        findExact("Play").click()
+        tapExact("Play")
         waitState("the 720p file started", 30_000) { it.startFiles == listOf("fm1a") }
         Thread.sleep(3_000)
         snap("film-playing")
@@ -46,7 +46,7 @@ class ScenarioTests {
         find("Night Signal", 20_000)
         waitState("the stream closed") { it.open.isEmpty() }
 
-        findExact("More").click()
+        tapExact("More")
         tap("Play without saving to history")
         val s = waitState("a second start, of the picked file", 30_000) { it.starts.size == 2 }
         assertEquals("the picked version again", "fm1a", s.startFiles[1])
@@ -63,18 +63,24 @@ class ScenarioTests {
         launch(); signIn(); playFirstEpisode()
         find("Recap skipped", 45_000)
         tapControl("Sound and subtitles", opens = "Subtitles: French")
-        find("Subtitles: French"); find("Subtitles: English"); find("Subtitles: Off")
+        find("Subtitles: French"); find("Subtitles: English"); find("Holding the subtitles button") // off is a switch above the languages
         snap("subtitle-menu")
         tap("Subtitles: French")
         Thread.sleep(1_500)
         snap("french-subtitles")
-        // The sheet stays while languages are tried, until Done.
+        // The sheet stays while languages are tried, until it is closed.
         tap("Close")
-        tapControl("Sound and subtitles", opens = "Sound: English")
-        find("Sound: French")
+        // The clip is a minute long and the rest takes a while: it waits here.
+        device.pressKeyCode(android.view.KeyEvent.KEYCODE_MEDIA_PAUSE)
+        // The sheet slides away, and a line on the picture says the choice for a few seconds more: until both are gone the sheet is not open anew.
+        gone("Subtitles: French")
+        // Subtitles and sound are the two halves of one sheet on a phone.
+        tapControl("Sound and subtitles", opens = "Subtitles: French")
+        tapExact("Sound")
+        find("Sound: English"); find("Sound: French")
         snap("sound-menu")
         tap("Sound: French"); tap("Close")
-        Thread.sleep(1_500)
+        gone("Sound: French")
         val across = acrossTheScreen()
         // The picture switches between Fit and Fill, and the button then offers the way back.
         tapControl("Fill screen", opens = "Fit screen")
@@ -91,7 +97,7 @@ class ScenarioTests {
         launch(); signIn(); playFirstEpisode()
         find("The stream stopped loading", 75_000)
         snap("stalled")
-        findExact("Try again").click()
+        tapExact("Try again")
         // The new stream starts near 21 s, inside the intro.
         find("Skip Intro", 45_000)
         snap("recovered")
@@ -108,7 +114,7 @@ class ScenarioTests {
         launch(); signIn(); playFirstEpisode()
         find("as many videos at once", 30_000)
         snap("limit")
-        findExact("Close").click()
+        tapExact("Close")
         find("Play S1:E1", 20_000)
         val s = state()
         assertTrue("the start was refused: $s", s.refusedStarts >= 1 && s.starts.isEmpty())
@@ -147,17 +153,17 @@ class ScenarioTests {
         tap("Grown-up")
         find("PIN for Grown-up")
         pad("0000")
-        findExact("Open").click()
+        tapExact("Open")
         find("Wrong PIN")
         snap("wrong-pin")
         pad("1234")
-        findExact("Open").click()
+        tapExact("Open")
         find("More info", 30_000)
         assertEquals(listOf("0000", "1234"), state().pins)
     }
 
     /** A PIN goes in on the app's own pad, a key for each digit. */
-    private fun Driver.pad(pin: String) = pin.forEach { findExact(it.toString()).click(); Thread.sleep(150) }
+    private fun Driver.pad(pin: String) = pin.forEach { tapExact(it.toString()); Thread.sleep(150) }
 
     /** Home's first call fails and every call is slow: the app offers Try again, and Home comes. */
     @Test fun flakyServerRecovers(): Unit = with(Driver("flaky", "flaky")) {

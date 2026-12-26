@@ -101,8 +101,13 @@ class FakeSiloCase: XCTestCase {
         let field = first.waitForExistence(timeout: 5) ? first : other.exists ? other : el(label, exact: true)
         field.tap()
         // Typing before the field has the keyboard fails the test, and a busy simulator may lose the tap.
-        let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
-        if !focused.waitForExistence(timeout: 4) { field.tap(); _ = focused.waitForExistence(timeout: 4) }
+        // This very field: after a lost tap the one before still has the keyboard, and would take the words.
+        let mine = NSCompoundPredicate(andPredicateWithSubpredicates: [NSPredicate(format: "hasKeyboardFocus == true"), p])
+        let focused = app.descendants(matching: .any).matching(mine).firstMatch
+        for _ in 1...3 where !focused.waitForExistence(timeout: 4) {
+            print("LOST TAP: the field \"\(label)\" has no keyboard yet, tapping again")
+            field.tap()
+        }
         app.typeText(text)
     }
 
@@ -133,19 +138,27 @@ class FakeSiloCase: XCTestCase {
 
     /// Pauses the film with Apple's own button, shown by a tap on the picture.
     func pausePlayer() {
+        XCTAssertTrue(paused(tries: 4), "the film is paused:\n\(app.debugDescription)")
+    }
+
+    /// True once Apple's button says Play: the film stands still, and the controls stay up.
+    private func paused(tries: Int) -> Bool {
         let pause = app.buttons["Pause"].firstMatch
         let play = app.buttons["Play"].firstMatch
-        for _ in 1...4 where !play.exists {
+        for _ in 1...tries where !play.exists {
             if !pause.exists { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).tap() }
             guard pause.waitForExistence(timeout: 3), let f = try? pause.snapshot().frame else { continue }
             app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.midX, dy: f.midY)).tap()
             _ = play.waitForExistence(timeout: 2)
         }
-        XCTAssertTrue(play.exists, "the film is paused:\n\(app.debugDescription)")
+        return play.exists
     }
 
     /// Closes the player with Apple's own button, shown by a tap on the picture.
+    /// The film is paused first. It lasts a minute, and at its end the app closes the player itself: on a
+    /// slow machine the tap meant for Close then came down on Back, on the page behind.
     func closePlayer() {
+        if !paused(tries: 2) { print("STILL PLAYING: the film was not paused before the player closes") }
         let done = app.buttons.matching(NSPredicate(format: "label IN %@", ["Close", "Done", "Dismiss"])).firstMatch
         let video = app.otherElements["Video"]
         for _ in 1...3 {

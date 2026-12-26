@@ -1,5 +1,6 @@
 package app.aurora.phone
 
+import androidx.compose.ui.unit.dp
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import androidx.compose.ui.geometry.Rect
@@ -10,6 +11,9 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -384,6 +388,64 @@ abstract class RoundTenPhoneBase(device: String) : RoundTenUseBase(device) {
         into(); rule.place("You", "Settings"); tap(words("Settings")); waitFor("Search settings")
         find(hasText("Kids mode")); tap(hasText("Kids mode")); waitFor("A Home made for a child"); assertFalse(shows(words("A PIN guards Settings"))); shot("kids-settings")
         tap(hasContentDescription("How it works: Kids mode")); waitFor("A PIN guards Settings"); shot("kids-settings-open")
+    }
+
+    /** A line of Settings says its own name, whatever of its words is in sight: on iPhone the bar over them would else leave it nameless. */
+    @Test fun aSettingCarriesItsOwnName() {
+        into(); rule.place("You", "Settings"); tap(words("Settings")); waitFor("Search settings")
+        for (t in listOf("Autoplay", "Subtitles", "Look")) assertTrue(t, boxes(hasContentDescription(t, substring = true) and (hasClickAction() or isToggleable())).isNotEmpty())
+    }
+
+    /** The page runs on behind the floating bar and shows beside and below it. A finger that misses the bar opens nothing there. */
+    @Test fun besideAndBelowTheBarNothingAnswers() {
+        into(); val page = rule.onAllNodes(isRoot()).onLast().fetchSemanticsNode().boundsInRoot
+        val strip = boxes(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup)).single { it.width == page.width }
+        val home = boxes(hasContentDescription("Home") and hasClickAction()).last()
+        assertTrue("from the bar's upper edge $home to the foot of the screen: $strip", kotlin.math.abs(strip.top - home.top) <= 1f && strip.bottom == page.bottom && strip.left == page.left && strip.right == page.right)
+        for (x in listOf(0.2f, 0.5f, 0.8f)) { rule.onAllNodes(isRoot()).onLast().performTouchInput { click(androidx.compose.ui.geometry.Offset(page.width * x, page.bottom - 3f)) }; rule.waitForIdle() }
+        assertTrue("still on Home", shows(words("Continue watching")))
+    }
+
+    /** What a screen reader is told of a node: its place on the screen, or nothing where it is covered. */
+    private fun told(node: androidx.compose.ui.semantics.SemanticsNode): android.graphics.Rect? {
+        val view = (node.root as androidx.compose.ui.platform.ViewRootForTest).view
+        return view.accessibilityNodeProvider.createAccessibilityNodeInfo(node.id)?.let { android.graphics.Rect().also(it::getBoundsInScreen) }?.takeIf { !it.isEmpty }
+    }
+    private fun scroll(by: Float) { rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange) and SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollBy)).onLast().performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, by) }; rule.waitForIdle(); rule.mainClock.advanceTimeBy(300); rule.waitForIdle() }
+
+    /** The buttons at the bar's edge and behind it that a screen reader is told of with a side too short to point at. */
+    private fun slivers(bar: Rect): List<String> {
+        val least = with(rule.density) { 47.5f.dp.toPx() }
+        return rule.onAllNodes(hasClickAction() or isToggleable()).fetchSemanticsNodes().filter { it.size.height >= least && it.size.width >= least && it.positionInRoot.y + it.size.height > bar.top + 1 && it.boundsInRoot.width >= least }
+            .mapNotNull { n -> told(n)?.takeIf { it.height() < least || it.width() < least }?.let { "${n.config.getOrNull(SemanticsProperties.ContentDescription)} $it" } }
+    }
+
+    /** Wherever a page stands, the bar leaves no button a few points high or wide for a screen reader: beside it, or above its edge. */
+    @Test fun theBarLeavesNoSliver() {
+        into(); val bar = boxes(hasContentDescription("Home") and hasClickAction()).last(); val found = mutableListOf<String>()
+        val down = SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+        fun depth() = rule.onAllNodes(down).onLast().fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+        fun walk(page: String) { val from = depth(); for (n in 0..16) { found += slivers(bar).map { "$page, step $n: $it" }; scroll(bar.height * 0.61f) }; assertTrue("$page moved", depth() > from) }
+        walk("Home"); tap("Films"); waitFor("Genres"); walk("Films"); tap("Series"); waitFor("Genres"); walk("Series")
+        rule.place("You", "Settings"); tap(words("Settings")); waitFor("Search settings"); walk("Settings")
+        assertEquals(found.joinToString("\n"), 0, found.size)
+    }
+
+    /** A line of a list that begins just above the bar counts as covered. One that shows enough is told of. */
+    @Test fun aLineHalfUnderTheBarIsNoSliver() {
+        into(); rule.place("You", "Settings"); tap(words("Settings")); waitFor("Search settings")
+        val bar = boxes(hasContentDescription("Home") and hasClickAction()).last(); val wide = rule.onAllNodes(isRoot()).onLast().fetchSemanticsNode().boundsInRoot.width * 0.8f
+        val edge = bar.top - with(rule.density) { 2.dp.toPx() }
+        // Somewhere in the middle of the list, where it moves both ways: the line nearest to the bar's edge goes there.
+        scroll(bar.top / 2)
+        val line = rule.onAllNodes(hasClickAction() and SemanticsMatcher("as wide as the list") { it.size.width > wide }).fetchSemanticsNodes().minBy { kotlin.math.abs(it.positionInRoot.y - edge) }.id
+        fun node() = rule.onNode(SemanticsMatcher("the line") { it.id == line }).fetchSemanticsNode()
+        scroll(node().positionInRoot.y - edge)
+        assertEquals("the line begins just above the bar", edge, node().positionInRoot.y, 2f)
+        assertEquals("a line with two points in sight is told of", null, told(node()))
+        scroll(with(rule.density) { 47.dp.toPx() })
+        val seen = told(node())
+        assertTrue("a screen reader is told of $seen", seen != null && with(rule.density) { seen.height().toDp() } >= 44.dp)
     }
 
     /** Words under a card have its menu beside them. */

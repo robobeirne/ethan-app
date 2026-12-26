@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import app.aurora.touch.design.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,7 +26,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.selection.toggleable
+import app.aurora.touch.design.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -863,7 +863,8 @@ private fun Line(title: String, help: String, value: String, first: Boolean, las
                     switch != null -> Modifier.toggleable(switch, role = Role.Switch) { haptic.flick(it); onClick() }
                     else -> Modifier.clickable(role = Role.Button) { if (!opens) haptic.notch(); onClick() }
                 })
-                .semantics { if (on) selected = true }
+                // Its own name: on iPhone a line without one is named after the words in sight, and under the bar none are.
+                .semantics { if (on) selected = true; if (onClick != null) contentDescription = listOf(title, help, value).filter { it.isNotBlank() }.joinToString(", ") }
                 .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

@@ -96,6 +96,9 @@ class Offline(val library: OfflineLibrary, val book: Book, val live: Map<String,
 /** Downloads taken off the screen while Undo is still offered. The files go when it ends. */
 private val Leaving = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
 
+/** Another person, another place: what goes is on its way out of the book already, and no mark hides a download of the next one. */
+internal fun noneLeaving() = Leaving.clear()
+
 /** Takes downloads off this device, with five seconds to think again. */
 internal fun away(o: Offline, keys: List<String>, said: String) {
     keys.forEach { Leaving[it] = true }

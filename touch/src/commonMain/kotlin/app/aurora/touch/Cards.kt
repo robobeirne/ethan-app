@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.requiredSize
 import app.aurora.touch.design.Subject
 import app.aurora.touch.design.rim
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.foundation.clickable
+import app.aurora.touch.design.clickable
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.BoxScope
 import app.aurora.touch.design.Icons

@@ -38,6 +38,8 @@ class AccessibilityOnDeviceTest {
     private var screen = ""
     /** Checks that ran, so a run where they silently did nothing fails. */
     private var ran = 0
+    /** Per screen: how many results of each kind came back, for the message when no check ran. */
+    private val seen = mutableListOf<String>()
 
     @org.junit.Before fun setUp() {
         val validator = AccessibilityValidator()
@@ -46,6 +48,7 @@ class AccessibilityOnDeviceTest {
             .setThrowExceptionForErrors(false)
             .addCheckListener(AccessibilityValidator.AccessibilityCheckListener { _, results ->
                 ran += results.count { it.type != AccessibilityCheckResultType.NOT_RUN }
+                seen += "$screen: ${results.groupingBy { it.type }.eachCount()}, ${results.mapNotNull { it.element?.className }.toSet()}"
                 results.filter { it.type == AccessibilityCheckResultType.ERROR }.forEach { r ->
                     // A composable is a virtual node of the Compose view: name it by its own words and place.
                     val e = r.element
@@ -95,7 +98,7 @@ class AccessibilityOnDeviceTest {
         press("Search")
         waitFor("Top picks for you")
         check("search")
-        if (ran == 0) fail("The accessibility checks never ran")
+        if (ran == 0) fail("The accessibility checks never ran. Results per screen:\n" + seen.joinToString("\n"))
         if (findings.isNotEmpty()) fail("${findings.size} accessibility findings:\n" + findings.joinToString("\n"))
     }
 }

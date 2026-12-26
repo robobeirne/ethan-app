@@ -106,14 +106,14 @@ class DownloadTests {
     @Test fun aSmallerCopyIsMadeAndPlays(): Unit = with(Driver("dl-film", "dl-film")) {
         launch(); signIn(); tap("More info")
         find("Night Signal")
-        findExact("Download").click()
+        tapExact("Download")
         find("Original file")
         snap("quality")
         tap("5 Mbps"); allowNotifications()
         val s = waitState("the copy arrived", 90_000) { it.completed == listOf("dl-m1") }
         assertEquals("5mbps", s.downloads.single().getString("quality"))
         findExact("Downloaded", 20_000)
-        findExact("Play").click()
+        tapExact("Play")
         Thread.sleep(5_000)
         snap("playing")
         assertTrue("no player error", !shows("This video stopped"))
@@ -126,7 +126,7 @@ class DownloadTests {
     private fun Driver.allowNotifications() {
         val until = System.currentTimeMillis() + 6_000
         while (System.currentTimeMillis() < until) {
-            device.findObject(By.text("Allow"))?.let { it.click(); return }
+            device.findObject(By.text("Allow"))?.let { it.clickIfStill(); return }
             Thread.sleep(300)
         }
     }
