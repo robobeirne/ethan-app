@@ -144,6 +144,9 @@ apk="$(ls phone/build/outputs/apk/"$BRAND"/debug/*.apk | head -1)"
 pkg="$("$aapt2" dump packagename "$apk")"
 echo "Installing $apk ($pkg)"
 adb install -r "$apk"
+# Compiled, as a shop installs an app. A raw debug build has its classes checked and compiled while the
+# taps fall, and on this emulator that took one frame past Android's five seconds.
+adb shell cmd package compile -m speed -f "$pkg"
 # Start in the demo library, as the "Try the demo library" button leaves it.
 printf '<?xml version="1.0" encoding="utf-8" standalone="yes" ?>\n<map>\n    <boolean name="demo" value="true" />\n</map>\n' > "$out/prefs.xml"
 adb push "$out/prefs.xml" /data/local/tmp/prefs.xml >/dev/null

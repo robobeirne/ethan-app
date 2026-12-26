@@ -1,5 +1,6 @@
 package app.aurora.silo
 
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.Callback
@@ -12,6 +13,7 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import java.io.IOException
 import java.io.InputStream
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.resumeWithException
 
 /** Silo over OkHttp, for Android and the Fire TV. [http] is shared with images and playback. */
@@ -57,7 +59,9 @@ fun SiloClient.openEvents(ticket: EventsTicket, channels: List<String>, listener
 /** Suspends until OkHttp answers; cancelling the coroutine cancels the call. */
 suspend fun Call.await(): Response = suspendCancellableCoroutine { cont ->
     enqueue(object : Callback {
-        override fun onResponse(call: Call, response: Response) { cont.resume(response) { _, r, _ -> r.close() } }
+        // Cancelled when the answer was already on its way: nobody reads it. Closing it reads what is left of it, and this
+        // runs where the one who asked ran, on Android the main thread, where a read of the network ends the app.
+        override fun onResponse(call: Call, response: Response) { cont.resume(response) { _, r, _ -> Dispatchers.IO.dispatch(EmptyCoroutineContext) { runCatching { r.close() } } } }
         override fun onFailure(call: Call, e: IOException) { cont.resumeWithException(e) }
     })
     cont.invokeOnCancellation { runCatching { cancel() } }

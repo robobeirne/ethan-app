@@ -1,7 +1,6 @@
 package app.aurora.touch
 
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.selection.selectableGroup
 import kotlin.math.roundToInt
 import app.aurora.touch.design.Icons
 import androidx.compose.animation.AnimatedContent
@@ -27,7 +26,8 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.layout
 import app.aurora.touch.design.notch
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import app.aurora.touch.design.clickable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -288,7 +288,10 @@ private fun LibraryShell(nav: Nav) {
         if (rail) app.aurora.touch.design.Wear(nav.pages.lastOrNull().palette) {
             Rail(nav, beside, frost)
         }
-        else FloatingBar(nav, places, frost, Modifier.align(Alignment.BottomCenter))
+        else {
+            app.aurora.touch.design.BarSlivers()
+            FloatingBar(nav, places, frost, Modifier.align(Alignment.BottomCenter))
+        }
     }
 }
 
@@ -306,9 +309,8 @@ private fun FloatingBar(nav: Nav, places: List<Tab>, frost: app.aurora.touch.des
                 // Full ground where the pill begins: a line of words fades out above it and is never cut by its edge. Over a painted scene the page itself ends there instead (SkyBox).
                 .then(if (G.busy) Modifier else Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to G.ground.copy(alpha = 0f), 0.5f to G.ground.copy(alpha = 0.72f), 1f to G.ground, startY = with(LocalDensity.current) { 12.dp.toPx() }, endY = with(LocalDensity.current) { 26.dp.toPx() })))
                 .padding(top = 32.dp), contentAlignment = Alignment.BottomCenter) {
-                // Below the pill a sliver of the page shows. A finger that misses the bar opens nothing there, and a screen reader is told of nothing there.
-                // Only below: a line of a list half under the bar keeps its open ends beside the pill, and with them a size a screen reader can point at.
-                Box(Modifier.fillMaxWidth().selectableGroup().pointerInput(Unit) { detectTapGestures { } }.windowInsetsPadding(WindowInsets.navigationBars).height(8.dp))
+                // Beside and below the pill a sliver of the page shows. A finger that misses the bar opens nothing there, and a screen reader is told of nothing there.
+                Box(Modifier.fillMaxWidth().then(app.aurora.touch.design.barEdge()).selectableGroup().pointerInput(Unit) { detectTapGestures { } }.windowInsetsPadding(WindowInsets.navigationBars).height((BAR + 8).dp))
                 Box(Modifier.windowInsetsPadding(WindowInsets.navigationBars).padding(start = 16.dp, end = 16.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
                 val shape = if (G.sharp) G.pill else RoundedCornerShape(BAR.dp / 2)
                 Box(Modifier.widthIn(max = 520.dp).fillMaxWidth().height(BAR.dp)) {

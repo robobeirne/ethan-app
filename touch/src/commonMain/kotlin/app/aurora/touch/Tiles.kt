@@ -1,6 +1,6 @@
 package app.aurora.touch
 
-import androidx.compose.foundation.clickable
+import app.aurora.touch.design.clickable
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.heading

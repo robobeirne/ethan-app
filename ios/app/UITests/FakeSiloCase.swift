@@ -101,8 +101,13 @@ class FakeSiloCase: XCTestCase {
         let field = first.waitForExistence(timeout: 5) ? first : other.exists ? other : el(label, exact: true)
         field.tap()
         // Typing before the field has the keyboard fails the test, and a busy simulator may lose the tap.
-        let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
-        if !focused.waitForExistence(timeout: 4) { field.tap(); _ = focused.waitForExistence(timeout: 4) }
+        // This very field: after a lost tap the one before still has the keyboard, and would take the words.
+        let mine = NSCompoundPredicate(andPredicateWithSubpredicates: [NSPredicate(format: "hasKeyboardFocus == true"), p])
+        let focused = app.descendants(matching: .any).matching(mine).firstMatch
+        for _ in 1...3 where !focused.waitForExistence(timeout: 4) {
+            print("LOST TAP: the field \"\(label)\" has no keyboard yet, tapping again")
+            field.tap()
+        }
         app.typeText(text)
     }
 
