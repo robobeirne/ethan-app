@@ -15,6 +15,7 @@ import org.junit.Assert.fail
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.regex.Pattern
 
 /**
  * Drives the phone app on an emulator against tools/fake-silo/server.py, for the tests in this
@@ -130,17 +131,25 @@ class Driver(private val name: String, scenario: String = "basic") {
     }
 
     /** The first element whose text or description holds [text], waiting up to [ms]. */
-    fun find(text: String, ms: Long = 20_000): UiObject2 = findBy("\"$text\"", ms, By.textContains(text), By.descContains(text))
+    fun find(text: String, ms: Long = 20_000): UiObject2 = findBy("\"$text\"", ms, ".*${Pattern.quote(text)}.*", By.textContains(text), By.descContains(text))
 
     /** The first element whose text or description is exactly [text]. */
-    fun findExact(text: String, ms: Long = 20_000): UiObject2 = findBy("exactly \"$text\"", ms, By.text(text), By.desc(text))
+    fun findExact(text: String, ms: Long = 20_000): UiObject2 = findBy("exactly \"$text\"", ms, Pattern.quote(text), By.text(text), By.desc(text))
 
-    private fun findBy(what: String, ms: Long, vararg selectors: BySelector): UiObject2 {
+    /**
+     * One search of the screen asks for the words and for a system dialog together. Each search can take seconds
+     * while the player opens, and a notice stands for seven: with a search per dialog first, one look fell in that time.
+     */
+    private fun findBy(what: String, ms: Long, words: String, byText: BySelector, byDesc: BySelector): UiObject2 {
+        val any = By.text(Pattern.compile("$words|Got it|.*isn't responding.*", Pattern.DOTALL))
         val until = System.currentTimeMillis() + ms
         while (System.currentTimeMillis() < until) {
-            // A system dialog on top hides the app from taps: clear it before looking.
-            if (dismissSystemDialog()) { Thread.sleep(500); continue }
-            for (s in selectors) device.findObject(s)?.let { return it }
+            if (device.findObject(any) != null) {
+                // A system dialog on top hides the app from taps: clear it before looking.
+                if (dismissSystemDialog()) { Thread.sleep(500); continue }
+                device.findObject(byText)?.let { return it }
+            }
+            device.findObject(byDesc)?.let { return it }
             Thread.sleep(250)
         }
         val tree = ByteArrayOutputStream().also { device.dumpWindowHierarchy(it) }.toString()
