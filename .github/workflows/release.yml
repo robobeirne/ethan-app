@@ -37,9 +37,14 @@ on:
         description: "Commit on main to build. Leave empty for the newest commit with this version."
         required: false
         type: string
+      tested:
+        description: "Number of an earlier Release run that passed every test for this commit and stopped later. Leave empty to run the tests."
+        required: false
+        type: string
 
 permissions:
   contents: write
+  actions: read # an earlier run's test results
 
 # One run per version at a time.
 concurrency:
@@ -47,9 +52,13 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
+  target:
+    # What is released, once for all the jobs below.
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 15
+    outputs:
+      sha: ${{ steps.out.outputs.sha }}
+      tested: ${{ steps.out.outputs.tested }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -59,7 +68,28 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           INPUT_VERSION: ${{ inputs.version }}
           INPUT_COMMIT: ${{ inputs.commit }}
+          INPUT_TESTED: ${{ inputs.tested }}
         run: bash .github/scripts/release-target.sh
+      - id: out
+        run: |
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "tested=$TESTED" >> "$GITHUB_OUTPUT"
+
+  tests:
+    # On one machine the tests grew to 55 minutes and the run hit its limit in the middle of publishing.
+    # In parts they end sooner, and "Re-run failed jobs" repeats only the part that failed.
+    needs: target
+    if: needs.target.outputs.tested != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [tv 1/3, tv 2/3, tv 3/3, shared, phone]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.target.outputs.sha }}
       - name: Brand
         run: bash .github/scripts/brand.sh
       - uses: actions/setup-java@v4
@@ -68,7 +98,42 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
       - name: Tests
-        run: ./gradlew :silo:jvmTest ":app:test${VARIANT}DebugUnitTest" :touch:testAndroidHostTest ":phone:test${VARIANT}DebugUnitTest"
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          case "$PART" in
+            tv*) ./gradlew ":app:test${VARIANT}DebugUnitTest" "-PtestPart=${PART#tv }" ;;
+            shared) ./gradlew :silo:jvmTest :touch:testAndroidHostTest ;;
+            phone) ./gradlew ":phone:test${VARIANT}DebugUnitTest" ;;
+            *) echo "No such part: $PART"; exit 1 ;;
+          esac
+
+  release:
+    needs: [target, tests]
+    # Every test passed: here, or in the earlier run that "tested" names.
+    if: ${{ !cancelled() && needs.target.result == 'success' && (needs.tests.result == 'success' || (needs.tests.result == 'skipped' && needs.target.outputs.tested == 'true')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Keep this run's scripts
+        # The commit that is released can be older than they are.
+        run: cp -r .github/scripts "$RUNNER_TEMP/scripts"
+      - name: Choose the tag and the commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_COMMIT: ${{ needs.target.outputs.sha }}
+        run: bash "$RUNNER_TEMP/scripts/release-target.sh"
+      - name: Brand
+        run: bash "$RUNNER_TEMP/scripts/brand.sh"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
       - name: Signing key
         env:
           KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
@@ -101,13 +166,4 @@ jobs:
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          # --target makes the tag when the run came from the Run workflow button.
-          if [ -n "$NOTES" ]; then
-            gh release create "$TAG" "$APK_NAME" "$APK_NAME.sha256" --title "$BRAND_NAME $VERSION" --target "$SHA" --notes-file "$NOTES"
-          else
-            gh release create "$TAG" "$APK_NAME" "$APK_NAME.sha256" --title "$BRAND_NAME $VERSION" --target "$SHA" --generate-notes
-          fi
-          # The phone files go up after the TV files, so the TV file stays first in upload order:
-          # Fire TV updaters up to 0.47 take the first .apk in the release.
-          gh release upload "$TAG" "$PHONE_APK_NAME" "$PHONE_APK_NAME.sha256"
+        run: bash "$RUNNER_TEMP/scripts/publish-release.sh"
