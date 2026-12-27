@@ -22,8 +22,8 @@ tap() {
   # shellcheck disable=SC2086
   set -- $b; adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
 }
-# How far Android has compiled the app: "speed-profile" by the list that came with it, less than that without one.
-compiled() { adb shell dumpsys package dexopt | tr -d '\r' | grep -F -A6 "[$pkg]" | tee -a "$out/dexopt.txt" | grep -oE 'status=[a-z-]+' | head -1 | cut -d= -f2; }
+# How Android has compiled the app, and on what ground: "speed-profile install-dm" by the list that came with it, "speed-profile install" without one.
+compiled() { adb shell dumpsys package dexopt | tr -d '\r' | grep -F -A2 "[$pkg]" | tee -a "$out/dexopt.txt" | sed -n 's/.*\[status=\([a-z-]*\)\] \[reason=\([a-z-]*\)\].*/\1 \2/p' | head -1; }
 window='package="[^"]*packageinstaller"'
 # A button of the remote. Fire TV has no touch, and a tap hides a lost focus: OK on nothing does nothing.
 press() { adb shell input keyevent "$1"; }
@@ -60,6 +60,10 @@ sleep 2; shot 4-after
 adb logcat -d > "$out/logcat.txt"
 if adb logcat -d -b crash | grep -q "$pkg"; then stop "the app crashed"; fi
 # Android 9 to 11 (Fire OS 7 and 8) take the list from the update: the app then runs compiled from its first start.
-how="$(compiled)"; echo "Compiled after the update: $how"
-if [ "$sdk" -ge 28 ] && [ "$sdk" -le 30 ]; then [ "$how" = speed-profile ] || { cat "$out/dexopt.txt"; stop "the update came in without its list of code to compile"; }; fi
+# The new version number stands there first, and the compiling goes on for some twenty seconds more.
+if [ "$sdk" -ge 28 ] && [ "$sdk" -le 30 ]; then
+  for _ in $(seq 1 90); do how="$(compiled)"; [ -n "$how" ] && [ "${how#* }" != unknown ] && break; sleep 2; done
+  [ "$how" = "speed-profile install-dm" ] || { tail -3 "$out/dexopt.txt"; stop "the update came in without its list of code to compile: $how"; }
+fi
+echo "Compiled after the update: $(compiled)"
 echo "Updated itself from $before to $now."
