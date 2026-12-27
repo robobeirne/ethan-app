@@ -4,6 +4,12 @@ Aurora grew out of a private family build. Versions up to 0.31.0 were released u
 
 ## Unreleased
 
+## 0.51.1
+
+- Fixed: on a Fire TV with Fire OS 7, an update inside the app ended with "The download isn't signed with the app's key", although the file was right. Android 9 and 10 name the key of a file only when they are asked in the old way too. These Fire TVs need the Downloader app one last time, for this version.
+- Fixed: long release notes pushed the message and the buttons off the update page. The notes now take only the room that is left, one sentence for each point, without the part on phones.
+- The emulator test of an update now goes through the whole of it: the download, its size, its checksum and its key. It started after those checks before, which is why the first fault went unseen.
+
 ## 0.51.0
 
 Television

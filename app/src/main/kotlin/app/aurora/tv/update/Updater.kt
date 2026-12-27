@@ -145,7 +145,7 @@ class Updater(private val context: Context, private val http: OkHttpClient, priv
     /** Refuses anything that isn't a newer build of this app signed with the installed app's key. */
     private fun verifyPackage(file: File) {
         val pm = context.packageManager
-        val flags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else @Suppress("DEPRECATION") PackageManager.GET_SIGNATURES
+        val flags = signerFlags(Build.VERSION.SDK_INT)
         val archive = pm.getPackageArchiveInfo(file.path, flags) ?: throw UpdateRejected("The download isn't a valid app. Not installed.")
         if (archive.packageName != context.packageName) throw UpdateRejected("The download is a different app. Not installed.")
         val installed = pm.getPackageInfo(context.packageName, flags)
@@ -201,6 +201,15 @@ class Updater(private val context: Context, private val http: OkHttpClient, priv
 
         private fun versionCode(p: PackageInfo): Long =
             if (Build.VERSION.SDK_INT >= 28) p.longVersionCode else @Suppress("DEPRECATION") p.versionCode.toLong()
+
+        /**
+         * What to ask the system for to read who signed a file. Android 9 and 10 (Fire OS 7) read a file's
+         * certificates only when the old flag stands beside the new one. With the new one alone the answer
+         * holds no key at all, and a good update looks like one with a wrong key.
+         */
+        @Suppress("DEPRECATION")
+        fun signerFlags(sdk: Int): Int =
+            if (sdk >= 28) PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES else PackageManager.GET_SIGNATURES
 
         /** SHA-256 of each signing certificate. For an update, the key history counts too (key rotation). */
         private fun signers(p: PackageInfo, current: Boolean): Set<String> {
