@@ -4,6 +4,19 @@ Aurora grew out of a private family build. Versions up to 0.31.0 were released u
 
 ## Unreleased
 
+## 0.54.0
+
+Television
+- A film's index, the list of where each second stands in the file, stays on the Fire TV once it has been read: up to 3 MB a film and 100 MB in all, and the films not opened for longest go first. A return to a film then asks the server for the film itself and nothing else. A film played without saving to history leaves no index.
+- Many files list every subtitle line in that index. The app takes those entries out before the player reads it, on a first start too.
+- The sound track is chosen as soon as the player knows the tracks. Before, the player opened the first track of the file, then changed to the right one.
+- When your connection is too slow for the best file and a lighter one of the same film is there, the app asks once which one plays, and keeps to the answer. "When the line is too slow" in Settings, under Playback, changes it. A version picked by hand always wins. The Version list says which files need a faster connection.
+- A Fire TV with memory to spare holds up to 200 MB of film in place of 137 MB. A light film is held up to two minutes ahead in place of 50 seconds.
+
+Phone and tablet
+- The Android app keeps the index of a film, takes the subtitle entries out and chooses the sound track in the same way. With memory to spare it holds more film too.
+- iPhone and iPad: a stream which stops for twelve seconds is opened again at the same second by the app. If the new one stops as well, the app asks, as before.
+
 ## 0.53.0
 
 Television

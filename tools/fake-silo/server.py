@@ -21,6 +21,7 @@ server hang up on everything else until {"on": false}: a phone out of reach. The
     film      one film, "Night Signal", in two versions (1080p first, 720p second)
     tracks    the episodes carry two sound tracks and two subtitle tracks (English, French)
     stall     the first stream sends a third of the file at a slow pace, then nothing; later streams play
+    stall-twice  the same for the first two streams: the iPhone app opens the second by itself
     deadline  the first connection sends a third of the file at a slow pace, then nothing; the next one for the same stream plays
     limit     every start is refused with Silo's stream-limit answer
     expired   the first Home call answers 401 once: the app must refresh its token and carry on
@@ -485,12 +486,13 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(raw)
 
     def stalls(self, sid):
-        """True for the stream that stops sending data: the first one started in the stall scenario."""
+        """True for the stream that stops sending data: the first one started in the stall scenario, the first two in stall-twice."""
         with lock:
             starts = record["starts"]
             if state["scenario"] == "deadline":
                 return "line-died" not in state["once"]
-            return state["scenario"] == "stall" and bool(starts) and starts[0]["session"] == sid
+            stuck = {"stall": 1, "stall-twice": 2}.get(state["scenario"], 0)
+            return any(s["session"] == sid for s in starts[:stuck])
 
     def hang(self):
         """Sends nothing more for up to 90 s, or until the app gives up on the connection."""

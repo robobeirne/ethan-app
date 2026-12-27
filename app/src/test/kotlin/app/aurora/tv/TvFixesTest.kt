@@ -211,7 +211,7 @@ class TvFixesTest {
         val mb = 1024L * 1024
         val budget = app.aurora.tv.ui.player.BufferBudget
         assertEquals("a stick that gives 192 MB holds 64 MB of film", (64 * mb).toInt(), budget.bytes(192 * mb))
-        assertEquals("with the large heap, Media3's own full buffer", budget.FULL, budget.bytes(512 * mb))
+        assertEquals("with the large heap, as much as leaves the app its pages", budget.MOST, budget.bytes(512 * mb))
         assertEquals("never under the least", budget.LEAST, budget.bytes(48 * mb))
         assertTrue("a third leaves the app its pages", budget.bytes(256 * mb) <= 256 * mb / 3)
         // The manifest asks for the large heap.
@@ -323,13 +323,13 @@ class TvFixesTest {
     @Test fun theBufferIsCountedInSecondsOfThisStream() {
         val budget = app.aurora.tv.ui.player.BufferBudget.FULL
         val window = { kbps: Int? -> app.aurora.tv.ui.player.BufferBudget.windowMs(budget, kbps) }
-        // A 29 Mbps film: the budget buys about 39 s, and a fifth is kept back.
-        assertTrue("29 Mbps holds about half a minute: ${window(29_090)}", window(29_090) in 30_000..33_000)
+        // A 29 Mbps film: the budget buys about 39 s, and a tenth is kept back.
+        assertTrue("29 Mbps holds over half a minute: ${window(29_090)}", window(29_090) in 34_000..37_000)
         assertEquals("a light stream holds the longest window", app.aurora.tv.ui.player.BufferBudget.LONGEST_MS, window(5_707))
         assertEquals("a very heavy stream still holds twelve seconds", app.aurora.tv.ui.player.BufferBudget.SHORTEST_MS, window(120_000))
         assertEquals(app.aurora.tv.ui.player.BufferBudget.UNKNOWN_MS, window(null))
         // The window always fits the budget, and the cap sits above the budget and under the heap.
-        listOf(8_000, 29_090, 60_000, 90_000).forEach { k -> assertTrue("$k kbps fits", window(k).toLong() * k / 8 <= budget || window(k) == app.aurora.tv.ui.player.BufferBudget.SHORTEST_MS) }
+        listOf(9_000, 29_090, 60_000, 90_000).forEach { k -> assertTrue("$k kbps fits", window(k).toLong() * k / 8 <= budget || window(k) == app.aurora.tv.ui.player.BufferBudget.SHORTEST_MS) }
         val heap = 512L * 1024 * 1024
         val cap = app.aurora.tv.ui.player.BufferBudget.cap(heap)
         assertTrue("the cap leaves room for the app: $cap", cap > budget && cap < heap * 6 / 10)

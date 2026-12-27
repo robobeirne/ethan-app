@@ -29,6 +29,8 @@ object VersionPick {
         deviceMax: String? = null,
         resuming: Boolean = false,
         prefer: String = BEST,
+        /** What the line brings, in kbps. With it the choice stays among the files the line carries ([carries]). */
+        lineKbps: Int? = null,
         plays: (String) -> Boolean = { true },
     ): Version? {
         if (versions.isEmpty()) return null
@@ -44,10 +46,26 @@ object VersionPick {
         // Nothing under the limit: the smallest there is. The server makes it fit.
         val allowed = under.ifEmpty { ofCut.minOf(::lines).let { least -> ofCut.filter { lines(it) == least } } }
         if (prefer == SMALLEST) lightest(allowed, plays)?.let { return it }
-        val best = allowed.maxOf(::lines)
-        val same = allowed.filter { lines(it) == best }
-        return same.firstOrNull { soundPlays(it, plays) } ?: same.first()
+        fun sharpest(files: List<Version>): Version { val best = files.maxOf(::lines); val same = files.filter { lines(it) == best }; return same.firstOrNull { soundPlays(it, plays) } ?: same.first() }
+        val best = sharpest(allowed)
+        if (carries(lineKbps, best) != false) return best
+        // Files the line carries. None of them: the lightest, where it is a good deal lighter, and the best one where nothing helps.
+        allowed.filter { carries(lineKbps, it) == true }.takeIf { it.isNotEmpty() }?.let { return sharpest(it) }
+        val light = lightest(allowed, plays) ?: return best
+        return if (weight(light)!! <= weight(best)!! * 0.8) light else best
     }
+
+    /**
+     * Whether a line of [lineKbps] carries this file: a fifth more than the file's average, for the scenes which need
+     * more. Null when either figure is missing, and then nothing is held back.
+     */
+    fun carries(lineKbps: Int?, v: Version): Boolean? {
+        val need = weight(v) ?: return null
+        return if (lineKbps == null || lineKbps <= 0) null else need * 1.2 <= lineKbps
+    }
+
+    /** What this file needs of the line, in kbps. */
+    fun needs(v: Version): Int? = weight(v)?.toInt()
 
     /** The file with the least data. Files alike within a twentieth count as one size, and the one whose sound plays wins. */
     private fun lightest(files: List<Version>, plays: (String) -> Boolean): Version? {
@@ -70,6 +88,12 @@ object VersionPick {
      * tells which one stands here.
      */
     fun kbps(raw: Long): Long = if (raw > 200_000) raw / 1_000 else raw
+
+    /** The answers to "What plays when the line is too slow for the best file", as the setting keeps them. */
+    const val ASK = "ask"
+    const val LIGHTER = "lighter"
+    const val ANYWAY = "best"
+    val lines = listOf(ASK to "Ask me once", LIGHTER to "The best file it carries", ANYWAY to "The best file anyway")
 
     /** The choices of "Default version", as the setting keeps them. */
     const val BEST = "best"

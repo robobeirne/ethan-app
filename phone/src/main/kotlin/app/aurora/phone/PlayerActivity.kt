@@ -92,7 +92,14 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.upstream.DefaultAllocator
 import app.aurora.silo.lounge.BufferBudget
 import app.aurora.silo.lounge.DeadLine
+import app.aurora.silo.lounge.CueTrim
+import app.aurora.silo.lounge.SoundPick
 import app.aurora.stream.ChunkedSource
+import app.aurora.stream.FirstSound
+import app.aurora.stream.IndexGone
+import app.aurora.stream.IndexShelf
+import app.aurora.stream.KeptFilm
+import app.aurora.stream.KeptSource
 import app.aurora.stream.FilmLoad
 import app.aurora.stream.LinkMeter
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -370,6 +377,8 @@ class PlayerActivity : ComponentActivity() {
     @Volatile private var needKbps: Int? = null
     private var jumpedAt: Long? = null
     private var readAgain = 0
+    private lateinit var index: KeptFilm
+    private lateinit var firstSound: FirstSound
     /** The request whose stream the player holds. */
     private var loaded: PlayRequest? = null
     /** Set while the app is out of sight: the stream went back to Silo, this reopens it at the same second. */
@@ -406,12 +415,15 @@ class PlayerActivity : ComponentActivity() {
             .apply { setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON); setEnableDecoderFallback(true) }
         // The buffer fits the memory this device gives the app and the film's own bitrate, as on the TV.
         val most = Runtime.getRuntime().maxMemory()
-        val budget = BufferBudget.bytes(most)
-        val load = FilmLoad(allocator, budget, BufferBudget.behindMs(most), room = { allocator.totalBytesAllocated < BufferBudget.cap(most) },
-            windowMs = { BufferBudget.windowMs(budget, needKbps) }, needKbps = { needKbps }, linkKbps = meter::kbps)
+        val behind = BufferBudget.behindMs(most)
+        val load = FilmLoad(allocator, BufferBudget.bytes(most), behind, room = { allocator.totalBytesAllocated < BufferBudget.cap(most) },
+            windowMs = { BufferBudget.windowMs(BufferBudget.bytes(most, needKbps, behind), needKbps) }, needKbps = { needKbps }, linkKbps = meter::kbps)
+        index = KeptFilm(IndexShelf.of(this))
+        firstSound = FirstSound(this)
         player = ExoPlayer.Builder(this, renderers)
             .setLoadControl(load)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(DefaultDataSource.Factory(this, ChunkedSource.Factory(OkHttpDataSource.Factory(graph.http).setTransferListener(meter)))))
+            .setTrackSelector(firstSound)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(DefaultDataSource.Factory(this, ChunkedSource.Factory(KeptSource.Factory(OkHttpDataSource.Factory(graph.http).setTransferListener(meter), index)))))
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             .setHandleAudioBecomingNoisy(true) // headphones out: pause, as every phone player does
             // The profile's own intervals, as Silo keeps them for every device.
@@ -424,7 +436,7 @@ class PlayerActivity : ComponentActivity() {
                 buffering = state == Player.STATE_BUFFERING
                 if (state == Player.STATE_ENDED) ended()
             }
-            override fun onRenderedFirstFrame() { shown = true }
+            override fun onRenderedFirstFrame() { shown = true; index.shown() }
             override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
                 if (reason == Player.DISCONTINUITY_REASON_SEEK) jumpedAt = android.os.SystemClock.elapsedRealtime()
             }
@@ -434,6 +446,13 @@ class PlayerActivity : ComponentActivity() {
             override fun onVideoSizeChanged(videoSize: VideoSize) { offerSmallWindow() }
             override fun onTracksChanged(tracks: Tracks) { readTracks(tracks) }
             override fun onPlayerError(error: PlaybackException) {
+                // The kept index belongs to an older file, or does not read: once more, all of it from the server.
+                if (generateSequence<Throwable>(error) { it.cause }.any { it is IndexGone } || (index.onKept && error.errorCode in 3000..3999)) {
+                    index.forget()
+                    val at = player.currentPosition
+                    player.stop(); player.seekTo(at); player.prepare()
+                    return
+                }
                 if (PlayerWords.lineGone(error.errorCode) && local == null && player.playWhenReady && !away) { loading = false; waitForLine() }
                 else if (!anotherWay(error)) { problem = PlayerWords.stopped(error.errorCode, device, watching?.isEpisode == true); loading = false }
             }
@@ -583,13 +602,18 @@ class PlayerActivity : ComponentActivity() {
         val item = mediaItem(st)
         needKbps = st.plan.deliveredKbps.takeIf { local == null }
         meter.reset(); readAgain = 0; jumpedAt = null
-        player.setMediaItem(item, (PlayMarks.startSeconds(req, st) * 1000).toLong().coerceAtLeast(0))
+        val from = (PlayMarks.startSeconds(req, st) * 1000).toLong().coerceAtLeast(0)
+        val file = local == null && st.plan.delivery == SoundPick.ORIGINAL
+        index.begin(if (file) Uri.parse(st.url) else null, if (file && !req.leavesNoTrace) CueTrim.key(graph.store.server, st.playing) else null, from)
+        val sound = wishFor(st.watch)
+        firstSound.choose = sound?.let { w -> { tracks -> w.match(tracks.map(::heard)) } }
+        player.setMediaItem(item, from)
         loaded = req
         marks = PlayMarks(st)
         chapters = st.playing.chapters.filter { it.end > it.start || it.start > 0 }.sortedBy { it.start }
         offsetMs = (st.plan.timeline.offsetSeconds * 1000).toLong()
         streaming = st.takeIf { local == null }
-        soundWish = wishFor(st.watch)
+        soundWish = sound
         soundWaits = soundWish != null
         timingKey = delayKey(st)
         timing(delays[delayKey(st)] ?: texts().time(delayKey(st)) ?: 0)
@@ -1398,7 +1422,8 @@ class PlayerActivity : ComponentActivity() {
     /** The sound picked by hand for [i]: a moment ago, or in an episode of the series some other day. */
     private fun wishFor(i: Item): SoundWish? = soundWish?.takeIf { it.holds(i) } ?: sounds().of(i)
 
-    private fun heard(g: Tracks.Group, i: Int) = g.getTrackFormat(i).let { f -> SoundWish.Track(f.language, f.label, Described.says(f), f.channelCount.takeIf { it > 0 }) }
+    private fun heard(g: Tracks.Group, i: Int) = heard(g.getTrackFormat(i))
+    private fun heard(f: Format) = SoundWish.Track(f.language, f.label, Described.says(f), f.channelCount.takeIf { it > 0 })
 
     /** Puts the sound picked in another episode, or before a fresh stream, on this one's tracks. Once: a new pick wins. */
     private fun wishedSound(t: Tracks) {

@@ -34,6 +34,8 @@ import app.aurora.tv.ui.player.NextMissing
 import app.aurora.tv.ui.player.OpeningWait
 import app.aurora.tv.ui.player.StreamFault
 import app.aurora.tv.ui.player.SubtitleMemory
+import app.aurora.tv.ui.player.ThinLine
+import app.aurora.tv.ui.player.ThinLinePage
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
@@ -354,6 +356,24 @@ class PlayerTenTest : ScreensBase() {
         assertEquals("Sign in", focusedLabel())
         assertFalse("asking again mends nothing", has("Try again"))
         keys(listOf(OK), 200); assertEquals(1, signIn)
+    }
+
+    /** 0.54: the line is too slow for the best file. One question, the lighter file first. */
+    @Test fun aThinLineIsAskedAboutOnce() {
+        val w = item("m0").let { i -> i.copy(versions = listOf(i.versions[0].copy(resolution = "2160p", hdr = true), i.versions[0].copy(fileId = "light", resolution = "1080p", hdr = false, bitrate = 9_000_000))) }
+        val device = graph.device.let { it.copy(capabilities = it.capabilities.copy(maxResolution = "2160p")) }
+        fun on(line: Int?) = ThinLine.of(w, device, null, app.aurora.silo.lounge.VersionPick.BEST, line)
+        assertEquals("a line nobody measured asks nothing", null, on(null)); assertEquals("a fast one neither", null, on(60_000))
+        assertEquals("a file picked by hand is one file", null, ThinLine.of(w.copy(versions = w.versions.take(1)), device, null, app.aurora.silo.lounge.VersionPick.BEST, 30_000))
+        val thin = on(30_000)!!
+        assertEquals("Play 1080p" to "Play 4K HDR anyway", thin.words); assertTrue(thin.carried)
+        var said: String? = null; var back = 0
+        page { ThinLinePage(w, thin, onAnswer = { said = it }, onBack = { back++ }) }
+        assertTrue(has("The best file needs 42 Mbps. Your connection brings 30 Mbps."))
+        assertEquals("Play 1080p", focusedLabel())
+        keys(listOf(OK), 200); assertEquals(app.aurora.silo.lounge.VersionPick.LIGHTER, said)
+        keys(listOf(R, OK), 200); assertEquals(app.aurora.silo.lounge.VersionPick.ANYWAY, said)
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; assertEquals(1, back)
     }
 
     @Test fun aNextEpisodeNobodyCouldNameIsLookedForAgain() {

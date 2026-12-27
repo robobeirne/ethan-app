@@ -138,4 +138,25 @@ class VersionPickTest {
         assertEquals("eac3", VersionPick.codec("E-AC-3"))
         assertNull(VersionPick.auto(emptyList()))
     }
+
+    /** 0.54: what the line brings counts, where the viewer wants a file it carries. */
+    @Test fun onAThinLineTheBestFileItCarriesPlays() {
+        val remux = file("remux", "2160p", "eac3").copy(bitrate = 72_000)
+        val hd = file("hd", "1080p", "ac3").copy(bitrate = 12_000)
+        val small = file("small", "720p", "aac").copy(bitrate = 4_000)
+        val list = listOf(remux, hd, small)
+        fun on(line: Int?, of: List<Version> = list) = VersionPick.auto(of, lineKbps = line, plays = cube)?.fileId
+        assertEquals("nobody knows the line", "remux", on(null))
+        assertEquals("remux", on(90_000))
+        assertEquals("a fifth more is needed than the average", "hd", on(80_000))
+        assertEquals("small", on(13_000))
+        assertEquals("none is carried: the lightest stops least", "small", on(2_000))
+        // Two files at 4K: the lighter one keeps the picture's size.
+        assertEquals("web", on(40_000, list + file("web", "2160p", "eac3").copy(bitrate = 18_000)))
+        // A file which is hardly lighter helps nobody, and one without a figure is not judged.
+        assertEquals("remux", on(40_000, listOf(remux, hd.copy(bitrate = 65_000))))
+        assertEquals("remux", on(40_000, listOf(remux.copy(bitrate = null), hd)))
+        // The other cut of a film is another film.
+        assertEquals("remux", on(40_000, listOf(remux, file("long", "1080p", "ac3", edition = "extended").copy(bitrate = 9_000))))
+    }
 }

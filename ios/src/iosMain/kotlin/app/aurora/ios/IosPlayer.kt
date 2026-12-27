@@ -129,6 +129,8 @@ class IosPlayer(private val env: IosEnv) {
         private const val TICK_MS = 1_000L
         /** Waiting for data this long, with play asked for, brings the stall prompt. */
         private const val STALL_TICKS = 12L
+        /** The film has played this long without a wait: a new wait is a new fault. */
+        private const val SMOOTH_TICKS = 60L
         private const val END = -1L
         /** The headings of what goes wrong: it never began, or it did and stopped. */
         private const val CANNOT = "Can't play this"
@@ -201,6 +203,9 @@ class IosPlayer(private val env: IosEnv) {
     private var ticks = 0L
     /** Ticks in a row the player has waited for data with play asked for. */
     private var waitingTicks = 0L
+    /** The stream was opened afresh without a question. Again only after the film has run for [SMOOTH_TICKS]. */
+    private var reopened = false
+    private var smoothTicks = 0L
     /** The film goes on in a corner of the screen, over other apps. */
     private var corner: Corner? = null
     private var inCorner = false
@@ -462,6 +467,7 @@ class IosPlayer(private val env: IosEnv) {
 
     /**
      * A stream that stops sending data leaves AVPlayer waiting for good. After [STALL_TICKS] seconds
+     * the app opens it afresh at the same second, once and by itself. If this one stops too,
      * the viewer gets the TV app's choice: Try again, which opens a fresh session where they were, or
      * Close. The prompt goes again by itself if the data comes back.
      */
@@ -471,8 +477,13 @@ class IosPlayer(private val env: IosEnv) {
         else {
             waitingTicks = 0
             if (alertMessage == STALLED && playing()) dismissAlert()
+            if (playing() && ++smoothTicks >= SMOOTH_TICKS) reopened = false
         }
-        if (waitingTicks >= STALL_TICKS && alert == null) problem(STALLED, STOPPED)
+        if (waitingTicks > 0) smoothTicks = 0
+        if (waitingTicks < STALL_TICKS || alert != null) return
+        // Only a stream that has shown a picture: one that never began says so at once. A download has no stream to open.
+        if (!reopened && firstFrameSent && local == null && loaded == lastRequest) { reopened = true; retry() }
+        else problem(STALLED, STOPPED)
     }
 
     private fun dismissAlert() {

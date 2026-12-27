@@ -126,6 +126,8 @@ class PlaybackSession(
     private val profile: Profile,
     /** This Fire TV's "Default version": which file plays when none is picked by hand. See [app.aurora.silo.lounge.VersionPick]. */
     private val versionDefault: String = app.aurora.silo.lounge.VersionPick.BEST,
+    /** What the line brings, where the viewer wants a file it carries. Null leaves the choice to [versionDefault] alone. */
+    private val lineKbps: Int? = null,
     /** A recent speed-test reading in kbps, or null. */
     private val bandwidthKbps: () -> Int? = { null },
 ) {
@@ -164,7 +166,7 @@ class PlaybackSession(
         val t0 = nowMillis()
         val w = watch ?: catalog.watch(req.contentId)
         val t1 = nowMillis()
-        val version = w.versionToPlay(req.fileId, device, profile.qualityPreference, versionDefault)
+        val version = w.versionToPlay(req.fileId, device, profile.qualityPreference, versionDefault, lineKbps)
             ?: throw PlaybackUnavailable("This title has no playable file on your server.")
         val cap = api.capabilities()
         val t2 = nowMillis()

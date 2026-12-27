@@ -47,19 +47,35 @@ final class ScenarioTests: FakeSiloCase {
         waitSeen("both streams closed") { $0.open.isEmpty }
     }
 
-    /// A stream that stops sending data: the prompt comes, Try again opens a fresh stream where it was.
-    func testStalledStreamOffersTryAgain() {
+    /// A stream that stops sending data: the app opens a fresh one where it was, without a question.
+    func testStalledStreamOpensAgainByItself() {
         start("stall"); signIn(); playFirstEpisode()
-        wait("The stream stopped loading", timeout: 75)
-        snap("stalled")
-        app.alerts.buttons["Try again"].tap()
-        wait("Skip Intro", timeout: 45)
-        snap("recovered")
-        let s = waitSeen("a second stream opened and the stuck one closed") { s in
+        let s = waitSeen("a second stream opened and the stuck one closed", timeout: 90) { s in
             s.starts.count == 2 && s.stopped.contains(s.starts[0]["session"] as? String ?? "")
         }
         let at = s.starts[1]["start_position"] as? Double ?? 0
         XCTAssertGreaterThanOrEqual(at, 10, "the second stream starts where the first stuck, not at 0")
+        wait("Skip Intro", timeout: 45)
+        XCTAssertFalse(app.alerts.firstMatch.exists, "nobody was asked")
+        snap("recovered-by-itself")
+        closePlayer()
+        wait("First Light", timeout: 20)
+        waitSeen("every stream closed") { $0.open.isEmpty }
+    }
+
+    /// The fresh stream stops as well: now the prompt comes, and Try again opens a third where it was.
+    func testStreamStalledTwiceOffersTryAgain() {
+        start("stall-twice"); signIn(); playFirstEpisode()
+        wait("The stream stopped loading", timeout: 150)
+        snap("stalled")
+        app.alerts.buttons["Try again"].tap()
+        wait("Skip Intro", timeout: 45)
+        snap("recovered")
+        let s = waitSeen("a third stream opened and the stuck ones closed") { s in
+            s.starts.count == 3 && s.starts.prefix(2).allSatisfy { s.stopped.contains($0["session"] as? String ?? "") }
+        }
+        let at = s.starts[2]["start_position"] as? Double ?? 0
+        XCTAssertGreaterThanOrEqual(at, 10, "the third stream starts where the others stuck, not at 0")
         closePlayer()
         wait("First Light", timeout: 20)
         waitSeen("every stream closed") { $0.open.isEmpty }

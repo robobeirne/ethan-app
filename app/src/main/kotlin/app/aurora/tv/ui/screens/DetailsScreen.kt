@@ -315,9 +315,9 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
     var pickedFile by rememberSaveable(item.id) { mutableStateOf<String?>(PickedVersions[item.id]) }
     // The file Play starts: the hand pick, else the same choice the player makes.
     // Worked out off the main thread: the first look at what this device decodes takes a moment, and a page must not wait on it.
-    val autoVersion by androidx.compose.runtime.produceState<app.aurora.silo.Version?>(null, item.id, pickedFile, versions.size, graph.settings.versionDefault) {
+    val autoVersion by androidx.compose.runtime.produceState<app.aurora.silo.Version?>(null, item.id, pickedFile, versions.size, graph.settings.versionDefault, graph.lineForFiles()) {
         value = if (versions.size < 2) versions.firstOrNull() else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-            item.versionToPlay(pickedFile, graph.device, graph.features.preferredQuality.takeIf { it != "auto" } ?: graph.store.profile?.qualityPreference, graph.settings.versionDefault)
+            item.versionToPlay(pickedFile, graph.device, graph.features.preferredQuality.takeIf { it != "auto" } ?: graph.store.profile?.qualityPreference, graph.settings.versionDefault, graph.lineForFiles())
         }
     }
     var versionsOpen by remember { mutableStateOf(false) }
@@ -697,7 +697,10 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
         OptionPanel(if (moreOpen) "More" else null, listOfNotNull(undo?.let { "undo" to it }) + moreOptions, null, onMore, ticks = false, icons = MORE_ICONS) { moreOpen = false }
         // Two lines a file: the cut and the picture, then the sound and the length. One line cut the sound off.
         OptionPanel(if (versionsOpen) "Version" else null, versions.map { it.fileId to versionLabel(it, sound = false, length = false) },
-            autoVersion?.fileId, { pickedFile = it; PickedVersions[item.id] = it }, notes = versionNotes(versions)) { versionsOpen = false }
+            autoVersion?.fileId, { pickedFile = it; PickedVersions[item.id] = it }, notes = versionNotes(versions).mapValues { (id, said) ->
+                // Which file the line does not carry is said where it is picked by hand.
+                if (versions.firstOrNull { it.fileId == id }?.let { app.aurora.silo.lounge.VersionPick.carries(graph.lineKbps(), it) } == false) "$said · Needs a faster connection" else said
+            }) { versionsOpen = false }
     }
 }
 

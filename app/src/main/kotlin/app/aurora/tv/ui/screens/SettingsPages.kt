@@ -566,6 +566,8 @@ internal fun SettingsPageContent(
                     listOf("0" to "Off", "5" to "5 seconds", "10" to "10 seconds", "30" to "30 seconds"), s.resumeRewind.toString()) { s.resumeRewind = it.toInt() })
                 add(local("version", "Default version", "Which file plays when a title has several. Best is the sharpest this television shows. 1080p at most plays 4K only when there is nothing else. Smallest uses the least data. To pick one by hand, open a title, then More, then Version.",
                     app.aurora.silo.lounge.VersionPick.choices.map { (k, said) -> k to if (k == app.aurora.silo.lounge.VersionPick.BEST) "Best for this TV" else said }, s.versionDefault) { s.versionDefault = it })
+                add(local("thin-line", "When the line is too slow", "A 4K file sometimes needs more than your connection brings, and the film then stops to load. With a lighter file of the same film on your server, this decides which one plays. A version picked by hand always wins.",
+                    app.aurora.silo.lounge.VersionPick.lines, s.thinLine) { s.thinLine = it })
                 add(local("own-sound", "Decode lossless sound", "A Fire TV has no decoder for Dolby TrueHD and DTS-HD. On, the app decodes them, so such a film starts faster and jumps at once. A receiver that takes these formats still gets them untouched. Off, your server converts the sound to stereo.",
                     onOff, b(s.ownSound)) { s.ownSound = it == "on" })
                 add(local("rate", "Match frame rate", "Switches the TV to the film’s own frame rate, so pans stay smooth. The screen blanks for a second when it switches.",

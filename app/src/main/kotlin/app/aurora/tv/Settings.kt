@@ -78,6 +78,8 @@ class Settings(private val prefs: SharedPreferences) {
     var matchFrameRate by Pref("off")
     /** Which file of a title plays on this Fire TV when none is picked by hand: one of VersionPick.choices. */
     var versionDefault by Pref("best")
+    /** What plays when the line is too slow for the best file: one of VersionPick.lines. Asked once, on the first such film. */
+    var thinLine by Pref("ask")
     /**
      * Lossless sound (Dolby TrueHD, DTS-HD) decoded by the app itself, so such a file plays as the file.
      * Off hands these back to the server, which converts them. See [app.aurora.silo.lounge.OwnSound].
