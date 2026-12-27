@@ -10,6 +10,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -113,6 +114,7 @@ class Updater(private val context: Context, private val http: OkHttpClient, priv
                     out.outputStream().use { o ->
                         val buf = ByteArray(64 * 1024)
                         while (true) {
+                            ensureActive() // "Stop the download" ends it here
                             val n = input.read(buf)
                             if (n < 0) break
                             done += n

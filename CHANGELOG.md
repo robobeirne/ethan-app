@@ -14,6 +14,7 @@ Television
 - New under "Speed on this Fire TV": whether the app is compiled, and "Compile now", which installs the app over itself with that list. Sign-in and settings stay.
 - Fixed: Back to Home went to another row when that row held the same film. Silo's own rows were missing from Home for a moment after Back.
 - Fixed: on a TV just switched on, the install window opened late and a Cancel stayed unheard. The system's answers about an update now go ahead of its background messages.
+- The update page has a button at every moment: "Stop the download" while it downloads, "Close" while the system installs.
 - Fixed: Back from a film in "More like this", or from an episode, put focus on Play. It is on the card you left again.
 
 Phone and tablet
