@@ -78,7 +78,7 @@ Kids
 Categories
 - Opens from More ways in on Films or Series.
 - More than 100 lists built from your own library: genres, themes, countries, decades, awards, picture quality.
-- Networks, studios, directors and film sagas each have a page. More than 230 networks, studios and kids' makers show their official logo in white, loaded from TMDB. Directors show a portrait from your server.
+- Networks, studios, directors and film sagas each have a page. More than 250 networks, studios and kids' makers show their official logo in white, loaded from TMDB. Directors show a portrait from your server.
 
 Title page
 - Title, one line of facts, two lines of story, then Play. More holds the rest.

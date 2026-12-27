@@ -180,7 +180,7 @@ fun BrandCard(name: String, tint: Long, caption: String, modifier: Modifier, spo
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to deep.copy(alpha = 0.72f), 1f to deep.copy(alpha = 0.94f))))
         }
         if (logo != null && !failed) {
-            AsyncImage(logo, null, Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 24.dp), contentScale = ContentScale.Fit,
+            AsyncImage(logo, null, Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 32.dp), contentScale = ContentScale.Fit,
                 onError = { failed = true })
         }
         // The card's own line, a step inside its edge.
