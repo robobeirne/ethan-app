@@ -22,7 +22,7 @@ tap() {
   # shellcheck disable=SC2086
   set -- $b; adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
 }
-# How Android has compiled the app, and on what ground: "speed-profile install-dm" by the list that came with it, "speed-profile install" without one.
+# How Android has compiled the app, and on what ground: "speed-profile install" for example, or "run-from-apk unknown" while it has not.
 compiled() { adb shell dumpsys package dexopt | tr -d '\r' | grep -F -A2 "[$pkg]" | tee -a "$out/dexopt.txt" | sed -n 's/.*\[status=\([a-z-]*\)\] \[reason=\([a-z-]*\)\].*/\1 \2/p' | head -1; }
 window='package="[^"]*packageinstaller"'
 # A button of the remote. Fire TV has no touch, and a tap hides a lost focus: OK on nothing does nothing.
@@ -63,7 +63,11 @@ if adb logcat -d -b crash | grep -q "$pkg"; then stop "the app crashed"; fi
 # The new version number stands there first, and the compiling goes on for some twenty seconds more.
 if [ "$sdk" -ge 28 ] && [ "$sdk" -le 30 ]; then
   for _ in $(seq 1 90); do how="$(compiled)"; [ -n "$how" ] && [ "${how#* }" != unknown ] && break; sleep 2; done
-  [ "$how" = "speed-profile install-dm" ] || { tail -3 "$out/dexopt.txt"; stop "the update came in without its list of code to compile: $how"; }
+  adb logcat -d > "$out/logcat.txt"
+  # "speed-profile" also stands there after an install without a list. The compiler's own command names the list it was
+  # given: --dm-fd. Android 11 says "install-dm" too, Android 9 says "install" either way.
+  [ "${how% *}" = speed-profile ] && tr -d '\r' < "$out/logcat.txt" | grep "dex2oat" | grep -F -- "$pkg-" | grep -F -- "--profile-file-fd=" | grep -qF -- "--dm-fd=" ||
+    { tail -3 "$out/dexopt.txt"; stop "the update came in without its list of code to compile: $how"; }
 fi
 echo "Compiled after the update: $(compiled)"
 echo "Updated itself from $before to $now."
