@@ -239,6 +239,9 @@ fun cardActions(
 /** Said after a press on Not interested, on every page: what it did and where to undo it one day. */
 internal const val NOT_INTERESTED = "Not interested. My List keeps it under that name"
 
+/** Options left in sight above the chosen one when a panel opens. */
+private const val ABOVE_CHOSEN = 4
+
 /**
  * A side panel listing the values of one filter or setting. The current
  * value has a check and takes focus first.
@@ -263,13 +266,14 @@ fun OptionPanel(
         exit = sideOut(),
     ) {
         val sel = remember { FocusRequester() }
+        val list = androidx.compose.foundation.lazy.rememberLazyListState()
         BackHandler { onClose() }
         Row(Modifier.fillMaxSize()) {
             Spacer(Modifier.weight(1f))
             Column(Modifier.fillMaxHeight().width(372.dp).semantics { paneTitle = title.orEmpty() }.padding(top = G.safeTop, start = 24.dp, end = 24.dp)) {
                 T(title.orEmpty(), Type.title, Modifier.padding(start = 16.dp).semantics { heading() }, maxLines = 2)
                 Gap(h = 12.dp)
-                androidx.compose.foundation.lazy.LazyColumn(Modifier.modal(), verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 80.dp)) {
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.modal(), state = list, verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 80.dp)) {
                     items(options.size) { i ->
                         val (value, label) = options[i]
                         val isSel = value == selected || (selected == null && i == 0)
@@ -292,7 +296,12 @@ fun OptionPanel(
                 }
             }
         }
-        LaunchedEffect(title) { sel.focusSoon() }
+        LaunchedEffect(title) {
+            // The chosen one may lie far down a long list, where nothing is drawn yet: bring it into view, then give it the focus.
+            val at = options.indexOfFirst { it.first == selected }
+            if (at >= 0) list.scrollToItem((at - ABOVE_CHOSEN).coerceAtLeast(0))
+            sel.focusSoon()
+        }
     }
 }
 

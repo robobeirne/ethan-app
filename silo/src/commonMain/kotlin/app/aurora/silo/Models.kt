@@ -157,7 +157,7 @@ data class CrewMember(
 /**
  * One outside score as a title page shows it. Silo formats [display] on the
  * source's own scale ("8.4", "93%"); [score] is always 0 to 100.
- * Sources: imdb, tmdb, rt_critic, rt_audience, metacritic, letterboxd, trakt.
+ * Sources: see [ScoreSource]. A plugin on the server may name others.
  */
 @Serializable
 data class ExternalRating(
@@ -402,6 +402,7 @@ data class Item(
     @SerialName("still_is_episode_still") val stillIsEpisodeStill: Boolean? = null,
     /** The title's TMDB id, on a detail answer: the key Silo's request service uses. */
     @SerialName("tmdb_id") val tmdbId: String? = null,
+    @SerialName("imdb_id") val imdbId: String? = null,
     /** What a sorted list was sorted on. Silo fills in the one that belongs to the sort asked for. */
     @SerialName("sort_metrics") val sortMetrics: SortMetrics? = null,
 ) {

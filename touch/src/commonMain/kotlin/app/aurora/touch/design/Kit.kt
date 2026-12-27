@@ -52,6 +52,8 @@ import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.aurora.silo.ExternalRating
+import app.aurora.silo.ScoreSource
+import app.aurora.silo.scoresOf
 import app.aurora.silo.Item
 import app.aurora.silo.lounge.ShowTimes
 import app.aurora.silo.today
@@ -318,27 +320,16 @@ fun PlaysMark(modifier: Modifier) = Box(modifier.size(32.dp).background(Color(0x
 @Composable
 fun scoreColor(r: ExternalRating): Color {
     val s = r.score
-    return if (r.source == "metacritic") when { s >= 61 -> G.good; s >= 40 -> G.fair; else -> G.poor }
+    return if (r.source == "metacritic" || r.source == "metacritic_user") when { s >= 61 -> G.good; s >= 40 -> G.fair; else -> G.poor }
     else when { s >= 75 -> G.good; s >= 60 -> G.fair; else -> G.poor }
 }
 
-private val SOURCES = listOf(
-    Triple("imdb", "IMDb", "IMDb"),
-    Triple("rt_critic", "Critics", "Tomatometer"),
-    Triple("rt_audience", "Audience", "Popcornmeter"),
-    Triple("metacritic", "Metacritic", "Metacritic"),
-    Triple("letterboxd", "Letterboxd", "Letterboxd"),
-    Triple("trakt", "Trakt", "Trakt"),
-    Triple("tmdb", "TMDB", "TMDB"),
-)
-
 /** Outside scores as plain marks: a coloured value and the source's name. No third-party logos. TMDB only when nothing else is known. */
 @Composable
-fun RatingsStrip(item: Item, modifier: Modifier = Modifier, full: Boolean = false, max: Int = 4, wrap: Boolean = false, said: String? = null) {
+fun RatingsStrip(item: Item, modifier: Modifier = Modifier, full: Boolean = false, max: Int = 4, wrap: Boolean = false, said: String? = null, /** What MDBList adds. */ more: List<ExternalRating> = emptyList()) {
     // [said]: the source whose score the page gives already, so no number stands there twice.
-    val all = item.allRatings.filter { it.source != said }
-    val known = SOURCES.mapNotNull { (src, short, long) -> all.firstOrNull { it.source == src }?.let { Triple(it, short, long) } }
-    val shown = (if (known.size > 1) known.filter { it.first.source != "tmdb" } else known).take(max)
+    val chosen = app.aurora.touch.Prefs.scoreSources.let { v -> androidx.compose.runtime.remember(v) { ScoreSource.chosen(v.takeIf { it != "all" }) } }
+    val shown = scoresOf(item, more, chosen).filter { it.first.id != said }.take(max).map { (s, r) -> Triple(r, if (more.isEmpty()) s.short else s.tag, s.long) }
     if (shown.isEmpty()) return
     // On a page of its own a score that does not fit goes to the next line; on a card it is left out, never cut.
     if (wrap) { androidx.compose.foundation.layout.FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { shown.forEach { (r, short, long) -> RatingMark(r, if (full) long else short) } }; return }

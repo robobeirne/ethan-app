@@ -90,6 +90,8 @@ import java.util.Locale
 /** One setting with a short list of values. */
 internal class Choice(val key: String, val title: String, val help: String, val options: List<Pair<String, String>>, val current: String, val set: (String) -> Unit)
 
+internal const val MORE_SCORES = "More scores"
+
 /** A line on a Settings page. */
 internal sealed interface SRow {
     val title: String
@@ -121,6 +123,7 @@ object SettingsPages {
         SettingsPage("language", SettingsSection.Playback, "Language and subtitles", "Audio and subtitle languages, subtitle style.", "subtitle-appearance"),
         SettingsPage("devices", SettingsSection.Playback, "Your devices", "Where this profile plays, and settings kept per device."),
         SettingsPage("interface", SettingsSection.Appearance, "Cards and menus", "Posters, scores and what OK does."),
+        SettingsPage("mdblist", SettingsSection.Appearance, MORE_SCORES, "Letterboxd, Trakt, AniList and eight more, from MDBList."),
         SettingsPage("title-pages", SettingsSection.Appearance, "Title pages", "Title art, theme music, spoilers and age advice."),
         SettingsPage("accessibility", SettingsSection.Appearance, "Accessibility", "Text size, contrast, motion and the screensaver."),
         SettingsPage("home-screen", SettingsSection.Home, "Home screen", "Rows, Next Up and watched titles."),
@@ -164,7 +167,7 @@ object SettingsPages {
             listOf("interface/Kids mode", "interface/kidspin", "interface/Simple mode", "#Who’s watching", "profiles/")),
         SettingsHub("looks", "Look", Icons.sparkle, "Colours, cards and title pages.",
             listOf("interface/Look", "interface/colour", "interface/season", "#Cards", "interface/titles", "interface/cardscore", "interface/logos", "interface/ok", "interface/lift",
-                "#Title pages", "interface/facts", "interface/scores", "title-pages/")),
+                "#Title pages", "interface/facts", "interface/scores", "mdblist", "title-pages/")),
         SettingsHub("access", "Accessibility", Icons.eye, "Easier to see, hear and use.",
             listOf("accessibility/text", "accessibility/contrast", "accessibility/motion", "accessibility/saver", "remote", "#On this Fire TV", "accessibility/Screen reader", "accessibility/Screen magnifier", "#Kept in other groups", "@language/Subtitle style", "@interface/Simple mode")),
         SettingsHub("homes", "Home", Icons.home, "Which rows you see, and what comes first.",
@@ -189,7 +192,7 @@ object SettingsPages {
         SettingKeys.AUTO_NEXT to "autoplay auto play continue binge", "next" to "autoplay auto play timer", SettingKeys.QUALITY to "resolution 4k hd picture", SettingKeys.MAX_BITRATE to "data speed bandwidth",
         "look" to "theme colour color dark light background", "motion" to "animation accessibility zoom", "saver" to "screen saver idle", SettingKeys.SUB_MODE to "captions cc closed", "Subtitle style" to "captions font text size colour",
         "text" to "font letters zoom big bigger large larger small", "contrast" to "bold bright dim faint high colours see", "Screen magnifier" to "zoom enlarge bigger",
-        SettingKeys.SUB_LANG to "captions", "still" to "sleep asleep", "rate" to "hz judder 24", "cardscore" to "rating imdb tomatoes", "scores" to "rating imdb tomatoes", "own-sound" to "truehd dts atmos audio",
+        SettingKeys.SUB_LANG to "captions", "still" to "sleep asleep", "rate" to "hz judder 24", "cardscore" to "rating imdb tomatoes", "scores" to "rating imdb tomatoes", "mdblist" to "rating letterboxd trakt anilist myanimelist metacritic roger ebert rotten tomatoes tmdb imdb critics", "own-sound" to "truehd dts atmos audio",
         "Kids mode" to "child children parental age", "kidspin" to "child children parental lock code kids password", "Simple mode" to "easy child grandparent", "Switch profile" to "user account", "askwho" to "who’s watching start open launch pin user", "Add or change profiles" to "new child pin user", "Check for updates" to "version upgrade install", "spoil" to "blur", "account" to "sign out log out logout password server", SIGN_OUT to "log out logout signout leave change server disconnect", "Password" to "login pin", "Server" to "address url silo host", "Screen reader" to "voiceview talkback blind speak voice accessibility",
         "sessions" to "log out devices", "remote" to "button buttons shortcut gesture hold menu key", "Sleep timer" to "bedtime asleep", "notifications" to "alerts email", "your-data" to "export backup", "watch-providers" to "trakt", "Home rows" to "order sections hide", "version" to "file 4k 1080p",
     )
@@ -416,6 +419,7 @@ internal fun SettingsPageContent(
     var offer by remember { mutableStateOf<Profile?>(null) }
     var update by remember { mutableStateOf(false) }
     var kidsPin by remember { mutableStateOf(false) }
+    var scoreKey by remember { mutableStateOf(false) }
     var listFocused by remember { mutableStateOf(false) }
     // Bumped on each change so the page shows local settings as they now stand.
     var tick by remember { mutableIntStateOf(0) }
@@ -652,6 +656,19 @@ internal fun SettingsPageContent(
                     if (s.kidsPin.isEmpty()) "Not set" else "Set", id = "kidspin") { if (graph.kids) Toast.show(PIN_OUTSIDE) else kidsPin = true })
                 add(SRow.Go("Simple mode", "Big cards, no menus, and OK plays at once. For small children, or anyone who wants less. A PIN leaves it.", if (s.simpleMode) "On" else "Off", opens = true) { nav.go(Route.SimpleSetup) })
                 add(web("Menu and card buttons", "The web app’s menu order and card buttons. The Fire TV keeps its own side menu."))
+            }
+            "mdblist" -> {
+                val key = s.mdbKey
+                add(SRow.Go("MDBList key", "MDBList gathers scores from eleven sites. It asks for a key of your own: free, at mdblist.com, good for 1,000 requests a day. With it you also sort and filter by any of them. This TV asks for each title page you open, and for a hundred titles at once in a list, and keeps the answers for a week. " +
+                    "For Japanese series it also asks AniList. Neither learns who you are on Silo. One key serves everyone on this TV.", if (key.isEmpty()) "Not set" else "Set", id = "mdbkey") { scoreKey = true })
+                add(SRow.Head("Scores shown"))
+                val chosen = app.aurora.silo.ScoreSource.chosen(s.scoreSources.takeIf { it != "all" })
+                app.aurora.silo.ScoreSource.entries.forEach { src ->
+                    add(local("score-${src.id}", src.long, if (key.isEmpty()) "Shows once a key is set, or when your server has this score." else "Shows on title pages, for every title that has one.", onOff, b(src in chosen)) { v ->
+                        val now = if (v == "on") chosen + src else chosen - src
+                        s.scoreSources = if (now.size == app.aurora.silo.ScoreSource.entries.size) "all" else app.aurora.silo.ScoreSource.save(now)
+                    })
+                }
             }
             "title-pages" -> {
                 remotePick(SettingKeys.TITLE_ART, "Show title art", "The title’s logo over its artwork. Off sets the name in type.", listOf(yes to "On", no to "Off"))?.let(::add)
@@ -1069,6 +1086,7 @@ internal fun SettingsPageContent(
         if (about) DiagnosticsPanel { about = false }
         if (update) UpdatePanel(PendingUpdate.offer) { update = false }
         GrownUpsPin(kidsPin) { kidsPin = false; tick++ }
+        if (scoreKey) ScoreKeyDialog { scoreKey = false; tick++ }
     }
 }
 

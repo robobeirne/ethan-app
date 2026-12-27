@@ -30,6 +30,10 @@ object Prefs {
     var look by mutableStateOf("aurora"); private set
     /** off, imdb, rt or best. */
     var cardScore by mutableStateOf("off"); private set
+    /** The scores a title page shows: [app.aurora.silo.ScoreSource] ids apart by commas, or "all". */
+    var scoreSources by mutableStateOf("all"); private set
+    /** The viewer's own MDBList key, one for this device. Empty: no question goes to MDBList. */
+    var mdbKey by mutableStateOf(""); private set
     /** Titles in other languages stand in International alone. False: among all titles too. */
     var foreignApart by mutableStateOf(true); private set
     /** Keeps an unseen film's plot off its page until a tap. */
@@ -75,6 +79,8 @@ object Prefs {
         look = app.aurora.silo.look.Looks.adult(read("look")).id
         kidsLook = app.aurora.silo.look.Looks.child(read("kidsLook")).id
         cardScore = read("cardScore") ?: "off"
+        scoreSources = read("scoreSources") ?: "all"
+        mdbKey = keep["prefs.mdbKey"].orEmpty()
         hidePlots = read("hidePlots") == "true"
         foreignApart = read("foreignApart") != "false"
         nextCountdown = read("nextCountdown")?.toIntOrNull() ?: 10
@@ -105,6 +111,8 @@ object Prefs {
     fun chooseFace(face: String?) { val s = app.aurora.silo.look.DrawnFaces.write(faces, profile, face); keep["prefs.faces"] = s; faces = app.aurora.silo.look.DrawnFaces.read(s) }
     fun chooseKidsLook(v: String) { kidsLook = v; write("kidsLook", v); if (KidsMode.on) Look.child(v) }
     fun chooseCardScore(v: String) { cardScore = v; write("cardScore", v) }
+    fun chooseScoreSources(v: String) { scoreSources = v; write("scoreSources", v) }
+    fun chooseMdbKey(v: String) { mdbKey = v.trim(); keep["prefs.mdbKey"] = v.trim().ifEmpty { null } }
     /** What was read under the other choice is let go, and what is in view is asked for again. */
     fun chooseForeignApart(v: Boolean) { if (v == foreignApart) return; foreignApart = v; write("foreignApart", v.toString()); Memo.clear(); app.aurora.touch.library.Books.forget(); Fresh.ask() }
     fun chooseHidePlots(v: Boolean) { hidePlots = v; write("hidePlots", v.toString()) }

@@ -232,6 +232,10 @@ data class CatalogQuery(
      * the server answers. Silo cannot say "rated 12 at most, or not rated", so the last check is here.
      */
     val kidsShelf: Boolean = false,
+    /** Score ranges joined by "and" and "or". [Catalog.scored] answers them; a plain query does not look at them. */
+    val scores: ScoreRules = ScoreRules(),
+    /** Order by this source's score in place of [sort]. Answered by [Catalog.scored] too. */
+    val scoreSort: ScoreSource? = null,
 ) {
     /** [page] as this question wants it. */
     fun kept(page: ItemPage): ItemPage {

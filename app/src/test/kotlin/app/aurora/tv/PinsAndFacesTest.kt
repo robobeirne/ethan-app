@@ -101,4 +101,22 @@ class PinsAndFacesTest {
             assertEquals("a wrong key says no", 400, get(base.replace("/?", "/s?") + "&n=1&q=ff").first)
         } finally { keys.stop() }
     }
+
+    @Test fun aKeyFromAPhoneIsAskedForByNameAndCrossesEncrypted() {
+        val keys = PhoneKeys("Test", signIn = true, secretName = "MDBList key")
+        val url = keys.start("127.0.0.1")!!
+        try {
+            val secret = PhoneKeys.unhex(url.substringAfter('#'))!!
+            val base = url.substringBefore('#')
+            fun get(u: String): Pair<Int, String> = (URL(u).openConnection() as HttpURLConnection).run { responseCode to (runCatching { inputStream.bufferedReader().readText() }.getOrDefault("")) }
+            val page = get(base).second
+            assertTrue(page.contains("<h1>MDBList key</h1>") && page.contains("<label for=\"p\">MDBList key</label>"))
+            assertTrue("no word of an account", "Username" !in page && "Password" !in page && "Silo" !in page)
+            assertTrue("the script finds both its boxes", page.contains("id=\"u\" type=\"hidden\"") && page.contains("id=\"p\""))
+            val said = "\nabc123".toByteArray()
+            val frame = ByteArray(PhoneKeys.FRAME).also { it[0] = said.size.toByte(); said.copyInto(it, 1) }
+            assertEquals(204, get(base.replace("/?", "/s?") + "&n=1&q=" + PhoneKeys.hex(ChaCha.apply(secret, 1, frame))).first)
+            assertEquals("" to "abc123", keys.login.value)
+        } finally { keys.stop() }
+    }
 }

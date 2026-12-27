@@ -86,6 +86,7 @@ Title page
 - Cast and crew, Collections and Details one press down.
 - Cast and crew pages, collections in release order, trailers played inside the app.
 - All scores your server holds, on Details. Plain text marks, no score-site logos.
+- With a free MDBList key of your own: eleven scores on title pages, from IMDb and Letterboxd to MyAnimeList and AniList. You choose which ones show, sort by any of them, and filter by ranges joined with "and" and "or".
 
 Player
 - Direct play wherever the Fire TV and TV allow. Aurora reports codecs, HDR and surround formats to Silo, so the server transcodes only when it must.
@@ -204,4 +205,4 @@ Bug reports and ideas are welcome in the issue list. Say which Fire TV model and
 
 Aurora is free software under the GNU General Public License, version 3. See [LICENSE](LICENSE). Bundled fonts and libraries keep their own licences: see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
-Silo is a trademark of Silo Media L.L.C. IMDb, Rotten Tomatoes, Metacritic, Letterboxd, Trakt, Netflix and Fire TV are trademarks of their owners. Aurora is not affiliated with any of them. Scores come from your Silo server's metadata.
+Silo is a trademark of Silo Media L.L.C. IMDb, Rotten Tomatoes, Metacritic, Letterboxd, RogerEbert.com, Trakt, TMDB, MyAnimeList, AniList, MDBList, Netflix and Fire TV are trademarks of their owners. Aurora is not affiliated with any of them. Scores come from your Silo server's metadata.

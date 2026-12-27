@@ -87,6 +87,7 @@ import androidx.compose.ui.unit.dp
 import app.aurora.silo.BrowseQuery
 import app.aurora.silo.Item
 import app.aurora.silo.PlayRequest
+import app.aurora.silo.scoredHere
 import app.aurora.touch.design.G
 import app.aurora.touch.design.Gap
 import app.aurora.touch.design.SkyBox
@@ -414,16 +415,20 @@ fun BrowseScreen(initial: BrowseFilter, width: Int) {
     val env = LocalEnv.current
     var f by rememberSaveable(initial, stateSaver = FilterSaver) { mutableStateOf(initial) }
     val asked = f
-    val pager = rememberPager("browse", f, Prefs.foreignApart, env.demo, env.store.profile?.id) { cursor ->
-        val p = env.catalog.query(asked.toQuery(foreignApart = Prefs.foreignApart).copy(cursor = cursor))
+    val reading = remember(f) { mutableStateOf(0) }
+    val pager = rememberPager("browse", f, Prefs.foreignApart, env.demo, env.store.profile?.id, Prefs.mdbKey.isNotEmpty()) { cursor ->
+        val p = env.titles(asked.toQuery(foreignApart = Prefs.foreignApart).copy(cursor = cursor)) { reading.value = it }
         p.items to p.page?.nextCursor?.takeIf { p.page?.hasMore == true }
     }
     SkyBox { Headed(app.aurora.silo.look.RowNames.plain(f.title ?: "Browse")) { Column(Modifier.fillMaxSize()) {
-        FilterChips(f, SORTS, genre = initial.genre == null, decade = initial.decade == null, language = initial.language == null) { f = it }
-        PagedGrid(pager, width, rememberLazyGridState(), caption = { gridCaption(it, f.sort) },
+        FilterChips(f, SORTS + moreScoreSorts(), pager, reading.value, genre = initial.genre == null, decade = initial.decade == null, language = initial.language == null) { f = it }
+        PagedGrid(pager, width, rememberLazyGridState(), caption = { scoreCaption(it, f.toQuery()) ?: gridCaption(it, f.sort) },
             empty = "Nothing matches" to "No titles on your server fit these filters. Take one off to see more.")
     } } }
 }
+
+/** The choice that opens the page of score rules. */
+private const val COMBINE = "combine"
 
 /** What Watched offers on a grid. */
 private val WATCHED_CHOICES = listOf("all" to "Any", "unwatched" to "Not watched", "inprogress" to "In progress", "watched" to "Watched")
@@ -434,7 +439,7 @@ private val WATCHED_CHOICES = listOf("all" to "Any", "unwatched" to "Not watched
  * it the number of titles that are left. With room a list opens at its chip, not at the foot of the page.
  */
 @Composable
-internal fun FilterChips(f: BrowseFilter, sorts: List<Pair<String, String>>, genre: Boolean = true, decade: Boolean = true, language: Boolean = true, onChange: (BrowseFilter) -> Unit) {
+internal fun FilterChips(f: BrowseFilter, sorts: List<Pair<String, String>>, /** The list under the filters, whose own count stands where the app picks the titles itself. */ list: Pager? = null, reading: Int = 0, genre: Boolean = true, decade: Boolean = true, language: Boolean = true, onChange: (BrowseFilter) -> Unit) {
     val env = LocalEnv.current
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     val facets = rememberLoad(f.type, env.demo) { env.catalog.facets(f.type?.takeIf { it != "video" }) }
@@ -442,11 +447,16 @@ internal fun FilterChips(f: BrowseFilter, sorts: List<Pair<String, String>>, gen
     val tongues = (facets.state as? Load.Done)?.value?.originalLanguages.orEmpty().filter { it.isNotBlank() }
     // English titles alone stand here until another language is named. The rest are in International.
     val apart = Prefs.foreignApart && f.copy(language = null).englishAlone && tongues.any { it != "en" }
-    val scored = f.minImdb != null || f.maxImdb != null
+    val rules = f.scoreRules()
+    var ruleSheet by rememberSaveable { mutableStateOf(false) }
     val parts = buildList<FilterPart<*>> {
         add(FilterPart("watched", "Watched", if (f.watched == "all") "Watched" else WATCHED_CHOICES.first { it.first == f.watched }.second, f.watched != "all", WATCHED_CHOICES, f.watched, "all") { onChange(f.copy(watched = it)) })
-        add(FilterPart("score", "IMDb score", if (!scored) "IMDb score" else "IMDb " + (SCORE_RANGES.firstOrNull { it.first == f.minImdb && it.second == f.maxImdb }?.third ?: "Any score"), scored,
-            SCORE_RANGES.map { (it.first to it.second) to it.third }, f.minImdb to f.maxImdb, null to null) { (a, b) -> onChange(f.copy(minImdb = a, maxImdb = b)) })
+        val quick = SCORE_RANGES.firstOrNull { f.scores == null && it.first == f.minImdb && it.second == f.maxImdb }
+        add(FilterPart("score", "Score", when { rules.isEmpty -> "Score"; quick != null -> "IMDb " + quick.third; rules.size == 1 -> rules.words; else -> "${rules.size} score rules" }, !rules.isEmpty,
+            SCORE_RANGES.map { "${it.first ?: ""}-${it.second ?: ""}" to (if (it.first == null && it.second == null) it.third else "IMDb " + it.third.replaceFirstChar { c -> c.lowercase() }) } + (COMBINE to "Combine scores…"),
+            if (quick != null) "${quick.first ?: ""}-${quick.second ?: ""}" else COMBINE, "-") { v ->
+            if (v == COMBINE) { open = null; ruleSheet = true } else v.split('-').let { (a, b) -> onChange(f.copy(minImdb = a.toDoubleOrNull(), maxImdb = b.toDoubleOrNull(), scores = null)) }
+        })
         if (genres.isNotEmpty() && genre) add(FilterPart<String?>("genre", "Genre", f.genre ?: "Genre", f.genre != null, listOf<String?>(null).map { it to "Every genre" } + genres.map { it to it }, f.genre, null) { onChange(f.copy(genre = it)) })
         if (decade) add(FilterPart<Int?>("decade", "Decade", f.decade?.let { "${it}s" } ?: "Decade", f.decade != null, listOf<Int?>(null).map { it to "Every decade" } + (2020 downTo 1920 step 10).map { it to "${it}s" }, f.decade, null) { onChange(f.copy(decade = it)) })
         if (language && (f.language != null || tongues.size > 1)) add(FilterPart<String?>("language", "Language", when (f.language) { null -> if (apart) "English" else "Language"; app.aurora.touch.library.EVERY_LANGUAGE -> "All languages"; else -> tongue(f.language) }, f.language != null, tonguesOffered(tongues, apart), f.language, null) { onChange(f.copy(language = it)) })
@@ -455,14 +465,17 @@ internal fun FilterChips(f: BrowseFilter, sorts: List<Pair<String, String>>, gen
     val sort = FilterPart("sort", "Sort by", "Sort: " + (sorts.firstOrNull { it.first == f.sort } ?: sorts.first()).second, false, sorts, f.sort, f.sort) { onChange(f.copy(sort = it)) }
     // How many are left, asked apart: the list itself comes page by page and does not wait for a count.
     val alone = apart && f.englishAlone && !KidsMode.on
-    val count by produceState<Int?>(null, f, env.demo, held.isEmpty(), alone) {
+    val here = f.toQuery().scoredHere(Prefs.mdbKey)
+    val asked by produceState<Int?>(null, f, env.demo, held.isEmpty(), alone) {
         value = null
-        if (held.isNotEmpty() || alone) value = try { env.catalog.query(f.toQuery(foreignApart = Prefs.foreignApart).copy(limit = 1)).let { p -> p.total?.takeIf { p.totalExact } } } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+        if (!here && (held.isNotEmpty() || alone)) value = try { env.catalog.query(f.toQuery(foreignApart = Prefs.foreignApart).copy(limit = 1)).let { p -> p.total?.takeIf { p.totalExact } } } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
     }
-    val clear = { onChange(f.copy(watched = "all", minImdb = null, maxImdb = null, genre = if (genre) null else f.genre, decade = if (decade) null else f.decade, language = if (language) null else f.language)) }
+    val count = if (here) list?.takeIf { it.done && it.error == null }?.items?.size else asked
+    val clear = { onChange(f.copy(watched = "all", minImdb = null, maxImdb = null, scores = null, genre = if (genre) null else f.genre, decade = if (decade) null else f.decade, language = if (language) null else f.language)) }
     val nav = LocalNav.current
     val rest = { nav.open(Page.Browse(BrowseFilter(type = f.type, title = "International" + when (f.type) { "movie" -> " films"; "series" -> " series"; else -> "" }, preset = app.aurora.touch.library.INTERNATIONAL, sort = f.sort))) }.takeIf { alone }
-    if (windowWide() < 600) { PhoneFilters(sort, parts, held, count?.let { countWords(it, f.type) }, open, { open = it }, clear, rest); return }
+    if (ruleSheet) ScoreRulesSheet(rules, onDone = { ruleSheet = false; onChange(f.withRules(it)) }) { ruleSheet = false }
+    if (windowWide() < 600) { Column { PhoneFilters(sort, parts, held, count?.let { countWords(it, f.type) }, open, { open = it }, clear, rest); ScoreWords(f, reading.takeIf { list?.items?.isEmpty() == true } ?: 0) }; return }
     Column(Modifier.padding(bottom = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             ChipRow(Modifier.weight(1f)) { (held + sort + (parts - held.toSet())).forEach { p -> androidx.compose.runtime.key(p.id) { FilterChip(p, open == p.id) { open = if (it) p.id else null } } } }
@@ -473,6 +486,7 @@ internal fun FilterChips(f: BrowseFilter, sorts: List<Pair<String, String>>, gen
             ) { T("Clear", Type.label, color = G.ink, weight = FontWeight.Bold, maxLines = 1) }
         }
         if (held.isNotEmpty() || rest != null) CountLine(count?.let { countWords(it, f.type) }, rest, Modifier.padding(horizontal = G.gutter))
+        ScoreWords(f, reading.takeIf { list?.items?.isEmpty() == true } ?: 0)
     }
 }
 

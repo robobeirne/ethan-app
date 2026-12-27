@@ -4,6 +4,22 @@ Aurora grew out of a private family build. Versions up to 0.31.0 were released u
 
 ## Unreleased
 
+## 0.55.0
+
+Television, phone and tablet
+- Scores from MDBList on title pages, with the viewer's own free key: IMDb, Rotten Tomatoes critics and audience, Metacritic critics and users, Letterboxd, Roger Ebert, Trakt, TMDB, MyAnimeList and AniList. Settings, "More scores", holds the key and says which of them show. Where MDBList has no score of AniList's for a Japanese title, the app asks AniList itself.
+- A key is tried before it is kept. A title is asked for when its page opens, and its scores are kept for a week. After the day's last request the app waits until MDBList allows more.
+- Fire TV takes the key from a phone, encrypted on the home network, or from the remote.
+- "Combine scores" in the filters of Films, Series and every other list: a range from and to for any score, such as Rotten Tomatoes critics from 70% to 85%, joined with "and" and "or". The page says the rules in words, and each poster shows the score which let it in.
+- Lists sort by any of the eleven scores, highest or lowest first. Titles without that score come last.
+- Without a key the ranges, "and" and "or" work with the scores your server keeps: IMDb, TMDB and both of Rotten Tomatoes. The others ask for the key.
+- A list judged by MDBList's scores asks for up to 100 titles in one request. A first sort of a whole library reads all of it and shows how far it is.
+- Without a key nothing is asked of MDBList. A child's profile never asks.
+
+Television
+- Home rows of your own take the same score rules, and "Top rated on" any of the scores.
+- A long list of choices opens at the chosen one, with the ones above it in view.
+
 ## 0.54.0
 
 Television

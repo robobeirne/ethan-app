@@ -44,6 +44,13 @@ class Settings(private val prefs: SharedPreferences) {
     var okAction by Pref("details")
     /** Show critic and audience scores on the billboard and title pages. */
     var showScores by Pref(true)
+    /** The scores a title page shows: [app.aurora.silo.ScoreSource] ids apart by commas, or "all". */
+    var scoreSources by Pref("all")
+    /** The viewer's own MDBList key, one for this television. Empty: no question goes to MDBList. */
+    private val scoreKey = mutableStateOf(prefs.getString("mdblist_key", "").orEmpty())
+    var mdbKey: String
+        get() = scoreKey.value
+        set(v) { scoreKey.value = v.trim(); prefs.edit().putString("mdblist_key", v.trim()).apply() }
     /** The score drawn on every poster and card: "off", "imdb", "rt" or "best". */
     var scoreOnCards by Pref("off")
     /** Show "92% match" and the reason for a pick on the billboard and title pages. */
