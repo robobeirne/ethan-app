@@ -46,6 +46,7 @@ import app.aurora.tv.update.InstallFlow
 import app.aurora.tv.update.InstallHost
 import app.aurora.tv.update.SystemSessions
 import app.aurora.tv.update.UpdateCheck
+import app.aurora.tv.update.Updater
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -76,8 +77,7 @@ private class PanelHost(private val context: android.content.Context, private va
 
 /** Settings > Check for updates: check, show what's new, download, install. [ready] is an update already downloaded and checked. */
 @Composable
-fun UpdatePanel(preset: UpdateCheck? = null, ready: File? = null, onClose: () -> Unit) {
-    val graph = LocalGraph.current
+fun UpdatePanel(preset: UpdateCheck? = null, ready: File? = null, updater: Updater = LocalGraph.current.updater, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     val fr = remember { FocusRequester() }
     var check by remember { mutableStateOf(preset) }
@@ -89,7 +89,7 @@ fun UpdatePanel(preset: UpdateCheck? = null, ready: File? = null, onClose: () ->
     val context = LocalContext.current
     val life = LocalLifecycleOwner.current.lifecycle
     BackHandler(onBack = onClose)
-    LaunchedEffect(Unit) { if (check == null) check = graph.updater.check() }
+    LaunchedEffect(Unit) { if (check == null) check = updater.check() }
     Box(Modifier.fillMaxSize().background(Color(0x99000000))) {
         Column(
             Modifier.align(Alignment.CenterEnd).width(520.dp).fillMaxHeight().background(G.surface)
@@ -110,7 +110,7 @@ fun UpdatePanel(preset: UpdateCheck? = null, ready: File? = null, onClose: () ->
                 is UpdateCheck.Failed -> {
                     T(c.reason, Type.body)
                     Gap(h = 8.dp)
-                    OptionRow("Try again", false, fr) { check = null; scope.launch { check = graph.updater.check() } }
+                    OptionRow("Try again", false, fr) { check = null; scope.launch { check = updater.check() } }
                     OptionRow("Close", false) { onClose() }
                     LaunchedEffect(Unit) { fr.focusSoon() }
                 }
@@ -130,9 +130,9 @@ fun UpdatePanel(preset: UpdateCheck? = null, ready: File? = null, onClose: () ->
                         error?.let { T(it, Type.body, maxLines = 5); Gap(h = 8.dp) }
                         // A checked download is kept: the next try goes straight to the install.
                         OptionRow(if (file != null) "Install" else "Download and install (${c.apk.size / 1_000_000} MB)", false, fr) {
-                            if (!graph.updater.mayInstall()) {
+                            if (!updater.mayInstall()) {
                                 error = "Fire TV asks once: allow ${Brand.NAME} to install apps, then press Back and choose ${if (file != null) "Install" else "Download"} again."
-                                graph.updater.askToInstall()
+                                updater.askToInstall()
                                 return@OptionRow
                             }
                             error = null
@@ -141,9 +141,9 @@ fun UpdatePanel(preset: UpdateCheck? = null, ready: File? = null, onClose: () ->
                             progress = pct
                             scope.launch {
                                 try {
-                                    val f = file?.takeIf { it.exists() } ?: graph.updater.download(c.release) { pct = it }.also { file = it }
+                                    val f = file?.takeIf { it.exists() } ?: updater.download(c.release) { pct = it }.also { file = it }
                                     pct = 1f
-                                    val flow = InstallFlow(SystemSessions(context.applicationContext), PanelHost(context, life), graph.updater::openIntent)
+                                    val flow = InstallFlow(SystemSessions(context.applicationContext), PanelHost(context, life), updater::openIntent)
                                     error = flow.run(f) { step = INSTALLING }
                                 } catch (e: CancellationException) { throw e } catch (e: app.aurora.tv.update.UpdateRejected) {
                                     error = e.message

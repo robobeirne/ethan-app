@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs on CI's Android TV emulator. The Fire TV app updates itself, for real: the installed app takes a
-# build one version newer, opens the system's install window, is cancelled once, then installs.
+# build one version newer: it downloads it, checks its size, checksum and key, opens the system's
+# install window, is cancelled once, then installs.
 #   $1 the installed build, $2 the newer build
 set -uo pipefail
 old="$1" new="$2"
@@ -31,14 +32,14 @@ before="$(version)"
 adb shell appops set "$pkg" REQUEST_INSTALL_PACKAGES allow
 adb push "$new" /data/local/tmp/update.apk >/dev/null
 adb shell chmod 644 /data/local/tmp/update.apk
-adb shell "run-as $pkg sh -c 'mkdir -p cache/updates && cat /data/local/tmp/update.apk > cache/updates/update.apk'"
+adb shell "run-as $pkg sh -c 'mkdir -p files && cat /data/local/tmp/update.apk > files/probe.apk'"
 adb shell am start -W -n "$pkg/app.aurora.tv.UpdateProbe"
-wait_for 60 "package=\"$pkg\".*|text=\"Install\"" && wait_for 30 'text="Install"' || stop "the update page did not show Install"
+wait_for 90 'text="Download and install' || stop "the update page did not show Download and install"
 shot 1-page
 
 echo "Cancel first."
 sleep 2; press KEYCODE_DPAD_CENTER
-wait_for 60 "$window" || stop "OK on Install did not open the system's install window"
+wait_for 60 "$window" || stop "OK on Download and install did not open the system's install window"
 sleep 2; shot 2-window
 press KEYCODE_BACK
 wait_for 30 "install window closed before" || stop "the page did not say that the install was cancelled"
