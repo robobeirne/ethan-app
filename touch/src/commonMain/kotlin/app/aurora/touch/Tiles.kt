@@ -168,7 +168,7 @@ fun NetworkCard(tile: NetworkTile, modifier: Modifier, onClick: () -> Unit) =
 fun BrandCard(name: String, tint: Long, caption: String, modifier: Modifier, spoken: String = name, tally: String? = null, still: String? = null, onClick: () -> Unit) {
     val env = LocalEnv.current
     val colour = G.tone(Color(tint))
-    val logo = remember(name, env.demo) { if (env.demo) null else BrandArt.logo(name) }
+    val logo = remember(name, env.demo) { if (env.demo && BrandArt.standIn == null) null else BrandArt.logo(name) }
     var failed by remember(logo) { mutableStateOf(false) }
     val typed = logo == null || failed
     Box(modifier.clip(tileShape).tap(spoken, null, onClick)) {

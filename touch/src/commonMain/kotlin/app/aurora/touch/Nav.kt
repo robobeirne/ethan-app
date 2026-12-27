@@ -1,5 +1,6 @@
 package app.aurora.touch
 
+import app.aurora.silo.look.provider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -35,6 +36,8 @@ sealed interface Page {
     @Serializable data class Browse(val filter: app.aurora.touch.library.BrowseFilter) : Page
     /** One network or studio as rows, with a button to its every title. */
     @Serializable data class Brand(val filter: app.aurora.touch.library.BrowseFilter) : Page
+    /** A streaming service or channel as a place of its own, in its own colours: its films and series together. */
+    @Serializable data class Provider(val of: app.aurora.silo.discover.Provider) : Page
     /** Every network, or with [studios] every studio, on shelves. */
     @Serializable data class Makers(val studios: Boolean) : Page
     /** Every saga, director or actor road: [which] is "sagas", "directors" or "actors". */
@@ -217,6 +220,13 @@ val Page.dark: Boolean get() = this is Page.Title || this is Page.Lounge
 
 /** What this page wears. A game and the player have the room dark. A film's own page does as well, but on paper it stays on the paper, as its Home does. */
 internal val Page?.palette: app.aurora.touch.design.Palette get() = app.aurora.touch.design.Look.let { if (this is Page.Lounge || this is Page.Title && !it.now.light) it.stage else it.now }
+
+/** What the page on top wears. A provider's page wears that provider's colours, and so does every page opened from it. */
+internal val List<Page>.palette: app.aurora.touch.design.Palette get() {
+    val host = (lastOrNull { it is Page.Provider } as? Page.Provider)?.of?.takeIf { !KidsMode.on } ?: return lastOrNull().palette
+    val top = last()
+    return app.aurora.touch.design.Look.of(app.aurora.silo.look.Looks.provider(host), if (top is Page.Title || top is Page.Lounge) app.aurora.touch.design.Worn.Stage else app.aurora.touch.design.Worn.Page)
+}
 
 /** True inside a [Page.Place]: the place then wears a Back arrow beside its name. */
 val LocalAsPage = staticCompositionLocalOf { false }

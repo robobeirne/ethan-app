@@ -36,6 +36,9 @@ object Prefs {
     var mdbKey by mutableStateOf(""); private set
     /** Titles in other languages stand in International alone. False: among all titles too. */
     var foreignApart by mutableStateOf(true); private set
+    /** The streaming services and channels of the library as a row of tiles on Home, and that row as it last stood. */
+    var providerRow by mutableStateOf(true); private set
+    var providersKept = ""; private set
     /** Keeps an unseen film's plot off its page until a tap. */
     var hidePlots by mutableStateOf(false); private set
     /** Seconds before the next episode starts by itself. 0: never. */
@@ -83,6 +86,8 @@ object Prefs {
         mdbKey = keep["prefs.mdbKey"].orEmpty()
         hidePlots = read("hidePlots") == "true"
         foreignApart = read("foreignApart") != "false"
+        providerRow = read("providerRow") != "false"
+        providersKept = read("providersKept").orEmpty()
         nextCountdown = read("nextCountdown")?.toIntOrNull() ?: 10
         stillEpisodes = read("stillEpisodes")?.toIntOrNull() ?: STILL_EPISODES
         resumeRewind = read("resumeRewind")?.toIntOrNull() ?: 5
@@ -115,6 +120,8 @@ object Prefs {
     fun chooseMdbKey(v: String) { mdbKey = v.trim(); keep["prefs.mdbKey"] = v.trim().ifEmpty { null } }
     /** What was read under the other choice is let go, and what is in view is asked for again. */
     fun chooseForeignApart(v: Boolean) { if (v == foreignApart) return; foreignApart = v; write("foreignApart", v.toString()); Memo.clear(); app.aurora.touch.library.Books.forget(); Fresh.ask() }
+    fun chooseProviderRow(v: Boolean) { providerRow = v; write("providerRow", v.toString()) }
+    fun keepProviders(v: String) { if (v == providersKept) return; providersKept = v; write("providersKept", v) }
     fun chooseHidePlots(v: Boolean) { hidePlots = v; write("hidePlots", v.toString()) }
     fun chooseStillEpisodes(v: Int) { stillEpisodes = v; write("stillEpisodes", v.toString()) }
     fun chooseNextCountdown(v: Int) { nextCountdown = v; write("nextCountdown", v.toString()) }

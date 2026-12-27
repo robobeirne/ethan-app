@@ -71,6 +71,10 @@ class Settings(private val prefs: SharedPreferences) {
     var homeOpens by Pref("resume")
     /** Tonight's programme on Home: what is on air, a film for the evening, today's advent door and the Lounge's games. */
     var tonightStrip by Pref(true)
+    /** The streaming services and channels of the library as a row of tiles on Home. */
+    var providerRow by Pref(true)
+    /** That row as it last stood, so Home opens with it in place. As Providers saves it. */
+    var providersKept by Pref("")
     /** Home shows its row of new arrivals as posters. */
     var posterShelf by Pref(true)
     /** Title under each poster in grids, for libraries where art alone isn't enough to tell films apart. */

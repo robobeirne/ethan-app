@@ -65,6 +65,7 @@ class AuroraLookTest {
         graph = (ApplicationProvider.getApplicationContext<AuroraApp>()).graph
         graph.enterDemo(true)
         graph.settings.nextFilmRow = false
+        graph.settings.providerRow = false
         graph.store.profile = Profile("p1", "Alex", isPrimary = true)
         Today.now = { LocalDate.of(2026, 12, 12) }
         Today.clock = { LocalTime.of(20, 15) }

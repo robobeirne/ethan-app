@@ -712,6 +712,8 @@ fun RowsPage(
     shelf: String? = null,
     /** Said along the top when the page is a kept copy: the server has not answered. */
     notice: String? = null,
+    /** Drawn in place of [pageTitle]: a provider's own logo. */
+    mark: (@Composable () -> Unit)? = null,
 ) {
     val graph = LocalGraph.current
     val nav = LocalNav.current
@@ -818,7 +820,8 @@ fun RowsPage(
             } }
             // The bar belongs to the top of the page: once a row has focus the title's own details take the space.
             if (pageTitle != null || browse != null) androidx.compose.animation.AnimatedVisibility(atTop, enter = androidx.compose.animation.fadeIn(tween(G.fast)), exit = androidx.compose.animation.fadeOut(tween(G.fast))) { Row(Modifier.padding(start = if (pageTitle == null) G.contentX - 12.dp else G.contentX, top = app.aurora.tv.ui.components.topWords()).endsRight(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (pageTitle != null) { T(pageTitle, Type.page, color = if (app.aurora.tv.ui.theme.Look.now.print) G.ink else G.onArt, shadow = !app.aurora.tv.ui.theme.Look.now.print); Gap(w = 24.dp) }
+                if (mark != null) { mark(); Gap(w = 16.dp) }
+                else if (pageTitle != null) { T(pageTitle, Type.page, color = if (app.aurora.tv.ui.theme.Look.now.print) G.ink else G.onArt, shadow = !app.aurora.tv.ui.theme.Look.now.print); Gap(w = 24.dp) }
                 if (browse != null) app.aurora.tv.ui.components.OnBill { browse() }
             } }
             if (notice != null) StaleLine(notice, Modifier.align(Alignment.TopEnd).padding(end = G.safeX, top = app.aurora.tv.ui.components.topWords()), refresh)
@@ -1125,6 +1128,13 @@ private fun HomeTab() {
         if (!tonightOn) { value = null; return@produceState }
         runCatching { tonightFacts(graph) }.onSuccess { value = it; RowsMemo.put(tonightKey, it) }
     }
+    // The providers stand as they last did, and are read anew behind that.
+    val providersOn = graph.settings.providerRow
+    val providers by androidx.compose.runtime.produceState(if (providersOn) graph.providers.last() else emptyList(), homeKey, graph.homeTick, providersOn) {
+        if (!providersOn) { value = emptyList(); return@produceState }
+        value = graph.providers.last()
+        runCatching { graph.providers.all() }.onSuccess { value = it }
+    }
     when (val l = loader.load) {
         Load.Loading -> RowsSkeleton()
         is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
@@ -1163,7 +1173,7 @@ private fun HomeTab() {
                     WordDoor("Categories") { nav.go(Route.Categories()) }
                     WordDoor("Can’t decide?") { nav.go(Route.WatchTonight) }
                     if (cold) WordDoor("Tell us what you like") { nav.go(Route.TasteSeed) }
-                }, notice = staleWords(loader, "Home"), midStrips = if (bill.isEmpty()) emptyList() else listOf(MidStrip(lead, "tonight", leads = { k -> bill.firstOrNull { it.key == k }?.let { StripLead(it.film, it.name, it.line) } }) { restore, onTile ->
+                }, notice = staleWords(loader, "Home"), midStrips = listOfNotNull(providers.takeIf { it.isNotEmpty() }?.let { providerStrip(lead, it) { p -> nav.go(Route.Provider(p)) } }, if (bill.isEmpty()) null else MidStrip(lead, "tonight", leads = { k -> bill.firstOrNull { it.key == k }?.let { StripLead(it.film, it.name, it.line) } }) { restore, onTile ->
                     TonightStrip(bill, day, restore, onTile, pool) { nav.go(it.route) }
                 }))
             }

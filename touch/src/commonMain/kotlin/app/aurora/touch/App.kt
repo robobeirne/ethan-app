@@ -104,7 +104,7 @@ fun TouchApp(env: TouchEnv) {
     // A title played again belongs in Continue Watching again, and what the server then knows of it is right.
     LaunchedEffect(plays) { Changed.watchedAnew() }
     TouchTheme {
-        StatusInk(dark = nav.pages.lastOrNull().palette.light)
+        StatusInk(dark = nav.pages.palette.light)
         LaunchedEffect(env.store.profile?.id, env.demo, nav.gate) {
             if (nav.gate == Gate.Library) runCatching { Roaming.load(env.catalog) }
         }
@@ -188,6 +188,7 @@ private fun PageBody(page: Page, width: Int) {
         is Page.Row -> RowScreen(page.sectionId, page.name, width)
         is Page.Browse -> BrowseScreen(page.filter, width)
         is Page.Brand -> BrandScreen(page.filter, width)
+        is Page.Provider -> ProviderScreen(page.of, width)
         is Page.Makers -> MakersScreen(page.studios, width)
         is Page.Roads -> RoadsScreen(page.which, width)
         is Page.Saga -> SagaScreen(page.id, width)
@@ -285,10 +286,10 @@ private fun LibraryShell(nav: Nav) {
                 }
             }
         }
-        if (rail) app.aurora.touch.design.Wear(nav.pages.lastOrNull().palette) {
+        if (rail) app.aurora.touch.design.Wear(nav.pages.palette) {
             Rail(nav, beside, frost)
         }
-        else {
+        else app.aurora.touch.design.Wear(nav.pages.palette) {
             app.aurora.touch.design.BarSlivers()
             FloatingBar(nav, places, frost, Modifier.align(Alignment.BottomCenter))
         }

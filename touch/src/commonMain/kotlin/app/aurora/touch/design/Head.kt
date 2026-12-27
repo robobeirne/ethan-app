@@ -77,7 +77,7 @@ fun barStyle(name: String): androidx.compose.ui.text.TextStyle = Type.called(nam
 
 /** The arrow of a page that another led to. */
 @Composable
-private fun RowScope.Arrow() {
+internal fun RowScope.Arrow() {
     val nav = LocalNav.current
     Box(Modifier.size(48.dp).combinedClickable(role = Role.Button, onLongClickLabel = if (nav.pages.size > 1) "Back to the start" else null, onLongClick = if (nav.pages.size > 1) nav::start else null) { nav.back() }.semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) { Icon(Icons.back, null, Modifier.size(24.dp), tint = G.ink) }
     Gap(w = 4.dp)
