@@ -282,13 +282,29 @@ class Driver(private val name: String, scenario: String = "basic") {
         return s
     }
 
+    /**
+     * The test's own line to the fake server, open. The emulator's network once let a first connection run into its five
+     * seconds while the server stood idle, before the app was even started. Nothing has been sent at that point, so
+     * opening it again changes nothing for either side. A request which was sent is never sent twice.
+     */
+    private fun connected(method: String, path: String): HttpURLConnection {
+        var tries = 0
+        while (true) {
+            val c = URL(server + path).openConnection() as HttpURLConnection
+            c.requestMethod = method
+            c.connectTimeout = 5_000; c.readTimeout = 5_000
+            if (method == "POST") { c.doOutput = true; c.setRequestProperty("Content-Type", "application/json") }
+            try { c.connect(); return c } catch (e: java.io.IOException) {
+                c.disconnect()
+                if (++tries == 3) throw e
+                android.util.Log.w("Driver", "No connection to the fake server, try $tries: $e")
+            }
+        }
+    }
+
     private fun call(method: String, path: String, body: String? = null): String {
-        val c = URL(server + path).openConnection() as HttpURLConnection
-        c.requestMethod = method
-        c.connectTimeout = 5_000; c.readTimeout = 5_000
+        val c = connected(method, path)
         if (method == "POST") {
-            c.doOutput = true
-            c.setRequestProperty("Content-Type", "application/json")
             c.outputStream.use { o -> body?.let { o.write(it.toByteArray()) } }
         }
         return try { c.inputStream.bufferedReader().readText() } finally { c.disconnect() }
