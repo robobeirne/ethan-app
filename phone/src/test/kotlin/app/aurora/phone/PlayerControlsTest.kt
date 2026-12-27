@@ -701,7 +701,7 @@ abstract class UprightPlayerBase(private val device: String) {
             assertTrue("$n is clear of the offer", b.bottom <= offer.top || b.top >= offer.bottom)
         }
         // Nor does it touch the line that says which episode this is.
-        val line = rule.onNodeWithText(state.detail!!).getUnclippedBoundsInRoot(); val said = rule.onNodeWithText("Next in 9").getUnclippedBoundsInRoot()
+        val line = rule.onNodeWithText("S1:E1  ·  First Light", substring = true).getUnclippedBoundsInRoot(); val said = rule.onNodeWithText("Next in 9").getUnclippedBoundsInRoot()
         assertTrue("$said keeps clear of $line", said.top >= line.bottom + 16.dp)
         rule.onNodeWithContentDescription("Play next episode").performClick(); rule.onNodeWithContentDescription("Watch the credits").performClick()
         assertEquals(1 to 1, play to stay)
