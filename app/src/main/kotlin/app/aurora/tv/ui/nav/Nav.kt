@@ -439,11 +439,13 @@ object Lift {
     /** Until when the page on its way in or out has not reached its place. A film is not waited for: its page asks for everything at once. */
     @Volatile private var movingUntil = 0L
     /** A page is on its way in or out at this moment. Read when something is about to begin, never to follow the move. */
-    val moving: Boolean get() = androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { flying } || android.os.SystemClock.uptimeMillis() < movingUntil
+    val moving: Boolean get() = androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { flying } || toGo() > 0
+    /** What is left of the move, in ms. No move takes longer than [FLY_MS]: a time further off is one from a clock that has begun anew since. */
+    private fun toGo(): Long = (movingUntil - android.os.SystemClock.uptimeMillis()).takeIf { it in 1..FLY_MS.toLong() } ?: 0L
     /** A move of [ms] begins now. */
     fun moves(ms: Int) { movingUntil = if (!on || Motion.reduced || strained) 0L else android.os.SystemClock.uptimeMillis() + ms }
     /** What the server answers while a page is on its way is shown once the page is in its place: built halfway, it stops the picture. */
-    suspend fun still() { val left = movingUntil - android.os.SystemClock.uptimeMillis(); if (left > 0) kotlinx.coroutines.delay(left.coerceAtMost(FLY_MS.toLong())) }
+    suspend fun still() { val left = toGo(); if (left > 0) kotlinx.coroutines.delay(left) }
     /** The page under [key] opens with a move, and not with a plain fade. */
     fun opens(key: String): Boolean = on && !Motion.reduced && !strained && of(key) != null
     /** When the page asked for last has its picture in place, in ms from now. */

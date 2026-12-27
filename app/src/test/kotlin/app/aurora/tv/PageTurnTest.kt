@@ -104,4 +104,12 @@ class PageTurnTest : UseBase() {
         assertTrue("$seen", seen.none { it.first })
         rule.mainClock.autoAdvance = true; settle(1500); assertTrue(row())
     }
+
+    /** A clock which has begun anew leaves an old move far ahead. It held every answer back for 380 ms, and a slow machine then missed what a test looked for. */
+    @Test fun aMoveFromAnotherClockHoldsNothingBack() {
+        Lift.strained = false
+        Lift.moves(Lift.FLY_MS); assertTrue("a move of now counts", Lift.moving)
+        Lift.moves(9_000); assertFalse("no move takes this long", Lift.moving)
+        Lift.moves(0); assertFalse(Lift.moving)
+    }
 }
