@@ -171,9 +171,9 @@ jobs:
         run: bash .github/scripts/brand.sh
       - name: Build the app and the version after it
         run: |
-          ./gradlew ":app:assemble${VARIANT}Debug" -Pemulator --stacktrace
+          ./gradlew ":app:assemble${VARIANT}Debug" -Pemulator -PasShipped --stacktrace
           cp app/build/outputs/apk/"$BRAND"/debug/*.apk "$RUNNER_TEMP/old.apk"
-          ./gradlew ":app:assemble${VARIANT}Debug" -Pemulator -PnewerBy=1 --stacktrace
+          ./gradlew ":app:assemble${VARIANT}Debug" -Pemulator -PasShipped -PnewerBy=1 --stacktrace
           cp app/build/outputs/apk/"$BRAND"/debug/*.apk "$RUNNER_TEMP/new.apk"
       - name: The app updates itself
         uses: reactivecircus/android-emulator-runner@v2

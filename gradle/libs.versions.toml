@@ -22,6 +22,7 @@ cmpIcons = "1.7.3"
 ktor = "3.6.3"
 
 [libraries]
+profileinstaller = { module = "androidx.profileinstaller:profileinstaller", version = "1.4.1" }
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
 compose-ui = { module = "androidx.compose.ui:ui" }
 compose-ui-tooling = { module = "androidx.compose.ui:ui-tooling" }

@@ -1,7 +1,20 @@
 # Startup and scrolling paths compiled ahead of time on install, so the first minutes on a
-# Fire TV Stick don't run in the interpreter. Compose, Media3 and Coil ship their own profiles;
+# Fire TV Stick don't run in the interpreter. An update hands the finished list to
+# the installer: see update/CompilePlan.kt. Compose, Media3 and Coil ship their own profiles;
 # these rules cover the app's own code and the Silo client.
 HSPLapp/aurora/tv/**->**(**)**
 HSPLapp/aurora/silo/**->**(**)**
 Lapp/aurora/tv/**;
 Lapp/aurora/silo/**;
+
+# Neither Kotlin, coroutines and serialization nor OkHttp bring a list of their own, and every page runs through them.
+HSPLkotlin/**->**(**)**
+Lkotlin/**;
+HSPLkotlinx/coroutines/**->**(**)**
+Lkotlinx/coroutines/**;
+HSPLkotlinx/serialization/**->**(**)**
+Lkotlinx/serialization/**;
+HSPLokhttp3/**->**(**)**
+Lokhttp3/**;
+HSPLokio/**->**(**)**
+Lokio/**;

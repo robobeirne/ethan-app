@@ -338,6 +338,9 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
     var leftFrom by rememberSaveable { mutableStateOf<String?>(null) }
     val tabFocus = remember { Section.entries.associateWith { FocusRequester() } }
     var tabFocused by remember { mutableStateOf<Section?>(null) }
+    // Only the picture moves as the page opens. The rows under its words are built once it has landed, or at the first press.
+    val settled = app.aurora.tv.ui.nav.rememberLanded()
+    val deal = remember { app.aurora.tv.ui.nav.Deal(whole = settled) }
     // The row of episodes: two presses under Play, on the one that is due. Its seasons stand one Up from it.
     val due = remember { FocusRequester() }
 
@@ -637,11 +640,15 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
                 } }
             }
             // On the line of the tabs, at their far end and off the picture: where this film stands on its saga's road.
-            if (!graph.kids && !item.isSeries) SagaMark(item, Modifier.align(Alignment.BottomEnd).padding(end = G.safeX, bottom = 16.dp).arrives(3))
+            if (!graph.kids && !item.isSeries && (settled || keyed)) SagaMark(item, Modifier.align(Alignment.BottomEnd).padding(end = G.safeX, bottom = 16.dp).arrives(3))
             } }
-            Column(Modifier.onFocusChanged { below = it.hasFocus }) {
-                if (item.isSeries) InlineEpisodes(item, next, changed, marked, due, leftFrom?.takeIf { it.startsWith("ep|") }?.drop(3), onLeave = { leftFrom = "ep|$it" }, onMarked = { changed++; reload() }) { menu = it }
-                else if (shelf.isNotEmpty()) InlineMore(shelf, alike.size, shelfState, shelfAll, leftFrom?.takeIf { it.startsWith("card|") }?.drop(5), onLeave = { leftFrom = "card|$it" }, onAll = { cameFrom = "shelf"; section = Section.More }) { menu = it }
+            // Only once this page is the current one again. In the moment of the press the card still has focus, so it would
+            // say at once that it has it back, and the page would come back without knowing where it was left.
+            val returned = leftFrom?.takeIf { nav.current == mine }
+            if (settled || keyed) Column(Modifier.onFocusChanged { below = it.hasFocus }.arrives(4, beat = 0)) {
+                LaunchedEffect(Unit) { deal.out() }
+                if (item.isSeries) InlineEpisodes(item, next, deal, changed, marked, due, returned?.takeIf { it.startsWith("ep|") }?.drop(3), onLeave = { c -> leftFrom = c?.let { "ep|$it" } }, onMarked = { changed++; reload() }) { menu = it }
+                else if (shelf.isNotEmpty()) InlineMore(shelf, deal, alike.size, shelfState, shelfAll, returned?.takeIf { it.startsWith("card|") }?.drop(5), onLeave = { c -> leftFrom = c?.let { "card|$it" } }, onAll = { cameFrom = "shelf"; section = Section.More }) { menu = it }
             }
           }
             LaunchedEffect(rateOpen) {
@@ -700,7 +707,7 @@ private val MORE_ICONS = mapOf("undo" to Icons.restart, "watched" to Icons.check
 
 /** Titles like this film, in a row at the foot of its page. Past the first fourteen, a last tile opens them all as a grid. */
 @Composable
-private fun InlineMore(list: List<Item>, total: Int, state: androidx.compose.foundation.lazy.LazyListState, allFocus: FocusRequester, from: String?, onLeave: (String?) -> Unit, onAll: () -> Unit, onMenu: (Item) -> Unit) {
+private fun InlineMore(list: List<Item>, deal: app.aurora.tv.ui.nav.Deal, total: Int, state: androidx.compose.foundation.lazy.LazyListState, allFocus: FocusRequester, from: String?, onLeave: (String?) -> Unit, onAll: () -> Unit, onMenu: (Item) -> Unit) {
     val nav = LocalNav.current
     val pad = G.titleX
     val whole = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
@@ -713,6 +720,7 @@ private fun InlineMore(list: List<Item>, total: Int, state: androidx.compose.fou
         CardRow(Modifier.focusRestorer(), state = state, contentPadding = PaddingValues(start = pad, end = pad, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             items(list.size, key = { list[it].id }) { i ->
                 val m = list[i]
+                if (!deal.has(i)) { Box(Modifier.size(G.posterW, G.posterH)); return@items }
                 val fr = remember { FocusRequester() }
                 app.aurora.tv.ui.components.PosterCard(m, onClick = { onLeave(m.id); nav.go(Route.Details(m.detailTarget)) }, onMenu = { onMenu(m) }, focusRequester = fr)
                 if (m.id == from) LaunchedEffect(Unit) { takeBack(fr) { onLeave(null) } }
@@ -739,7 +747,7 @@ private const val SEASON_REST_MS = 450L
  * on the one you're up to. OK plays; Menu or a long press marks one watched.
  */
 @Composable
-private fun InlineEpisodes(series: Item, next: Item?, changed: Int = 0, marked: Boolean? = null, due: FocusRequester, from: String? = null, onLeave: (String?) -> Unit = {}, onMarked: () -> Unit = {}, onMenu: (Item) -> Unit) {
+private fun InlineEpisodes(series: Item, next: Item?, deal: app.aurora.tv.ui.nav.Deal, changed: Int = 0, marked: Boolean? = null, due: FocusRequester, from: String? = null, onLeave: (String?) -> Unit = {}, onMarked: () -> Unit = {}, onMenu: (Item) -> Unit) {
     val graph = LocalGraph.current
     val nav = LocalNav.current
     val seasons = rememberLoader(series.id to "inline") { graph.catalog.seasons(series.id).sortedBy { if (it.isSpecials) 9999 else it.number } }
@@ -798,6 +806,7 @@ private fun InlineEpisodes(series: Item, next: Item?, changed: Int = 0, marked: 
                 val spoilerSafe = graph.settings.spoilerSafe || graph.features.hideEpisodeImages || graph.features.hideEpisodeText
                 CardRow(Modifier.fadeEdges(top = 0.dp, bottom = 0.dp, start = 48.dp, startAt = 20.dp).focusRequester(due).focusRestorer(upTo), state = state, contentPadding = PaddingValues(start = pad, end = pad, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     itemsIndexed(list, key = { _, e -> e.id }) { i, e ->
+                        if (!deal.has(i - (nextAt - 1).coerceAtLeast(0))) { Box(Modifier.size(320.dp, 180.dp)); return@itemsIndexed }
                         // A card gone by on the left keeps its picture for a moment and never half a sentence.
                         val words = Modifier.graphicsLayer { alpha = if ((state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == i }?.offset ?: 0) < -8) 0f else 1f }
                         val back = remember { FocusRequester() }

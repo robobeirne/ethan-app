@@ -75,8 +75,10 @@ object PendingUpdate {
 private val OPENING = "Fire TV opens its own install window. Choose Install there. ${Brand.NAME} closes when the update is in: open it again from your apps."
 private val INSTALLING = "Fire TV installs the update now. ${Brand.NAME} closes when it is done: open it again from your apps."
 
+private const val STOP_AFTER_MS = 1_200L
+
 /** This screen as the installer sees it: an activity that opens system windows and knows when one covers it. */
-private class PanelHost(private val context: android.content.Context, private val life: Lifecycle) : InstallHost {
+internal class PanelHost(private val context: android.content.Context, private val life: Lifecycle) : InstallHost {
     override fun open(intent: Intent): Boolean = try { context.startActivity(intent); true } catch (e: ActivityNotFoundException) { false } catch (e: SecurityException) { false }
     override suspend fun covered(ms: Long) = withTimeoutOrNull(ms) { life.currentStateFlow.first { !it.isAtLeast(Lifecycle.State.RESUMED) } } != null
     override suspend fun back() { life.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) } }
@@ -108,6 +110,8 @@ fun UpdatePanel(preset: UpdateCheck? = null, ready: File? = null, updater: Updat
     var error by remember { mutableStateOf<String?>(null) }
     var file by remember { mutableStateOf(ready) }
     var step by remember { mutableStateOf("") }
+    var work by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    val stop = remember { FocusRequester() }
     val context = LocalContext.current
     val life = LocalLifecycleOwner.current.lifecycle
     BackHandler(onBack = onClose)
@@ -156,6 +160,13 @@ fun UpdatePanel(preset: UpdateCheck? = null, ready: File? = null, updater: Updat
                         Box(Modifier.fillMaxWidth().height(4.dp).background(G.fill(0.2f), CircleShape)) {
                             Box(Modifier.fillMaxWidth(pct).height(4.dp).background(G.accent, CircleShape))
                         }
+                        // The page is never without a button. A download stops at once; an install under way is the system's, and goes on.
+                        Gap(h = 8.dp)
+                        // A quick hand presses OK twice, and focus falls on this button by itself: the first moment counts for nothing.
+                        var armed by remember { mutableStateOf(false) }
+                        if (pct < 1f) OptionRow("Stop the download", false, stop) { if (armed) { work?.cancel(); progress = null } }
+                        else OptionRow("Close", false, stop) { if (armed) onClose() }
+                        LaunchedEffect(pct < 1f) { kotlinx.coroutines.delay(STOP_AFTER_MS); armed = true; stop.focusSoon() }
                     } else {
                         // What stopped the last try stands above the way to try again.
                         error?.let { T(it, Type.body, maxLines = 5); Gap(h = 8.dp) }
@@ -170,7 +181,9 @@ fun UpdatePanel(preset: UpdateCheck? = null, ready: File? = null, updater: Updat
                             pct = if (file != null) 1f else 0f
                             step = OPENING
                             progress = pct
-                            scope.launch {
+                            val before = work
+                            work = scope.launch {
+                                before?.join() // a stopped download clears its file away first
                                 try {
                                     val f = file?.takeIf { it.exists() } ?: updater.download(c.release) { pct = it }.also { file = it }
                                     pct = 1f

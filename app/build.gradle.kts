@@ -51,8 +51,8 @@ android {
     defaultConfig {
         minSdk = 25 // Fire OS 6 (Android 7.1) and later: every Fire TV Stick and Cube still sold or supported
         targetSdk = 34 // Fire OS 14
-        versionCode = 73 + ((findProperty("newerBy") as String?)?.toInt() ?: 0) // newerBy: CI's update test builds the app twice
-        versionName = "0.52.0"
+        versionCode = 74 + ((findProperty("newerBy") as String?)?.toInt() ?: 0) // newerBy: CI's update test builds the app twice
+        versionName = "0.53.0"
         // Every Fire TV is ARM: 32-bit Fire OS, 64-bit only on newer sticks. Leaving out x86 saves about 8 MB.
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") + if (hasProperty("emulator")) listOf("x86", "x86_64") else emptyList() }
     }
@@ -122,6 +122,8 @@ android {
         debug {
             // Debug builds and tests never start on a built-in server.
             buildConfigField("boolean", "USE_BRAND_SERVER", "false")
+            // The update test on CI: Android compiles an app ahead of time, and Gradle packs the list for that, only where no debugger may join.
+            if (hasProperty("asShipped")) isDebuggable = false
         }
         release {
             buildConfigField("boolean", "USE_BRAND_SERVER", "true")
@@ -183,6 +185,7 @@ dependencies {
     implementation(libs.coil.okhttp)
     implementation(libs.coroutines.android)
     implementation(libs.zxing)
+    implementation(libs.profileinstaller)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)

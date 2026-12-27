@@ -1097,7 +1097,12 @@ private fun HomeTab() {
     LaunchedEffect(cold) {
         if (cold && !graph.settings.tasteAsked && !graph.kids && !graph.settings.simpleMode) { graph.settings.tasteAsked = true; nav.go(Route.TasteSeed) }
     }
-    val forYou = rememberLoader("for-you" to homeKey) { runCatching { graph.catalog.forYouRows() }.getOrDefault(emptyList()) }
+    // Kept like the rows below, so Back to Home finds them in place. Without that, Home stood without them for a moment, and focus
+    // left on one of their cards went to the same title in another row.
+    val forYouKey = "home-for-you|$homeKey|${graph.kids}"
+    val forYou = rememberLoader(forYouKey, initial = RowsMemo.last<List<app.aurora.silo.RecommendationRow>>(forYouKey)) {
+        graph.catalog.forYouRows().also { RowsMemo.put(forYouKey, it) }
+    }
     // "Your next film": the saga roads, read in the background and kept, so Back to Home finds the row in place.
     val nextOn = graph.settings.nextFilmRow
     val roadsKey = "home-roads|$homeKey"

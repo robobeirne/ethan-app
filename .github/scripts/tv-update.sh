@@ -22,6 +22,8 @@ tap() {
   # shellcheck disable=SC2086
   set -- $b; adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
 }
+# How Android has compiled the app, and on what ground: "speed-profile install" for example, or "run-from-apk unknown" while it has not.
+compiled() { adb shell dumpsys package dexopt | tr -d '\r' | grep -F -A2 "[$pkg]" | tee -a "$out/dexopt.txt" | sed -n 's/.*\[status=\([a-z-]*\)\] \[reason=\([a-z-]*\)\].*/\1 \2/p' | head -1; }
 window='package="[^"]*packageinstaller"'
 # A button of the remote. Fire TV has no touch, and a tap hides a lost focus: OK on nothing does nothing.
 press() { adb shell input keyevent "$1"; }
@@ -29,20 +31,23 @@ press() { adb shell input keyevent "$1"; }
 adb logcat -c || true
 adb install -r "$old" || stop "the first install"
 before="$(version)"
+sdk="$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
+echo "Android $sdk, compiled at first: $(compiled)"
 adb shell appops set "$pkg" REQUEST_INSTALL_PACKAGES allow
 adb push "$new" /data/local/tmp/update.apk >/dev/null
 adb shell chmod 644 /data/local/tmp/update.apk
-adb shell "run-as $pkg sh -c 'mkdir -p files && cat /data/local/tmp/update.apk > files/probe.apk'"
 adb shell am start -W -n "$pkg/app.aurora.tv.UpdateProbe"
 wait_for 90 'text="Download and install' || stop "the update page did not show Download and install"
 shot 1-page
 
 echo "Cancel first."
-sleep 2; press KEYCODE_DPAD_CENTER
+sleep 2; press KEYCODE_DPAD_CENTER; from=$SECONDS
 wait_for 60 "$window" || stop "OK on Download and install did not open the system's install window"
+echo "The install window stood there after $((SECONDS - from)) s."
 sleep 2; shot 2-window
-press KEYCODE_BACK
+press KEYCODE_BACK; from=$SECONDS
 wait_for 30 "install window closed before" || stop "the page did not say that the install was cancelled"
+echo "The page knew of the cancel after $((SECONDS - from)) s."
 shot 3-cancelled
 [ "$(version)" = "$before" ] || stop "a cancelled install changed the app"
 
@@ -56,4 +61,15 @@ sleep 2; shot 4-after
 [ -n "$now" ] && [ "$now" -gt "$before" ] || stop "still version $before after Install"
 adb logcat -d > "$out/logcat.txt"
 if adb logcat -d -b crash | grep -q "$pkg"; then stop "the app crashed"; fi
+# Android 9 to 11 (Fire OS 7 and 8) take the list from the update: the app then runs compiled from its first start.
+# The new version number stands there first, and the compiling goes on for some twenty seconds more.
+if [ "$sdk" -ge 28 ] && [ "$sdk" -le 30 ]; then
+  for _ in $(seq 1 90); do how="$(compiled)"; [ -n "$how" ] && [ "${how#* }" != unknown ] && break; sleep 2; done
+  adb logcat -d > "$out/logcat.txt"
+  # "speed-profile" also stands there after an install without a list. The compiler's own command names the list it was
+  # given: --dm-fd. Android 11 says "install-dm" too, Android 9 says "install" either way.
+  [ "${how% *}" = speed-profile ] && tr -d '\r' < "$out/logcat.txt" | grep "dex2oat" | grep -F -- "$pkg-" | grep -F -- "--profile-file-fd=" | grep -qF -- "--dm-fd=" ||
+    { tail -3 "$out/dexopt.txt"; stop "the update came in without its list of code to compile: $how"; }
+fi
+echo "Compiled after the update: $(compiled)"
 echo "Updated itself from $before to $now."
