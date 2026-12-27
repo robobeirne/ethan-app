@@ -166,7 +166,8 @@ fun Item.scoreOf(s: ScoreSource): Double? = (ratings.firstOrNull { ScoreSource.o
 
 /**
  * The line under a poster in a list about scores: the one it is sorted by, then the ones that let the title in,
- * [most] at most. "RT audience 91%" is wider than a poster on a TV, so the audience goes without its RT. A score that missed its range is left out: it would read as a mistake.
+ * [most] at most. "RT audience 91%" is wider than a poster on a TV, so the audience goes without its RT. A score
+ * that missed its range is left out: it would read as a mistake.
  */
 fun scoreLine(item: Item, q: CatalogQuery, most: Int = 1): String? {
     val about = listOfNotNull(q.scoreSort) + q.scores.blocks.flatten().filter { it.fits(item.scoreOf(it.source)) }.map { it.source }

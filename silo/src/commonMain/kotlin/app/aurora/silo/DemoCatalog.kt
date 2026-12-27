@@ -634,20 +634,7 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
                     val a = (v as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.intOrNull }.orEmpty()
                     if (a.size == 2) l.filter { (it.year ?: 0) in a[0]..a[1] } else l
                 }
-                "rating_imdb", "rating_tmdb", "rating_rt_critic", "rating_rt_audience" -> {
-                    fun score(i: Item): Double? = when (r.field) { "rating_imdb" -> i.ratingImdb; "rating_tmdb" -> i.ratingTmdb; "rating_rt_critic" -> i.ratingRtCritic?.toDouble(); else -> i.ratingRtAudience?.toDouble() }
-                    val one = (v as? JsonPrimitive)?.doubleOrNull
-                    val two = (v as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull }.orEmpty()
-                    l.filter { i ->
-                        val s = score(i) ?: return@filter false
-                        when (r.op) {
-                            "gte" -> s >= (one ?: 0.0); "gt" -> s > (one ?: 0.0)
-                            "lt" -> s < (one ?: Double.MAX_VALUE); "lte" -> s <= (one ?: Double.MAX_VALUE)
-                            "between" -> two.size == 2 && s >= two[0] && s <= two[1]
-                            else -> true
-                        }
-                    }
-                }
+                "rating_imdb", "rating_tmdb", "rating_rt_critic", "rating_rt_audience" -> l.filter { scoreMatch(it, r) }
                 "watched" -> { val want = (v as? JsonPrimitive)?.booleanOrNull ?: false; l.filter { live(it).played == want } }
                 "in_progress" -> { val want = (v as? JsonPrimitive)?.booleanOrNull ?: false; l.filter { (it.id in pos) == want } }
                 "in_watchlist" -> { val want = (v as? JsonPrimitive)?.booleanOrNull ?: false; l.filter { (it.id in list) == want } }
@@ -662,8 +649,22 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
         q.kept(ItemPage(sorted.drop(q.seek ?: 0).take(q.limit).map(::live), PageInfo(false), sorted.size))
     }
 
+    /** One score rule against one title. A title without the score does not match. */
+    private fun scoreMatch(item: Item, r: QueryRule): Boolean {
+        val s: Double = (when (r.field) { "rating_imdb" -> item.ratingImdb; "rating_tmdb" -> item.ratingTmdb; "rating_rt_critic" -> item.ratingRtCritic?.toDouble(); else -> item.ratingRtAudience?.toDouble() }) ?: return false
+        val one = (r.value as? JsonPrimitive)?.doubleOrNull
+        val two = (r.value as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull }.orEmpty()
+        return when (r.op) {
+            "gte" -> s >= (one ?: 0.0); "gt" -> s > (one ?: 0.0)
+            "lt" -> s < (one ?: Double.MAX_VALUE); "lte" -> s <= (one ?: Double.MAX_VALUE)
+            "between" -> two.size == 2 && s >= two[0] && s <= two[1]
+            else -> true
+        }
+    }
+
     /** One rule against one title, for the fields the demo's lists and groups use. Unknown fields match. */
     private fun demoMatch(item: Item, r: QueryRule): Boolean {
+        if (r.field.startsWith("rating_")) return scoreMatch(item, r)
         val want = (r.value as? JsonPrimitive)?.content ?: return true
         val hit = when (r.field) {
             "title" -> when (r.op) {

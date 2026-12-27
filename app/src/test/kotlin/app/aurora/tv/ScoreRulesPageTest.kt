@@ -87,7 +87,7 @@ class ScoreRulesPageTest : ScreensBase() {
         press("And…"); press("Rotten Tomatoes audience"); press("60%"); press("The top"); shot("three")
         assertTrue(there("RT critics 70% to 85% or IMDb 8.5 and up, and RT audience 60% and up."))
         press("Show titles"); settle(1500); shot("grid")
-        assertTrue(there("3 score rules")); assertTrue(asked.isEmpty())
+        assertTrue(there("3 score rules")); assertFalse("some titles miss the range", there("17 titles")); assertTrue(asked.isEmpty())
         press("Clear"); settle(900); assertTrue(there("Combine scores"))
     }
 
