@@ -1,5 +1,6 @@
 package app.aurora.tv
 
+import app.aurora.silo.lounge.VersionPick
 import app.aurora.silo.OkHttpTransport
 import app.aurora.tv.ui.player.Trace
 import app.aurora.silo.discover.Kids
@@ -344,6 +345,24 @@ class Graph(context: Context) {
     var speedTogether by mutableStateOf<Int?>(null)
         private set
 
+    /**
+     * What the line brings, for the choice between two files of a film. It changes less in a day than a stream's quality
+     * needs to know, so an older reading counts too. The test is short and a film is long: where a film has shown that
+     * the line brings more, this counts. "Over 189 Mbps" carries everything and says nothing here.
+     */
+    fun lineKbps(): Int? {
+        val now = System.currentTimeMillis()
+        val test = speed?.takeIf { now - speedAt < LINE_HOLDS_MS } ?: return null
+        return if (test.lowerBound) null else maxOf(test.kbps, seenKbps.takeIf { now - seenAt < LINE_HOLDS_MS } ?: 0)
+    }
+    /** The same, unless the viewer wants the best file on any line. */
+    fun lineForFiles(): Int? = lineKbps().takeIf { settings.thinLine == VersionPick.LIGHTER }
+
+    private var seenKbps = 0
+    private var seenAt = 0L
+    /** What a film has just had from the line. */
+    fun sawLine(kbps: Int) { val now = System.currentTimeMillis(); if (kbps >= seenKbps || now - seenAt >= LINE_HOLDS_MS) { seenKbps = kbps; seenAt = now } }
+
     fun recentKbps(): Int? = speed?.takeIf { System.currentTimeMillis() - speedAt < 3_600_000 }?.kbps
 
     /**
@@ -593,3 +612,6 @@ internal fun deviceLabel(model: String, manufacturer: String, given: String?, ap
 val LocalGraph = staticCompositionLocalOf<Graph> { error("Graph not provided") }
 
 private const val DEVICE_FRESH_MS = 5_000L
+
+/** How long a reading of the line counts for the choice between two files. */
+private const val LINE_HOLDS_MS = 12 * 3_600_000L

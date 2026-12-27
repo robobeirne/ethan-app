@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import app.aurora.silo.versionToPlay
 import app.aurora.silo.Catalog
 import app.aurora.tv.ui.components.Toast
 import androidx.compose.runtime.snapshotFlow
@@ -150,6 +151,8 @@ private sealed interface Phase {
     /** The film stands still and the player has no try left. The stream stays open behind the choice: if it moves, the choice goes. */
     data class Stalled(val message: String, val playerStuck: Boolean = false) : Phase
     data object StillWatching : Phase
+    /** The line is too slow for the best file: the viewer says once which one plays. */
+    data class Thin(val between: ThinLine, val answer: kotlinx.coroutines.CompletableDeferred<String>) : Phase
     /** Paused so long that the stream went back to the server. Play opens it again at [at], in source seconds. */
     data class Parked(val at: Double) : Phase
     /** The film is over: rate it, and see what could follow. */
@@ -371,6 +374,7 @@ fun PlayerScreen(initial: PlayRequest) {
             return
         }
         val pos = srcPos()
+        e.throughputKbps?.let { graph.sawLine(it) }
         if (graph.demo && !req.leavesNoTrace) watch?.let { graph.demoCatalog.recordPosition(it.id, pos) }
         val playerSec = e.positionMs / 1000.0
         val paused = !e.playing && !e.waiting
@@ -401,6 +405,10 @@ fun PlayerScreen(initial: PlayRequest) {
     var fixedSaid by remember { mutableStateOf<String?>(null) }
     var changing by remember { mutableStateOf(false) }
 
+    fun ownFile(st: StartedPlayback) = st.plan.delivery == app.aurora.silo.lounge.SoundPick.ORIGINAL
+    /** A film watched incognito leaves nothing on this Fire TV, its index included. */
+    fun indexKey(st: StartedPlayback): String? = if (ownFile(st) && !req.leavesNoTrace) app.aurora.silo.lounge.CueTrim.key(graph.store.server, st.playing) else null
+
     /**
      * The sound track for a new stream of the file itself: the one picked in the panel, else the plan's, else a
      * Dolby twin of the plan's lossless track. The panel then ticks the track which plays.
@@ -426,7 +434,7 @@ fun PlayerScreen(initial: PlayRequest) {
         dvNote = FireTvCodecs.avoidDolbyVision(st.plan.source, graph.device.capabilities.hdrDetails?.dolbyVisionProfiles?.isNotEmpty() == true)
         Trace.say("start: new plan, delivery=${st.plan.delivery} file=${st.playing.fileId} (${app.aurora.tv.ui.screens.versionLabel(st.playing)}) hls=$hls needs=${st.plan.deliveredKbps} kbps at=${st.playerStartSeconds.toInt()} s offset=${st.plan.timeline.offsetSeconds.toInt()} s")
         engine = ExoEngine(context, graph.http, st.url, hls, sidecars, (st.playerStartSeconds * 1000).toLong(), subtitle,
-            embedded = embedded, avoidDolbyVision = dvNote != null, needKbps = st.plan.deliveredKbps, seekable = hls || st.plan.timeline.canSeekAnywhere, offsetMs = (st.plan.timeline.offsetSeconds * 1000).toLong(), initialAudio = soundFor(st), audioCount = soundTracks(st), ownSound = settings.ownSound).also { if (paused) it.pause(); if (speed != 1f) it.changeSpeed(speed) }
+            embedded = embedded, avoidDolbyVision = dvNote != null, needKbps = st.plan.deliveredKbps, seekable = hls || st.plan.timeline.canSeekAnywhere, offsetMs = (st.plan.timeline.offsetSeconds * 1000).toLong(), initialAudio = soundFor(st), audioCount = soundTracks(st), ownSound = settings.ownSound, ownFile = ownFile(st), indexKey = indexKey(st)).also { if (paused) it.pause(); if (speed != 1f) it.changeSpeed(speed) }
         subStyle?.let { engine?.applySubtitleStyle(it) }
         stalls.newPlan(hls)
         phase = Phase.Playing
@@ -666,7 +674,6 @@ fun PlayerScreen(initial: PlayRequest) {
                 val feat = graph.features
                 // Silo's Preferred quality and Maximum bitrate, as the profile set them in Settings or on the web.
                 val asProfile = p.copy(qualityPreference = feat.preferredQuality.takeIf { it != "auto" } ?: p.qualityPreference)
-                var s = PlaybackSession(graph.catalog, graph.playback, deviceNow(), asProfile, settings.versionDefault) { cappedKbps(graph.recentKbps(), feat.maxBitrateKbps) }
                 // Resume a few seconds early, as the profile asks.
                 val wantAudio = carryAudio?.takeIf { req.audioTrackIndex == null }
                 val preAt = System.currentTimeMillis()
@@ -674,8 +681,21 @@ fun PlayerScreen(initial: PlayRequest) {
                 val pre = try { graph.catalog.watch(req.contentId) } catch (c: CancellationException) { throw c } catch (e: Exception) { null }
                 if (pre != null) early = pre
                 if (pre != null) Trace.say("opening: title details in ${System.currentTimeMillis() - preAt} ms")
+                // The best file needs more than the line brings, and a lighter one stands beside it. Asked once, on a film the
+                // viewer has started: an episode which follows by itself has nobody to ask, and takes the lighter one.
+                val thin = pre?.takeIf { req.fileId == null }?.let { i -> ThinLine.of(i, graph.device, asProfile.qualityPreference, settings.versionDefault, graph.lineKbps()) }
+                if (thin != null && settings.thinLine == app.aurora.silo.lounge.VersionPick.ASK && !graph.kids && channelId == null && here == initial.contentId && !resumePaused) {
+                    val answer = kotlinx.coroutines.CompletableDeferred<String>()
+                    Trace.say("version: asking, the line brings ${thin.lineKbps} kbps and the best file needs ${thin.bestKbps}")
+                    phase = Phase.Thin(thin, answer)
+                    settings.thinLine = answer.await()
+                    phase = Phase.Loading
+                }
+                val line = if (thin != null && settings.thinLine != app.aurora.silo.lounge.VersionPick.ANYWAY) thin.lineKbps else null
+                if (thin != null) Trace.say("version: the line brings ${thin.lineKbps} kbps, the best file needs ${thin.bestKbps}: ${if (line != null) "a lighter one plays" else "it plays anyway"}")
+                var s = PlaybackSession(graph.catalog, graph.playback, deviceNow(), asProfile, settings.versionDefault, line) { cappedKbps(graph.recentKbps(), feat.maxBitrateKbps) }
                 val resumeAt = pre?.takeIf { req.startAt == null && settings.resumeRewind > 0 && it.resumeSeconds > settings.resumeRewind }?.let { it.resumeSeconds - settings.resumeRewind }
-                val carriedAudio = wantAudio?.let { a -> pre?.versions?.firstOrNull()?.audioTracks?.let { list -> matchAudio(list, a) } }
+                val carriedAudio = wantAudio?.let { a -> pre?.versionToPlay(req.fileId, graph.device, asProfile.qualityPreference, settings.versionDefault, line)?.audioTracks?.let { list -> matchAudio(list, a) } }
                 val ask = if (carriedAudio != null) req.copy(audioTrackIndex = carriedAudio) else req
                 val first = if (resumeAt != null) ask.copy(startAt = resumeAt) else ask
                 // One stream from this app at a time: this opening waits for the one before it and for the stream being closed.
@@ -706,7 +726,7 @@ fun PlayerScreen(initial: PlayRequest) {
                     if (!e.retryable) throw e
                     Trace.say("start refused (${e.reason}), one more try in ${StartRefusal.WAIT_MS} ms")
                     delay(StartRefusal.WAIT_MS)
-                    s = PlaybackSession(graph.catalog, graph.playback, deviceNow(), asProfile, settings.versionDefault) { cappedKbps(graph.recentKbps(), feat.maxBitrateKbps) }
+                    s = PlaybackSession(graph.catalog, graph.playback, deviceNow(), asProfile, settings.versionDefault, line) { cappedKbps(graph.recentKbps(), feat.maxBitrateKbps) }
                     open(s)
                 }
                 ensureActive()
@@ -754,7 +774,7 @@ fun PlayerScreen(initial: PlayRequest) {
                 }
                 dvNote = FireTvCodecs.avoidDolbyVision(st.plan.source, graph.device.capabilities.hdrDetails?.dolbyVisionProfiles?.isNotEmpty() == true)
                 engine = ExoEngine(context, graph.http, st.url, hls, sidecars, (st.playerStartSeconds * 1000).toLong(), subtitle,
-                    embedded = embedded, avoidDolbyVision = dvNote != null, needKbps = st.plan.deliveredKbps, seekable = hls || st.plan.timeline.canSeekAnywhere, offsetMs = (st.plan.timeline.offsetSeconds * 1000).toLong(), initialAudio = soundFor(st), audioCount = soundTracks(st), ownSound = settings.ownSound)
+                    embedded = embedded, avoidDolbyVision = dvNote != null, needKbps = st.plan.deliveredKbps, seekable = hls || st.plan.timeline.canSeekAnywhere, offsetMs = (st.plan.timeline.offsetSeconds * 1000).toLong(), initialAudio = soundFor(st), audioCount = soundTracks(st), ownSound = settings.ownSound, ownFile = ownFile(st), indexKey = indexKey(st))
                 stalls.newAttempt(hls); undoLeft = null; askLeft = null
                 peekWaiting?.let { (want, until) ->
                     peekWaiting = null
@@ -1514,6 +1534,7 @@ fun PlayerScreen(initial: PlayRequest) {
                 },
                 onBack = { nav.back() })
             Phase.StillWatching -> StillWatching(w, onContinue = { touch(); phase = Phase.Playing; req = PlayRequest(next!!.id, incognito = incognito) }, onBack = { nav.back() })
+            is Phase.Thin -> ThinLinePage(titled, ph.between, onAnswer = { touch(); ph.answer.complete(it) }, onBack = { nav.back() })
             is Phase.Parked -> ParkedCurtain(w, ph.at, onPlay = { carryOn(ph.at) }, onBack = { nav.back() })
             Phase.Playing -> Unit
         }

@@ -39,9 +39,23 @@ class StreamRulesTest {
         for (heap in listOf(stick, 256L * 1024 * 1024, cube)) for (kbps in listOf(4_000, 12_000, 25_000, 38_000, 80_000)) {
             val behind = BufferBudget.behindMs(heap, kbps)
             if (behind == 0) continue
-            val ms = behind.toLong() + BufferBudget.windowMs(BufferBudget.bytes(heap), kbps)
+            val ms = behind.toLong() + BufferBudget.windowMs(BufferBudget.bytes(heap, kbps, behind), kbps)
             assertTrue("$kbps kbps in ${heap shr 20} MB", ms * kbps / 8 <= BufferBudget.cap(heap))
         }
+    }
+
+    /** Amazon asks for under 400 MB, and the app read 310 MB at its fullest with 137 MB of film. */
+    @Test fun aRoomyDeviceHoldsMoreFilmAndAStickNoMoreThanBefore() {
+        for (kbps in listOf(4_000, 12_000, 25_000, 38_000, 55_000, 80_000)) {
+            val behind = BufferBudget.behindMs(cube, kbps)
+            val held = BufferBudget.bytes(cube, kbps, behind) + behind.toLong() * kbps / 8
+            assertTrue("$kbps kbps: ${held shr 20} MB in all", held <= BufferBudget.MOST)
+        }
+        val heavy = BufferBudget.windowMs(BufferBudget.bytes(cube, 80_000, 0), 80_000)
+        assertTrue("80 Mbps held 13 s before: $heavy", heavy in 17_000..20_000)
+        val light = BufferBudget.windowMs(BufferBudget.bytes(cube, 8_000, BufferBudget.behindMs(cube, 8_000)), 8_000)
+        assertEquals("a light film rides out two minutes", 120_000, light)
+        assertEquals((stick / 3).toInt(), BufferBudget.bytes(stick, 25_000, 0))
     }
 
     @Test fun aPlayerForManyFilmsHoldsBehindOnlyWithMemoryToSpare() {

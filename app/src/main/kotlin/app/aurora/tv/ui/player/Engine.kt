@@ -224,6 +224,10 @@ class ExoEngine(
     private val audioCount: Int = 0,
     /** True to let the app's own decoder play sound this device has no decoder for. See [OwnDecoder]. */
     ownSound: Boolean = false,
+    /** True when the stream is the film's own file, read from the server as it is. */
+    ownFile: Boolean = false,
+    /** Names that file for good, so its index can be kept on this device. Null keeps nothing. See [app.aurora.stream.KeptFilm]. */
+    indexKey: String? = null,
 ) : Engine {
     private val player: ExoPlayer
     private val ass: AssHandler? = if (AssSupport.available) runCatching { AssHandler(AssRenderType.OVERLAY_OPEN_GL) }.getOrNull() else null
@@ -262,6 +266,8 @@ class ExoEngine(
     private var pendingAudio: Int? = initialAudio
     private var decoderAt = 0L
     private val meter = app.aurora.stream.LinkMeter()
+    private val index = app.aurora.stream.KeptFilm(indexKey?.let { app.aurora.stream.IndexShelf.of(context) }, Trace::say)
+        .apply { begin(url.takeIf { ownFile }?.let(Uri::parse), indexKey, startMs) }
     override var wantsPlay by mutableStateOf(true); private set
     private var movedAt = android.os.SystemClock.elapsedRealtime()
     private var movedPos = startMs
@@ -270,6 +276,7 @@ class ExoEngine(
     override val stuckMs: Long get() = if (running()) android.os.SystemClock.elapsedRealtime() - movedAt else 0
     override val waiting: Boolean get() = running() && (player.playbackState == Player.STATE_BUFFERING || stuckMs >= Stuck.AFTER_MS)
     private val allocator = androidx.media3.exoplayer.upstream.DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE)
+    private val behind = BufferBudget.behindMs(Runtime.getRuntime().maxMemory(), needKbps)
     private val capBytes = BufferBudget.cap(Runtime.getRuntime().maxMemory())
     override val full: Boolean get() = allocator.totalBytesAllocated >= capBytes * 9 / 10
     override var begun by mutableStateOf(false); private set
@@ -369,7 +376,7 @@ class ExoEngine(
     override fun liftSubtitles(covered: Float) { val lift = covered; text.covered = lift; if (lift != this.lift) { this.lift = lift; view?.let { styleSubtitles(it, style, lift, ownSubtitles) } } }
 
     init {
-        val data = app.aurora.stream.ChunkedSource.Factory(OkHttpDataSource.Factory(LineTrace.on(http)).setTransferListener(OpenTrace(meter)))
+        val data = app.aurora.stream.ChunkedSource.Factory(app.aurora.stream.KeptSource.Factory(OkHttpDataSource.Factory(LineTrace.on(http)).setTransferListener(OpenTrace(meter)), index))
         val base = OwnDecoder.renderers(context, ownSound)
             .setEnableDecoderFallback(true)
             .setMediaCodecSelector(FireTvCodecs.selector(avoidDolbyVision))
@@ -379,12 +386,11 @@ class ExoEngine(
             DefaultMediaSourceFactory(data, DefaultExtractorsFactory().withAssMkvSupport(parser, h)).setSubtitleParserFactory(parser)
         } ?: DefaultMediaSourceFactory(context).setDataSourceFactory(data)
         // The buffer fits the memory this device gives the app, so a high-bitrate film cannot fill it to the limit.
-        val budget = BufferBudget.bytes(Runtime.getRuntime().maxMemory())
+        val budget = BufferBudget.bytes(Runtime.getRuntime().maxMemory(), needKbps, behind)
         val window = BufferBudget.windowMs(budget, needKbps)
         // Time comes first. Media3's own rule stops reading once the bytes are in, even while one track has nothing
         // left to play, and the film then stands still for good. Here the player reads until it holds the window of
         // every track, and the cap keeps memory safe when a track never arrives.
-        val behind = BufferBudget.behindMs(Runtime.getRuntime().maxMemory(), needKbps)
         val load = app.aurora.stream.FilmLoad(allocator, budget, behind, room = { allocator.totalBytesAllocated < capBytes }, windowMs = { window }, needKbps = { needKbps }, linkKbps = meter::kbps, say = Trace::say)
         Trace.say("buffer ${window / 1000} s ahead, ${behind / 1000} s behind, within ${budget shr 20} MB, cap ${capBytes shr 20} MB of heap ${Runtime.getRuntime().maxMemory() shr 20} MB")
         val soundAttributes = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build()
@@ -395,6 +401,9 @@ class ExoEngine(
         player = ExoPlayer.Builder(context, renderers)
             .setMediaSourceFactory(sources)
             .setLoadControl(load)
+            .setTrackSelector(app.aurora.stream.FirstSound(context).apply {
+                if (initialAudio != null) choose = { tracks -> initialAudio.takeIf { app.aurora.silo.lounge.SoundPick.fits(tracks.size, audioCount) } }
+            })
             .setAudioAttributes(soundAttributes, true)
             .setHandleAudioBecomingNoisy(false)
             .setSeekBackIncrementMs(10_000).setSeekForwardIncrementMs(10_000)
@@ -437,7 +446,7 @@ class ExoEngine(
             }
             override fun onPlaybackStateChanged(state: Int) { Trace.say("state=$state") }
             override fun onPlaybackSuppressionReasonChanged(reason: Int) { Trace.say("suppressed=$reason") }
-            override fun onRenderedFirstFrame() { begun = true; Trace.say("first frame") }
+            override fun onRenderedFirstFrame() { begun = true; Trace.say("first frame"); index.shown() }
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 Trace.say("playWhenReady=$playWhenReady reason=$reason")
                 if (playWhenReady) halted = null
@@ -458,6 +467,13 @@ class ExoEngine(
                 refreshStats()
             }
             override fun onPlayerError(e: PlaybackException) {
+                // The kept index belongs to an older file, or does not read: once more, all of it from the server.
+                val gone = generateSequence<Throwable>(e) { it.cause }.any { it is app.aurora.stream.IndexGone }
+                if (gone || (index.onKept && e.errorCode in 3000..3999)) {
+                    Trace.say("index: ${e.errorCodeName}, opened again without it")
+                    index.forget()
+                    if (reconnect()) return
+                }
                 val renderer = (e as? androidx.media3.exoplayer.ExoPlaybackException)?.takeIf { it.type == androidx.media3.exoplayer.ExoPlaybackException.TYPE_RENDERER }?.rendererName
                 ownSoundFailed = app.aurora.silo.lounge.OwnSound.failed(renderer)
                 errorFormat = (e as? androidx.media3.exoplayer.ExoPlaybackException)?.rendererFormat
@@ -571,6 +587,7 @@ class ExoEngine(
         }
     }
     override fun release() {
+        index.begin(null, null, 0)
         text.release()
         main.removeCallbacks(tvCheck)
         runCatching { audio?.unregisterAudioDeviceCallback(outputs) }
