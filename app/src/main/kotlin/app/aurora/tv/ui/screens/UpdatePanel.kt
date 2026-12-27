@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,7 +30,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -44,9 +49,11 @@ import app.aurora.tv.ui.theme.T
 import app.aurora.tv.ui.theme.Type
 import app.aurora.tv.update.InstallFlow
 import app.aurora.tv.update.InstallHost
+import app.aurora.tv.update.NoteLine
 import app.aurora.tv.update.SystemSessions
 import app.aurora.tv.update.UpdateCheck
 import app.aurora.tv.update.Updater
+import app.aurora.tv.update.tvNotes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -73,6 +80,21 @@ private class PanelHost(private val context: android.content.Context, private va
     override fun open(intent: Intent): Boolean = try { context.startActivity(intent); true } catch (e: ActivityNotFoundException) { false } catch (e: SecurityException) { false }
     override suspend fun covered(ms: Long) = withTimeoutOrNull(ms) { life.currentStateFlow.first { !it.isAtLeast(Lifecycle.State.RESUMED) } } != null
     override suspend fun back() { life.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) } }
+}
+
+/** A column which shows as many of its lines as fit whole: none cut through, and no heading left alone at the foot. */
+@Composable
+private fun WholeLines(heading: (Int) -> Boolean, modifier: Modifier, gap: Dp, content: @Composable () -> Unit) = Layout(content, modifier) { items, room ->
+    val fit = mutableListOf<Pair<Placeable, Int>>()
+    for (item in items) {
+        val p = item.measure(Constraints(maxWidth = room.maxWidth))
+        val at = fit.lastOrNull()?.let { (last, y) -> y + last.height + gap.roundToPx() } ?: 0
+        if (at + p.height > room.maxHeight) break
+        fit += p to at
+    }
+    while (fit.isNotEmpty() && heading(fit.lastIndex)) fit.removeAt(fit.lastIndex)
+    val foot = fit.lastOrNull()?.let { (last, y) -> y + last.height } ?: 0
+    layout(room.maxWidth, foot.coerceIn(room.minHeight, room.maxHeight)) { fit.forEach { (p, at) -> p.placeRelative(0, at) } }
 }
 
 /** Settings > Check for updates: check, show what's new, download, install. [ready] is an update already downloaded and checked. */
@@ -116,8 +138,17 @@ fun UpdatePanel(preset: UpdateCheck? = null, ready: File? = null, updater: Updat
                 }
                 is UpdateCheck.Available -> {
                     T("${Brand.NAME} ${c.release.version} is ready.", Type.label)
-                    val notes = c.release.body.orEmpty().lines().map { it.trim().trimStart('-', '*', '#', ' ') }.filter { it.isNotBlank() }.take(8)
-                    notes.forEach { T("·  $it", Type.caption, maxLines = 2) }
+                    // The notes take the room the message and the buttons leave, never the other way round.
+                    val notes = remember(c) { tvNotes(c.release.body, c.release.version) }
+                    WholeLines({ notes[it].kind == NoteLine.Kind.Heading }, Modifier.weight(1f, fill = false).fillMaxWidth(), 8.dp) {
+                        notes.forEach {
+                            when (it.kind) {
+                                NoteLine.Kind.Heading -> T(it.text, Type.label)
+                                NoteLine.Kind.Bullet -> Row { T("·", Type.caption); Gap(w = 10.dp); T(it.text, Type.caption, maxLines = 6) }
+                                NoteLine.Kind.Text -> T(it.text, Type.caption, maxLines = 6)
+                            }
+                        }
+                    }
                     Gap(h = 12.dp)
                     val p = progress
                     if (p != null) {

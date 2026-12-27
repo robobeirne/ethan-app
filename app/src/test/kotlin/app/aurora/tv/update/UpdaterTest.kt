@@ -59,4 +59,21 @@ class UpdaterTest {
         assertTrue(!Updater.sameSigner(setOf("k1"), setOf("evil")))
         assertTrue(!Updater.sameSigner(emptySet(), setOf("k1")))
     }
+
+    /** Android 9 and 10 give no key for a file when only the new flag is asked for. */
+    @Suppress("DEPRECATION")
+    @Test fun asksForTheKeyInTheOldWayToo() {
+        val old = android.content.pm.PackageManager.GET_SIGNATURES; val new = android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES
+        assertEquals(old, Updater.signerFlags(25))
+        for (sdk in listOf(28, 29, 30, 34)) assertEquals("$sdk", old or new, Updater.signerFlags(sdk))
+    }
+
+    @Test fun notesForATelevision() {
+        val body = "# 1.2.0\n\nThree faults fixed.\n\n## Fire TV\n\n- One **bold** `mark` in 1.2.0. More on it.\n* Two.\n\n## Phone and tablet\n\n- Not here.\n\n## All apps\n\n- Three.\n\n## Empty\n\n## iPhone and iPad\n\n- Nor here.\n\nEach file comes with its `.sha256` checksum."
+        assertEquals(
+            listOf("Text Three faults fixed.", "Bullet One bold mark in 1.2.0.", "Bullet Two.", "Heading All apps", "Bullet Three."),
+            tvNotes(body, "1.2.0").map { "${it.kind} ${it.text}" },
+        )
+        assertEquals(emptyList<NoteLine>(), tvNotes(null, "1.2.0"))
+    }
 }
