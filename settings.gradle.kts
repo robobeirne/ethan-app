@@ -1,6 +1,8 @@
 pluginManagement {
     repositories {
         google()
+        // The mirror named below, for the build's own tools.
+        maven("https://maven-central.storage-download.googleapis.com/maven2/")
         mavenCentral()
         gradlePluginPortal()
     }
