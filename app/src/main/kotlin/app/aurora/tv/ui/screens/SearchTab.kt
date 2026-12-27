@@ -236,7 +236,16 @@ fun SearchTab() {
             val shown = results
             // A search which only names a person has that person first, and what they are in under them. The people come after the titles, so the page goes back to its top for them.
             val named = people.isNotEmpty() && shown.orEmpty().none { q in it.title.lowercase() || q in it.seriesTitle.orEmpty().lowercase() }
-            LaunchedEffect(named) { if (named && !inResults) listState.scrollToItem(0) }
+            // A list keeps its place when something comes in above, and box sets, people and titles come in one after the other: the
+            // first result then stood out of sight over the top. From a letter typed until the results have the focus, it stays at its top.
+            val top = remember { object { var word = query; var held = lastId == null } }
+            // Read here, so that whichever of them changes, this runs before the list is laid out again.
+            val parts = listOf(query, shown, people, boxSets, requestable, genreHits, near, suggestions, discover, askedFor, lookupFailed, searched)
+            androidx.compose.runtime.SideEffect {
+                if (top.word != query) { top.word = query; top.held = true }
+                if (inResults) top.held = false
+                if (top.held && parts.isNotEmpty()) listState.requestScrollToItem(0)
+            }
             when {
                 error != null -> app.aurora.tv.ui.components.ErrorPanel(error!!, { error = null; busy = true; attempt++; scope.launch { firstKey.focusSoon() } }, Modifier.align(Alignment.Center), grab = false)
                 shown == null && query.isNotBlank() -> Box(Modifier.padding(start = 32.dp, top = 8.dp)) { Spinner(28.dp) }

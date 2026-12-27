@@ -98,6 +98,33 @@ object SubtitleLook {
 
     fun bottom(height: String): Float = when (height) { "high" -> 0.26f; "middle" -> 0.16f; else -> 0.07f }
 
+    /** From here down a line's own place is the foot of the picture and no more than that: web subtitles give it to every line that has none. */
+    private const val FOOT = 0.85f
+
+    /**
+     * [cues] as they are drawn with the last [free] of the picture kept clear. The view keeps that room only below lines with no
+     * place of their own. A web subtitle carries "the last line" with it, so it lay under the buttons and the height the viewer
+     * chose did not move it: such lines are set free, the lowest last. A picture subtitle and a line the file placed low move up
+     * as far as the buttons need, [lift]ed; else they stay where the film put them.
+     */
+    fun placed(cues: List<Cue>, free: Float, lift: Boolean): List<Cue> {
+        fun loose(c: Cue) = c.text != null && c.verticalType == Cue.TYPE_UNSET && c.line != Cue.DIMEN_UNSET && if (c.lineType == Cue.LINE_TYPE_NUMBER) c.line < 0 else c.line >= FOOT
+        val (low, own) = cues.partition(::loose)
+        // Two people at once: line -1 is the lowest. Set free they would lie on each other, so they become one block.
+        val words = low.sortedBy { if (it.lineType == Cue.LINE_TYPE_NUMBER) it.line else 0f }.mapNotNull { it.text }
+        val foot = low.firstOrNull()?.buildUpon()?.setLine(Cue.DIMEN_UNSET, Cue.TYPE_UNSET)?.setLineAnchor(Cue.TYPE_UNSET)
+            ?.setText(if (words.size == 1) words[0] else android.text.TextUtils.concat(*words.flatMapIndexed { i, w -> if (i == 0) listOf(w) else listOf("\n", w) }.toTypedArray()))?.build()
+        return (if (lift) own.map { raised(it, 1f - free) } else own) + listOfNotNull(foot)
+    }
+
+    private fun raised(c: Cue, clear: Float): Cue {
+        if (c.line == Cue.DIMEN_UNSET || c.lineType != Cue.LINE_TYPE_FRACTION) return c
+        val high = if (c.bitmap != null && c.bitmapHeight != Cue.DIMEN_UNSET) c.bitmapHeight else 0.12f
+        val top = when (c.lineAnchor) { Cue.ANCHOR_TYPE_END -> c.line - high; Cue.ANCHOR_TYPE_MIDDLE -> c.line - high / 2; else -> c.line }
+        val over = top + high - clear
+        return if (over <= 0f) c else c.buildUpon().setLine((c.line - over).coerceAtLeast(0f), Cue.LINE_TYPE_FRACTION).build()
+    }
+
     fun dress(v: androidx.media3.ui.SubtitleView, small: Boolean, upright: Boolean = false) {
         val ink = app.aurora.touch.subColour(app.aurora.touch.Prefs.subColor).let { android.graphics.Color.rgb((it.red * 255).toInt(), (it.green * 255).toInt(), (it.blue * 255).toInt()) }
         val box = app.aurora.touch.Prefs.subGround == "box"

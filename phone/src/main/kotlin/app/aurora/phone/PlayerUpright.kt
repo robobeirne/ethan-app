@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -82,13 +83,14 @@ internal fun UprightPlayer(state: ChromeState, actions: ChromeActions, onPanel: 
         fun glow(a: Float) = light.copy(alpha = if (mood != null) a else a / 3f)
         Box(Modifier.fillMaxWidth().height(top).background(G.ground).background(Brush.verticalGradient(listOf(glow(0.16f), glow(0.34f)))))
         Box(Modifier.padding(top = foot).fillMaxSize().background(G.ground).background(Brush.verticalGradient(0f to glow(0.46f), 0.45f to glow(0.26f), 1f to glow(0.14f))))
-        Row(Modifier.padding(top = top - UPRIGHT_TOP).fillMaxWidth().height(UPRIGHT_TOP).padding(start = EDGE - 11.dp, end = EDGE - 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(top = top - UPRIGHT_TOP).fillMaxWidth().height(UPRIGHT_TOP).padding(start = EDGE - 11.dp, end = EDGE - 11.dp), verticalAlignment = Alignment.CenterVertically) {
             RoundButton(Icons.close, "Close the player", 48.dp, onClick = actions.close)
             if (tight) Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
                 T(state.title, Type.label, Modifier.semantics { heading() }, color = G.ink, maxLines = 1)
-                state.detail?.let { T(it, Type.caption, color = G.inkDim, maxLines = 1) }
+                // The hour it ends goes first where the line is short: the time bar under the picture says how much is left.
+                state.detail?.split("  ·  ")?.let { T((if (it.size > 2) it.dropLast(1) else it).joinToString("  ·  "), Type.caption, color = G.inkDim, maxLines = 1) }
             } else Spacer(Modifier.weight(1f))
-            BarButton("Lock", Icons.lock, "Lock the screen", onClick = actions.lock)
+            Corner(state, actions, 48.dp)
         }
         BoxWithConstraints(Modifier.padding(top = foot).fillMaxSize().navigationBarsPadding()) {
             val high = maxHeight
@@ -99,17 +101,16 @@ internal fun UprightPlayer(state: ChromeState, actions: ChromeActions, onPanel: 
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = EvenBeat,
             ) {
                 Column(Modifier.fillMaxWidth()) {
-                    // Full screen stands at the end of the time bar, where the thumb is.
-                    Row(Modifier.fillMaxWidth().padding(start = edge, end = edge - 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                        TimeBar(state, actions, Modifier.weight(1f)) {}
+                    TimeBar(state, actions, Modifier.fillMaxWidth().padding(horizontal = edge)) {}
+                    val clock = (if (broad) Type.title else Type.label).copy(fontWeight = FontWeight.Medium)
+                    // The times and Full screen share the line under the bar, within reach of the thumb. The bar runs from edge to edge.
+                    Row(Modifier.fillMaxWidth().padding(start = edge, end = edge - 11.dp).offset(y = (-8).dp), verticalAlignment = Alignment.CenterVertically) {
+                        Digits(clockText(state.positionMs), clock, G.ink)
+                        if (state.durationMs > 0) { T("  /  ", clock, color = G.inkDim, maxLines = 1); Digits(clockText(state.durationMs), clock, G.inkDim) }
+                        Spacer(Modifier.weight(1f))
                         RoundButton(Icons.grow, "Full screen", 48.dp) { actions.lay(true) }
                     }
-                    val clock = (if (broad) Type.title else Type.label).copy(fontWeight = FontWeight.Medium)
-                    Row(Modifier.fillMaxWidth().padding(start = edge, end = edge + 37.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Digits(clockText(state.positionMs), clock, G.ink)
-                        Digits("-" + clockText((state.durationMs - state.positionMs).coerceAtLeast(0)), clock, G.inkDim)
-                    }
-                    if (!tight) Column(Modifier.padding(start = edge, end = edge, top = if (broad) 24.dp else if (roomy) 16.dp else 8.dp)) {
+                    if (!tight) Column(Modifier.padding(start = edge, end = edge, top = if (broad) 16.dp else if (roomy) 8.dp else 0.dp)) {
                         // With room, the film carries its own lettering, playing or not: nothing moves when it stops.
                         if (roomy && state.logo != null) Art(
                             state.logo, state.title, Modifier.widthIn(max = if (broad) 440.dp else 260.dp).fillMaxWidth().height(if (broad) 96.dp else 56.dp).semantics { contentDescription = state.title; heading() },
@@ -123,43 +124,21 @@ internal fun UprightPlayer(state: ChromeState, actions: ChromeActions, onPanel: 
                     if (slot != null) Box(Modifier.padding(horizontal = edge)) { slot() }
                     else if (!state.playing && !state.loading && state.faces.isNotEmpty()) FacesLine(state, Modifier.align(Alignment.CenterStart).padding(start = edge - 8.dp), onPanel)
                 }
-                Transport(state, actions, play = if (broad) 128.dp else if (tight) 68.dp else 88.dp, jump = if (broad) 112.dp else if (tight) 60.dp else 72.dp, arrow = if (broad) 76.dp else if (tight) 42.dp else 50.dp, gap = if (broad) 72.dp else 32.dp, Modifier)
-                // The most used stand in one row under the thumb, without plates. A second row holds the others where the page has the height for it, else they are one tap behind More. A tablet has room for all of them side by side.
-                val tools = barTools(state, actions, onPanel, extras = true).filter { it.text != "Lock" && it.text != "Upright" }
-                val two = !broad && high >= TWO_ROWS * LocalDensity.current.fontScale.coerceAtLeast(1f)
-                val (first, rest) = uprightTools(tools, broad, two)
+                Transport(state, actions, play = if (broad) 112.dp else if (tight) 68.dp else 84.dp, jump = if (broad) 112.dp else if (tight) 60.dp else 72.dp, arrow = if (broad) 76.dp else if (tight) 42.dp else 50.dp, gap = if (broad) 72.dp else 32.dp, Modifier, solid = true)
+                // One row of four under the thumb, without plates: the most used, then More with all the others and what each is set to.
+                val (first, rest) = uprightTools(barTools(state, actions, onPanel), soundTool(onPanel))
                 val each = Modifier.heightIn(min = if (broad) 96.dp else if (tight) 60.dp else 72.dp)
-                val tiles = ArrayList<@Composable (Modifier) -> Unit>()
-                first.forEach { t -> tiles += { m -> Tile(SHORT[t.text] ?: t.text, t.icon, m, t.label ?: t.text, t.lit, t.now, t.hold, t.run) } }
-                if (rest.isNotEmpty()) tiles += { m -> Tile("More", Icons.more, m, "More buttons", active = rest.any { it.lit }) { PanelFrom.rest = rest.map { it.text }; onPanel(ChromePanel.More) } }
-                // In one row the tile that names two things is the wider: cut to "Sound" it would hide the subtitles.
-                // Two rows are as long as each other, so the columns stand under one another; a gap at the end keeps them so.
-                val across = if (two && tiles.size > 4) (tiles.size + 1) / 2 else tiles.size.coerceAtLeast(1)
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    tiles.chunked(across).forEach { line ->
-                        Row(Modifier.fillMaxWidth().padding(horizontal = if (broad) edge else 16.dp), horizontalArrangement = Arrangement.spacedBy(if (broad) 12.dp else 8.dp)) {
-                            line.forEachIndexed { i, it -> it(each.weight(if (across == tiles.size && i == 0 && first.firstOrNull()?.text == BOTH) 1.4f else 1f)) }
-                            repeat(across - line.size) { Spacer(Modifier.weight(1f)) }
-                        }
-                    }
+                Row(Modifier.widthIn(max = 600.dp).fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    first.forEach { t -> Tile(t.short, t.icon, each.weight(1f), t.label ?: t.text, t.lit, t.hold, t.run) }
+                    Tile("More", Icons.more, each.weight(1f), "More buttons", active = rest.any { it.lit }) { PanelFrom.rest = rest.map { it.text }; onPanel(ChromePanel.More) }
                 }
             }
         }
     }
 }
 
-/** The words of a tool that are too long for a quarter of the page. */
-private val SHORT = mapOf("Small window" to "Window")
-private const val BOTH = "Sound and subtitles"
-
-/** The height under the picture from which a phone has room for two rows of tools and still an even beat over them. */
-private val TWO_ROWS = 496.dp
-
-/** What stands under the play button and what waits behind More: the first three and More on a phone, eight where it has room for [two] rows, all of them on a tablet. One alone is never put away. */
-internal fun uprightTools(all: List<Tool>, broad: Boolean, two: Boolean = false): Pair<List<Tool>, List<Tool>> {
-    val room = if (two) 8 else 4
-    return if (broad || all.size <= room) all to emptyList() else all.take(room - 1) to all.drop(room - 1)
-}
+/** What stands under the play button, and what waits behind More. The first says "Subtitles" alone here, so [sound] leads what waits. */
+internal fun uprightTools(all: List<Tool>, sound: Tool): Pair<List<Tool>, List<Tool>> = all.filter { it.first }.take(3).let { it to listOf(sound) + (all - it.toSet()) }
 
 /**
  * The page's four parts, one under the other: what plays, what comes and goes, the play button, the tools.
@@ -178,16 +157,16 @@ private object EvenBeat : Arrangement.Vertical {
     }
 }
 
-/** One thing to choose: its mark over its word. Where a choice is in force the word is that choice: "1080p", "1.5×". */
+/** One thing to choose: its mark over its word. */
 @Composable
-private fun Tile(word: String, icon: ImageVector, modifier: Modifier, label: String = word, active: Boolean = false, now: String? = null, hold: Pair<String, () -> Unit>? = null, onClick: () -> Unit) = Column(
+private fun Tile(word: String, icon: ImageVector, modifier: Modifier, label: String = word, active: Boolean = false, hold: Pair<String, () -> Unit>? = null, onClick: () -> Unit) = Column(
     modifier.clip(RoundedCornerShape(G.rCard)).combinedClickable(role = Role.Button, onLongClickLabel = hold?.first, onLongClick = hold?.second, onClick = onClick).semantics { contentDescription = label }.padding(vertical = 4.dp),
     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
 ) {
     Box(Modifier.height(28.dp), contentAlignment = Alignment.Center) {
         Icon(icon, null, Modifier.size(26.dp), tint = if (active) G.accent else G.ink)
     }
-    T(now ?: word, Type.caption, color = if (active) G.accent else G.inkDim, maxLines = 3, align = TextAlign.Center)
+    T(word, Type.caption, color = if (active) G.accent else G.inkDim, maxLines = 2, align = TextAlign.Center)
 }
 
 /** One of the picture's touches, told at the first tap on a film. It lies over the picture, stops nothing and goes by itself. */

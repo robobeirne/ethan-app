@@ -1,6 +1,7 @@
 package app.aurora.tv
 
 import androidx.compose.ui.test.onAllNodesWithText
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertFalse
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -173,11 +174,13 @@ class Screens2Test : ScreensBase() {
         graph.loadFeatures()
         show(Route.Main(Tab.Inbox)); settle(1500)
         rule.onAllNodesWithText("New episode of", substring = true)[0].assertExists()
-        // The count stands twice: on the page and on the profile row of the rail.
-        assertTrue(rule.onAllNodesWithText("2 unread").fetchSemanticsNodes().size == 2)
+        // The count stands twice: in words on the page, and as a number on the profile's row of the rail.
+        assertEquals(1, rule.onAllNodesWithText("2 unread").fetchSemanticsNodes().size)
+        assertTrue("the rail counts too", rule.onAllNodesWithText("2").fetchSemanticsNodes().isNotEmpty())
         snap("59-inbox")
         rule.onNodeWithText("Mark all as read").performClick(); settle(1200)
         assertTrue("a count outlived Mark all as read", rule.onAllNodesWithText("2 unread").fetchSemanticsNodes().isEmpty())
+        assertTrue("the rail still counts", rule.onAllNodesWithText("2").fetchSemanticsNodes().isEmpty())
     }
 
     /**

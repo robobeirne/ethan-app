@@ -4,6 +4,22 @@ Aurora grew out of a private family build. Versions up to 0.31.0 were released u
 
 ## Unreleased
 
+## 0.51.0
+
+Television
+- Another profile opens on its own Home, with something in focus. From the profile's page the app stayed on the page of the profile before, with nothing to press until Back.
+- A page that loads slowly takes the focus as soon as it is there.
+- The profile's row in the side menu is the name, with the unread count beside it. Coming Up and the Lounge stay behind it.
+- Search keeps the first result at the top, beside the keys, after every letter.
+
+Phone and tablet
+- The player has fewer buttons and one clear order. Beside the film: sound and subtitles, episodes, next, and a More button for the rest. Every line behind More says what it is set to. A film shows its chapters in place of Next.
+- Play and the two jumps stand on the film without dark discs. Held upright, play is the one filled button, and four marks stand in one even row under it on every phone and tablet.
+- The small window and the lock are plain marks at the top. A sleep timer or a changed speed comes out from behind More and shows itself.
+- Web subtitles stay clear of the buttons, and the height you choose for subtitles now moves them. Before, they lay at the foot of the picture whatever you chose.
+- The marks under Play on a title page stand centred over their words.
+- Search: the best answer stays right under the field when box sets or people come in later.
+
 ## 0.50.0
 
 A redesign of the television, phone and tablet apps, judged screen by screen against Netflix, Apple TV and Prime Video and then against a perfect ten. The rounds and their scores are in [docs/design-scores.md](docs/design-scores.md).

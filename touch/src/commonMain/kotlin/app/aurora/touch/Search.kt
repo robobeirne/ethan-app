@@ -268,12 +268,18 @@ fun SearchScreen(width: Int) {
     // The tiles arrive after the first rows. A list keeps its place when something comes in above, which
     // would leave them out of sight: until a finger has moved the list, it stays at its top.
     val list = rememberLazyListState()
-    LaunchedEffect(tiles.isNotEmpty(), recent.isNotEmpty()) { if (short(q) && !list.isScrollInProgress && list.firstVisibleItemIndex <= 6 && !moved.value) list.scrollToItem(0) }
+    LaunchedEffect(tiles.isNotEmpty(), recent.isNotEmpty()) { if (short(q) && !list.isScrollInProgress && list.firstVisibleItemIndex <= 6 && !moved.value) list.requestScrollToItem(0) }
     LaunchedEffect(list) { androidx.compose.runtime.snapshotFlow { list.isScrollInProgress }.collect { if (it) moved.value = true } }
     // From words to an empty field, or back, the page is another one: it stands at its top, where the recent searches and the genres are.
     val empty = short(q)
     val was = remember { mutableStateOf(empty) }
-    LaunchedEffect(empty) { if (was.value != empty) { was.value = empty; moved.value = false; if (empty) only = null; list.scrollToItem(0) } }
+    LaunchedEffect(empty) { if (was.value != empty) { was.value = empty; moved.value = false; if (empty) only = null; list.requestScrollToItem(0) } }
+    // So it is with every other letter: titles, people and box sets come in one after the other, some of them above what is in view.
+    // Until a finger moves the list the best answer stands at its top, under the field.
+    val word = remember { mutableStateOf(q) }
+    if (word.value != q) { word.value = q; moved.value = false }
+    val parts = listOf(results, boxSets, serverPeople, requestable, genres, only, answered)
+    androidx.compose.runtime.SideEffect { if (!short(q) && !moved.value && parts.isNotEmpty()) list.requestScrollToItem(0) }
 
     // A second tap on the tab goes to the top and puts the keyboard up.
     ToTop { list.animateScrollToItem(0); runCatching { field.requestFocus() }; keyboard?.show() }

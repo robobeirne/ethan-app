@@ -111,9 +111,11 @@ class SideRoundElevenTest : RoundElevenBase("side") {
 @Config(qualifiers = "w800dp-h1280dp-port-xhdpi", sdk = [34])
 class UprightRoundElevenTest : RoundElevenBase("upright") {
     private fun clears(tab: String, name: String) {
-        waitFor(tab); repeat(3) { Thread.sleep(100); rule.mainClock.advanceTimeBy(400); rule.waitForIdle() }; shot("head-${name.lowercase()}")
+        // The film arrives after the tabs: a busy machine measured the page before its Play stood there.
+        val start = (hasText("Play") or hasText("Resume")) and hasClickAction()
+        waitFor(hasText(tab) and hasClickAction()); waitFor(start); repeat(3) { Thread.sleep(100); rule.mainClock.advanceTimeBy(400); rule.waitForIdle() }; shot("head-${name.lowercase()}")
         val foot = boxes(hasText(tab) and hasClickAction()).first().bottom
-        val play = boxes((hasText("Play") or hasText("Resume")) and hasClickAction()).minOf { it.top }
+        val play = boxes(start).minOf { it.top }
         val dp = rule.activity.resources.displayMetrics.density
         // Between the tabs and Play stand the film's name on two lines, its facts and its story.
         assertTrue("$name: ${(play - foot) / dp} dp", (play - foot) / dp >= 200)

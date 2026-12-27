@@ -197,7 +197,9 @@ fun MainScreen(start: Tab) {
     var tab by rememberSaveable(start) { mutableStateOf(start) }
     // A tab picked from the rail on a list or title page.
     LaunchedEffect(nav.wantTab) { nav.wantTab?.let { tab = it; nav.wantTab = null } }
-    androidx.compose.runtime.SideEffect { nav.tab = tab }
+    // Another profile's main page can be on its way in over this one: the tab in view is then no longer this page's to say.
+    val mine = remember { nav.resets }
+    androidx.compose.runtime.SideEffect { if (nav.resets == mine) nav.tab = tab }
     var railOpen by remember { mutableStateOf(false) }
     val railFocus = remember { Tab.entries.associateWith { FocusRequester() } }
     val scope = rememberCoroutineScope()
@@ -215,9 +217,10 @@ fun MainScreen(start: Tab) {
     // A quick speed reading a few seconds after Home appears, so the first film on Auto can start in 4K.
     LaunchedEffect(graph.store.profile?.id, graph.demo) { if (!graph.demo) { delay(4_000); graph.testSpeed(false) } }
     // A page that sets no focus of its own still gets it, so the remote never lands nowhere.
-    LaunchedEffect(tab) {
-        delay(900)
-        if (!contentFocused && !railOpen) runCatching { contentFocus.requestFocus() }
+    // A page that loads slowly has nothing to press when it opens, so this goes on until something holds it.
+    val adrift = !contentFocused && !railOpen && FocusTrail.panels == 0
+    LaunchedEffect(tab, adrift) {
+        while (adrift) { delay(900); if (nav.resets == mine) runCatching { contentFocus.requestFocus() } }
     }
 
     // Every few hours the app looks for a newer version on GitHub. Each new version asks once, over
@@ -562,9 +565,8 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, gate: RailGa
         val you = !graph.kids
         val unread = if (you && graph.features.notifications) graph.unread else 0
         val onYou = you && current.rail == Tab.You
-        val under = when { !you -> "Switch profile"; unread > 0 -> "$unread unread"; else -> "Coming Up, the Lounge" }
-        // The whole of what stands behind the face, for the ear.
-        val behind = if (!you) under else (if (unread > 0) "$unread unread. " else "") + "Notifications, Coming Up and the Lounge"
+        // The whole of what stands behind the face, for the ear. The eye gets the name: the page itself says the rest.
+        val behind = if (!you) "Switch profile" else (if (unread > 0) "$unread unread. " else "") + "Notifications, Coming Up and the Lounge"
         // Both doors out of Kids mode, this one and Settings at the foot, wait behind a sum only a grown-up answers at a glance.
         var asking by remember { mutableStateOf<Route?>(null) }
         asking?.let { to -> GrownUpDoor({ asking = null }) { asking = null; nav.go(to) } }
@@ -577,19 +579,21 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, gate: RailGa
                 Box {
                     app.aurora.tv.ui.components.Avatar(p, 28.dp)
                     // Unread notifications show on the face, where the bell used to stand.
-                    // Beside the name the words say it: the number is for the rail when it is shut.
+                    // With the menu open the number stands after the name, clear of its letters.
                     if (unread > 0 && labels < 0.5f) Box(Modifier.align(Alignment.TopEnd).offset(x = 12.dp, y = (-8).dp).defaultMinSize(minWidth = 20.dp).height(20.dp).background(G.ground, CircleShape).padding(2.dp).background(G.ink, CircleShape).padding(horizontal = 2.dp), contentAlignment = Alignment.Center) {
                         T(if (unread > 9) "9+" else "$unread", Type.caption, Modifier.wrapContentSize(unbounded = true), color = G.ground, weight = FontWeight.Bold, maxLines = 1)
                     }
                 }
                 Gap(w = 12.dp)
                 Column(Modifier.alpha(labels)) {
-                    T(p?.name ?: "Profile", Type.label, color = if (f) G.onFocus else G.ink, weight = if (onYou) FontWeight.Bold else null, maxLines = 1)
-                    if (f && you) Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.menuKey, 14.dp, G.onFocusDim); Gap(w = 4.dp); T("Switch profile", Type.caption, color = G.onFocusDim, maxLines = 1) }
-                    else Row {
-                        T(under, Type.caption, color = if (f) G.onFocusDim else G.muted, maxLines = 1)
-                        if (unread > 0) T(", Coming Up", Type.caption, color = if (f) G.onFocusDim else G.muted, maxLines = 1)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        T(p?.name ?: "Profile", Type.label, Modifier.weight(1f, fill = false), color = if (f) G.onFocus else G.ink, weight = if (onYou) FontWeight.Bold else null, maxLines = 1)
+                        if (unread > 0) Box(Modifier.padding(start = 8.dp).defaultMinSize(minWidth = 16.dp).height(16.dp).background(if (f) G.onFocus else G.ink, CircleShape).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
+                            T(if (unread > 9) "9+" else "$unread", Type.caption, Modifier.wrapContentSize(unbounded = true), color = if (f) G.focus else G.ground, weight = FontWeight.Bold, maxLines = 1)
+                        }
                     }
+                    if (f && you) Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.menuKey, 14.dp, G.onFocusDim); Gap(w = 4.dp); T("Switch profile", Type.caption, color = G.onFocusDim, maxLines = 1) }
+                    else if (!you) T("Switch profile", Type.caption, color = if (f) G.onFocusDim else G.muted, maxLines = 1)
                 }
             }
         }

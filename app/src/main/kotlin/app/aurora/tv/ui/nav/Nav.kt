@@ -808,13 +808,16 @@ fun NavHost(nav: Navigator, content: @Composable (Route) -> Unit) {
     val seen = remember { intArrayOf(nav.resets) }
     if (seen[0] != nav.resets) {
         seen[0] = nav.resets
-        (keys - nav.here).forEach { holder.removeState(it) }
+        keys.forEach { holder.removeState(it) }
         keys.clear()
     }
+    // A page is known by its name and by the start it belongs to. From the main page to the main page of another profile the name
+    // is the same: known by that alone it stayed as it was, on the tab of the one before, with nothing left under the focus.
+    fun kept(id: String) = "$id@${nav.resets}"
     AnimatedContent(
-        targetState = nav.here to nav.current,
+        targetState = kept(nav.here) to nav.current,
         contentKey = { it.first },
-        transitionSpec = { Lift.spec(Lift.turn(initialState.first, targetState.first, nav.ids.toHashSet()), depth = nav.stack.size, back = back) },
+        transitionSpec = { Lift.spec(Lift.turn(initialState.first.substringBeforeLast('@'), targetState.first.substringBeforeLast('@'), nav.ids.toHashSet()), depth = nav.stack.size, back = back) },
         label = "nav",
     ) { (id, route) ->
         holder.SaveableStateProvider(id) {
@@ -843,7 +846,7 @@ fun NavHost(nav: Navigator, content: @Composable (Route) -> Unit) {
         if (nav.settling) { repeat(SETTLE_FRAMES) { androidx.compose.runtime.withFrameNanos { } }; nav.settling = false }
     }
     // Drop saved state for pages that left the stack, so memory stays flat on long sessions.
-    val live = nav.ids.toSet()
+    val live = nav.ids.map(::kept).toSet()
     (keys - live).forEach { holder.removeState(it) }
     keys.clear(); keys += live
 }

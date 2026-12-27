@@ -59,8 +59,7 @@ class RoundSevenUseTest : UseBase() {
 
     @Test fun theOpenMenuNamesWhatStandsBehindTheFace() {
         show(Route.Main()); settle(1500); keys(listOf(L), 1200); snap("r7-menu")
-        assertTrue("${all()}", has("Coming Up"))
-        assertTrue("and all of it for the ear", has("Notifications, Coming Up and the Lounge"))
+        assertTrue("all of it for the ear", has("Notifications, Coming Up and the Lounge"))
     }
 
     @Test fun homeNamesItsButtonsAndTheWayToCategories() {

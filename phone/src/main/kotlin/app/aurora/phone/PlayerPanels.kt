@@ -309,13 +309,13 @@ private fun PanelBody(
         ChromePanel.Find -> FindPanel(desk, done)
         ChromePanel.Cast -> CastPanel(state.faces, desk, done)
         ChromePanel.More -> Column(Modifier.rolls()) {
-            barTools(state, actions, onPanel, extras = true).filter { it.text in PanelFrom.rest }.forEach { t -> MoreRow(t) { t.run(); if (t.text in STRAIGHT) done() } }
+            (listOf(soundTool(onPanel)) + barTools(state, actions, onPanel)).filter { it.text in PanelFrom.rest }.forEach { t -> MoreRow(t) { t.run(); if (t.text in STRAIGHT) done() } }
         }
     }
 }
 
 /** What acts at once from behind More; the others open a page of their own in the same place. */
-private val STRAIGHT = setOf("Next", "Small window", "Lock", "Upright")
+private val STRAIGHT = setOf("Next")
 
 @Composable
 private fun MoreRow(t: Tool, onTap: () -> Unit) = Row(
@@ -324,7 +324,7 @@ private fun MoreRow(t: Tool, onTap: () -> Unit) = Row(
 ) {
     Icon(t.icon, null, Modifier.size(24.dp), tint = if (t.lit) G.accent else G.ink)
     T(t.text, Type.title, Modifier.weight(1f), color = G.ink, maxLines = 1)
-    t.now?.let { T(it, Type.meta, color = G.inkDim, maxLines = 1) }
+    t.now?.let { T(it, Type.meta, color = if (t.lit) G.accent else G.inkDim, maxLines = 1) }
 }
 
 private fun canSwitch(l: List<TrackChoice>) = l.any { it.label != OFF }

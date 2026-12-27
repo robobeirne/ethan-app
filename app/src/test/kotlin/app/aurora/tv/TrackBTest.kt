@@ -330,7 +330,7 @@ class TrackBTest {
         val words = rule.onAllNodesWithText("Categories").fetchSemanticsNodes().map { it.boundsInRoot.left }
         val menu = rule.onAllNodesWithText("International").fetchSemanticsNodes().maxOf { it.boundsInRoot.right }
         assertTrue("Categories left the rail: $words, the menu ends at $menu", words.isNotEmpty() && words.all { it > menu })
-        assertTrue("the profile's row says what waits behind it: ${focusedLabel()}", has("unread") || has("Coming Up"))
+        assertTrue("the profile's row says for the ear what waits behind it: ${focusedLabel()}", rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Coming Up", substring = true)).fetchSemanticsNodes().isNotEmpty())
         snap("221-rail-six")
     }
 
