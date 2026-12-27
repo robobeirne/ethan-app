@@ -615,7 +615,7 @@ private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null,
             }
             "mdblist" -> {
                 val set = Prefs.mdbKey.isNotEmpty()
-                add(SRow.Go(MDB_KEY, "Eleven sites' scores on title pages, with a free key of your own. MDBList allows a free key 1,000 titles a day. This device asks it for each title page you open and keeps the answer for a week. For Japanese series it also asks AniList. Neither learns who you are on Silo.",
+                add(SRow.Go(MDB_KEY, "Eleven sites' scores on title pages, with a free key of your own. With it you also sort and filter by any of them. MDBList allows a free key 1,000 requests a day. This device asks for each title page you open, and for a hundred titles at once in a list, and keeps the answers for a week. For Japanese series it also asks AniList. Neither learns who you are on Silo.",
                     if (set) "Set" else "Not set") { scoreKey = true })
                 add(SRow.Head("Scores shown"))
                 val chosen = app.aurora.silo.ScoreSource.chosen(Prefs.scoreSources.takeIf { it != "all" })

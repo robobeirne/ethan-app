@@ -81,6 +81,7 @@ object OwnRows {
             f.minImdb?.let { "with IMDb ${if (it % 1.0 == 0.0) it.toInt().toString() else it.toString()} and up" },
             f.tmdb?.substringBefore('-')?.toDoubleOrNull()?.let { "with TMDB ${if (it % 1.0 == 0.0) it.toInt().toString() else it.toString()} and up" },
             f.critics?.substringBefore('-')?.toIntOrNull()?.let { "with a Tomatometer of $it% and up" },
+            f.scores?.let { "with " + app.aurora.silo.ScoreRules.of(it).words },
             library?.takeIf { f.libraryId != null }?.let { "in $it" },
             "A to Z".takeIf { f.sort == "title" },
         )

@@ -1489,8 +1489,10 @@ private fun LibraryGrid(kind: String, onBack: () -> Unit, header: (@Composable (
     val word = if (kind == "movies") "Films" else "Series"
     val type = if (kind == "movies") "movie" else "series"
     val scores = rememberScoreSorts(type)
-    val sorts = withScores(gridSorts(kind), scores)
-    var sort by rememberSaveable(kind) { mutableStateOf((if (kind == "movies") s.filmsSort else s.seriesSort).takeIf { v -> gridSorts(kind).any { it.first == v } } ?: sorts.first().first) }
+    val more = moreScoreSorts(scores)
+    val sorts = withScores(gridSorts(kind), scores) + more
+    var readSoFar by remember { mutableStateOf(0) }
+    var sort by rememberSaveable(kind) { mutableStateOf((if (kind == "movies") s.filmsSort else s.seriesSort).takeIf { v -> (gridSorts(kind) + more).any { it.first == v } } ?: sorts.first().first) }
     var flip by rememberSaveable(kind) { mutableStateOf(false) }
     // A score sort the server turns out to lack falls back to the first sort.
     // Only once the check is done, so a saved Tomatometer sort isn't lost while it runs.
@@ -1506,7 +1508,8 @@ private fun LibraryGrid(kind: String, onBack: () -> Unit, header: (@Composable (
     val byTitle = sort == "title"
     val letters = rememberLoader(Triple(kind, byTitle to flip, graph.demo to graph.settings.foreignApart)) { if (byTitle) graph.catalog.letters(gridQuery(kind, "title", flip, graph.settings.foreignApart)) else emptyList() }.load.let { (it as? Load.Ready)?.value }
     val loader = rememberLoader(Triple(kind, sort to flip, Triple(graph.demo, jump?.position, graph.settings.foreignApart))) {
-        graph.catalog.query(gridQuery(kind, sort, flip, graph.settings.foreignApart).copy(seek = jump?.position))
+        readSoFar = 0
+        graph.titles(gridQuery(kind, sort, flip, graph.settings.foreignApart).copy(seek = jump?.position)) { readSoFar = it }
     }
     val scope = rememberCoroutineScope()
     // Shuffle a whole library: Silo picks, and nothing repeats until everything has played.
@@ -1540,11 +1543,16 @@ private fun LibraryGrid(kind: String, onBack: () -> Unit, header: (@Composable (
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (val l = loader.load) {
-                Load.Loading -> Centered { Spinner(36.dp) }
+                Load.Loading -> Centered {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Spinner(36.dp)
+                        if (readSoFar > 0) { Gap(h = 16.dp); T("Reading scores: ${titlesLabel(readSoFar)} so far", Type.meta) }
+                    }
+                }
                 is Load.Failed -> Centered { ErrorPanel(l.error, loader::retry) }
                 is Load.Ready -> Row(Modifier.fillMaxSize()) {
                     val paged = rememberPaged("grid|$kind|$sort|$flip|${graph.settings.foreignApart}|${jump?.position ?: 0}", l.value) { c -> graph.catalog.query(gridQuery(kind, sort, flip, graph.settings.foreignApart).copy(cursor = c)) }
-                    PosterGrid(null, paged.items, loader::retry, Modifier.weight(1f), topPad = 0.dp, firstFocus = gridFirst, caption = { gridCaption(it, sort) }, onNearEnd = paged::more, more = paged,
+                    PosterGrid(null, paged.items, loader::retry, Modifier.weight(1f), topPad = 0.dp, firstFocus = gridFirst, caption = { app.aurora.silo.scoreLine(it, gridQuery(kind, sort)) ?: gridCaption(it, sort) }, onNearEnd = paged::more, more = paged,
                         total = (l.value.total ?: 0), before = jump?.position ?: 0)
                     if (!letters.isNullOrEmpty()) LetterRail(letters, current = jump?.letter ?: letters.first().letter) { picked ->
                         jump = picked.takeIf { it.position > 0 }
@@ -1592,7 +1600,7 @@ internal fun LetterRail(letters: List<Letter>, current: String?, enter: FocusReq
 }
 
 private fun gridQuery(kind: String, sort: String, flip: Boolean = false, foreignApart: Boolean = false) =
-    CatalogQuery(type = if (kind == "movies") "movie" else "series", sort = sort, desc = sortDescending(sort, flip), limit = GRID_PAGE).englishOnly(foreignApart)
+    CatalogQuery(type = if (kind == "movies") "movie" else "series", sort = sort, desc = sortDescending(sort, flip), limit = GRID_PAGE, scoreSort = app.aurora.silo.scoreSortOf(sort)).englishOnly(foreignApart)
 
 /**
  * Grids show Silo's first 100 titles as soon as they arrive and fetch the next 100 straight away,

@@ -42,6 +42,7 @@ import app.aurora.silo.lounge.NextFilm
 import app.aurora.tv.Graph
 import app.aurora.tv.LocalGraph
 import app.aurora.tv.OwnRow
+import app.aurora.silo.siloField
 import app.aurora.tv.OwnRows
 import app.aurora.tv.Settings
 import app.aurora.tv.ui.components.Art
@@ -124,11 +125,11 @@ suspend fun loadOwnRows(graph: Graph, saved: String): List<HomeSection> = corout
     rows.mapIndexed { i, r ->
         async {
             runCatching {
-                val page = graph.catalog.query(r.filter.toQuery(graph.settings.foreignApart).copy(limit = OwnRows.SHOWN))
+                val page = graph.titles(r.filter.toQuery(graph.settings.foreignApart).copy(limit = OwnRows.SHOWN))
                 HomeSection(
                     id = OwnRows.ID + i, title = r.title(libs.firstOrNull { it.id == r.filter.libraryId }?.name),
-                    sectionType = if (r.posters) OwnRows.TYPE_POSTERS else OwnRows.TYPE, items = page.items,
-                    hasMore = page.page?.hasMore == true, totalCount = page.total ?: 0,
+                    sectionType = if (r.posters) OwnRows.TYPE_POSTERS else OwnRows.TYPE, items = page.items.take(OwnRows.SHOWN),
+                    hasMore = page.items.size > OwnRows.SHOWN || page.page?.hasMore == true, totalCount = page.total ?: 0,
                 )
             }.getOrNull()
         }
@@ -205,11 +206,12 @@ fun rowScoreFloors(f: BrowseFilter, coverage: ScoreCoverage?, sorts: Set<String>
     if ("rating_tmdb" in chips) listOf("6.0", "7.0", "8.0").forEach { add("tmdb:$it" to "TMDB ${it.substringBefore('.')} and up") }
     if ("rating_rt_critic" in chips) listOf("60", "75", "90").forEach { add("rt:$it" to "Tomatometer $it% and up") }
     val now = rowScoreKey(f)
-    if (now.isNotEmpty() && none { it.first == now }) add(now to rowScoreLabel(f))
+    if (now.isNotEmpty() && now != "rules" && none { it.first == now }) add(now to rowScoreLabel(f))
 }
 
 /** The floor [f] holds, as [rowScoreFloors] keys it. Empty for none. */
 fun rowScoreKey(f: BrowseFilter): String = when {
+    f.scores != null -> "rules"
     f.minImdb != null -> "imdb:${f.minImdb}"
     f.tmdb != null -> "tmdb:${f.tmdb.substringBefore('-')}"
     f.critics != null -> "rt:${f.critics.substringBefore('-')}"
@@ -217,6 +219,7 @@ fun rowScoreKey(f: BrowseFilter): String = when {
 }
 
 fun rowScoreLabel(f: BrowseFilter): String = when {
+    f.scores != null -> f.scoreRules().let { if (it.size == 1) it.words else "${it.size} score rules" }
     f.minImdb != null -> scoreLabel(f.minImdb, null)
     f.tmdb != null -> tmdbLabel(f.tmdb)
     f.critics != null -> pctLabel("Tomatometer", f.critics)
@@ -258,12 +261,18 @@ fun RowMakerScreen(index: Int) {
     val genres = (facets.load as? Load.Ready)?.value?.genres.orEmpty()
     val library = libs.firstOrNull { it.id == f.libraryId }?.name
     val name = OwnRow(existing?.name.orEmpty(), f, posters).title(library)
-    val preview = rememberLoader(f.encode() to graph.demo) { graph.catalog.query(f.toQuery(settings.foreignApart).copy(limit = 6)) }
+    val preview = rememberLoader(Triple(f.encode(), graph.demo, settings.mdbKey)) { graph.titles(f.toQuery(settings.foreignApart).copy(limit = 6)) }
     val coverage = rememberScoreCoverage(f.type)
-    val floors = rowScoreFloors(f, coverage, rememberScoreSorts(f.type))
+    val held = rememberScoreSorts(f.type)
+    val floors = rowScoreFloors(f, coverage, held) + ("rules" to "Combine scores…")
+    var rulesOpen by remember { mutableStateOf(false) }
     val coverageNote = f.scoreField?.let { coverage?.note(it, f.type) }
     // "Top rated" by TMDB joins the orders where IMDb scores are thin, or the row already uses it.
-    val orders = OwnRows.sorts + if (f.sort == "rating_tmdb" || (coverage != null && !coverage.full("rating_imdb") && !coverage.none("rating_tmdb"))) listOf("rating_tmdb" to "Top rated on TMDB") else emptyList()
+    val orders = OwnRows.sorts + (if (f.sort == "rating_tmdb" || (coverage != null && !coverage.full("rating_imdb") && !coverage.none("rating_tmdb"))) listOf("rating_tmdb" to "Top rated on TMDB") else emptyList()) + moreScoreSorts(held).map { (k, n) -> k to "Top rated on $n" }
+    if (rulesOpen) {
+        app.aurora.tv.ui.theme.SkyBox { ScoreRulesPage(f.scoreRules(), app.aurora.silo.ScoreSource.entries.filter { it.siloField in scoreChips(f, coverage, held) }, onDone = { rulesOpen = false; f = f.withRules(it) }) { rulesOpen = false } }
+        return
+    }
 
     app.aurora.tv.ui.theme.SkyBox {
         Row(Modifier.padding(start = G.contentX - 16.dp, top = G.safeTop + 8.dp, end = G.safeX)) {
@@ -307,10 +316,11 @@ fun RowMakerScreen(index: Int) {
                     is Load.Failed -> T("Couldn’t reach your server to try these rules.", Type.meta)
                     is Load.Ready -> {
                         val total = l.value.total ?: l.value.items.size
+                        val open = l.value.total == null && l.value.page?.hasMore == true
                         if (coverageNote != null) { T(coverageNote, Type.meta, Modifier.width(380.dp), color = G.fair, maxLines = 3); Gap(h = 4.dp) }
                         if (l.value.items.isEmpty()) T("Nothing matches. Loosen a rule.", Type.meta, color = G.fair)
                         else {
-                            T(titlesLabel(total) + if (total > OwnRows.SHOWN) ". The row shows $SEE_ALL_AFTER, then a See all tile." else "", Type.meta)
+                            T((if (open) "$total titles and more" else titlesLabel(total)) + if (open || total > OwnRows.SHOWN) ". The row shows $SEE_ALL_AFTER, then a See all tile." else "", Type.meta)
                             Gap(h = 12.dp)
                             l.value.items.take(if (posters) 6 else 4).chunked(if (posters) 3 else 2).forEach { line ->
                                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -348,7 +358,7 @@ fun RowMakerScreen(index: Int) {
                 "genre" -> f = f.copy(genre = v.ifEmpty { null })
                 "watched" -> f = f.copy(watched = v)
                 "decade" -> f = f.copy(decade = v.toIntOrNull())
-                "score" -> f = withRowScore(f, v)
+                "score" -> if (v == "rules") rulesOpen = true else f = withRowScore(f, v)
                 "sort" -> f = f.copy(sort = v, flip = false)
                 "cards" -> posters = v == "posters"
             }

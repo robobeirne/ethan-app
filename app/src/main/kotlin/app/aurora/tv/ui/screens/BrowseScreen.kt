@@ -29,6 +29,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.unit.dp
 import app.aurora.silo.CatalogQuery
+import app.aurora.silo.needsScoreKey
+import app.aurora.silo.scoredHere
+import app.aurora.silo.siloField
 import app.aurora.silo.Facets
 import app.aurora.silo.Item
 import app.aurora.silo.Letter
@@ -103,7 +106,7 @@ fun BrowseFilter.toQuery(foreignApart: Boolean = false): CatalogQuery {
     return CatalogQuery(
         type = type ?: "video", rules = rules, sort = sort, desc = sortDescending(sort, flip), limit = GRID_PAGE, libraryId = libraryId,
         anyOf = any + if (foreignApart && !namesPlace) app.aurora.silo.discover.ListQueries.englishGroups else emptyList(),
-        kidsShelf = kids != null,
+        kidsShelf = kids != null, scores = app.aurora.silo.ScoreRules.of(scores), scoreSort = app.aurora.silo.scoreSortOf(sort),
     )
 }
 
@@ -197,8 +200,15 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
     var jump by rememberSaveable(f.encode()) { mutableStateOf<Letter?>(null) }
     val gridFirst = remember { FocusRequester() }
     androidx.activity.compose.BackHandler(enabled = jump != null && FocusTrail.panels == 0) { jump = null }
-    val letters = if (f.sort == "title") rememberLoader(f.encode() to graph.demo) { graph.catalog.letters(f.toQuery(graph.settings.foreignApart)) }.load.let { (it as? Load.Ready)?.value } else null
-    val results = rememberLoader(Triple(f.encode(), graph.demo, jump?.position)) { graph.catalog.query(f.toQuery(graph.settings.foreignApart).copy(seek = jump?.position)) }
+    val letters = if (f.sort == "title" && f.scores == null) rememberLoader(f.encode() to graph.demo) { graph.catalog.letters(f.toQuery(graph.settings.foreignApart)) }.load.let { (it as? Load.Ready)?.value } else null
+    val asked = f.toQuery(graph.settings.foreignApart)
+    val hasKey = graph.settings.mdbKey.isNotBlank()
+    // The app picks or orders the titles itself: there is no letter to jump to, and no count before the last page.
+    val here = asked.scoredHere(graph.settings.mdbKey)
+    var readSoFar by remember { mutableStateOf(0) }
+    var rulesOpen by rememberSaveable { mutableStateOf(false) }
+    var keyPage by remember { mutableStateOf(false) }
+    val results = rememberLoader(Triple(f.encode() to hasKey, graph.demo, jump?.position)) { readSoFar = 0; graph.titles(f.toQuery(graph.settings.foreignApart).copy(seek = jump?.position)) { readSoFar = it } }
     val firstChip = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
     fun update(n: BrowseFilter) { f = n; if (persist) graph.settings.browseFilter = n.encode() }
@@ -212,7 +222,8 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
     val fx = (facets.load as? Load.Ready<Facets>)?.value ?: Facets()
     // Score sorts the server can't fill are left out: a Tomatometer sort with no scores is just A to Z.
     val scores = rememberScoreSorts(f.type?.takeIf { it != "video" })
-    val sorts = withScores(SORTS, scores)
+    val sorts = withScores(SORTS, scores) + moreScoreSorts(scores)
+    val rules = f.scoreRules()
     // How many titles carry each score: decides which score chips show and what the page says about them.
     val coverage = rememberScoreCoverage(f.type?.takeIf { it != "video" })
     val scoreChips = scoreChips(f, coverage, scores)
@@ -220,9 +231,15 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
     val shownScore = f.sort.takeIf { it in SCORE_SORTS } ?: f.scoreField
     val coverageNote = f.scoreField?.let { coverage?.note(it, f.type) }
     // A saved or linked sort the server can't fill (Tomatometer with no scores) would quietly sort A to Z.
-    LaunchedEffect(scores, f.sort) { if (scores != null && sorts.none { it.first == f.sort }) update(f.copy(sort = "added_at", flip = false)) }
+    LaunchedEffect(scores, f.sort, hasKey) { if (scores != null && sorts.none { it.first == f.sort }) update(f.copy(sort = "added_at", flip = false)) }
     val heading = f.title ?: when (f.type) { "movie" -> f.genre?.let { "$it Films" } ?: "Films"; "series" -> f.genre?.let { "$it Series" } ?: "Series"; else -> f.genre ?: "Browse" }
-    val count = (results.load as? Load.Ready)?.value?.let { it.total ?: it.items.size }
+    val count = (results.load as? Load.Ready)?.value?.let { it.total ?: it.items.size.takeIf { _ -> it.page?.hasMore != true } }
+    val trouble = scoreTrouble(asked)
+    val keyless = asked.needsScoreKey && !hasKey
+    if (rulesOpen) {
+        ScoreRulesPage(rules, app.aurora.silo.ScoreSource.entries.filter { it.siloField in scoreChips(f, coverage, scores) }, onDone = { rulesOpen = false; update(f.withRules(it)) }) { rulesOpen = false }
+        return
+    }
 
     Box(Modifier.fillMaxSize()) {
         val along = rememberScrollState()
@@ -239,10 +256,13 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
             Chip(f.decade?.let { "${it}s" } ?: "Any year", f.decade != null, Icons.chevronDown) { open = "decade" }
             Chip(f.language?.let(::languageName) ?: f.country?.let(::countryName) ?: "Any language", f.language != null || f.country != null, Icons.chevronDown) { open = "language" }
             // A score chip shows only where the server holds that score, or a filter on it is already set.
+            if (f.scores != null) Chip(if (rules.size == 1) rules.words else "${rules.size} score rules", true, Icons.chevronDown) { rulesOpen = true } else {
             if ("rating_imdb" in scoreChips) Chip(scoreLabel(f.minImdb, f.maxImdb), f.minImdb != null || f.maxImdb != null, Icons.chevronDown) { open = "score" }
             if ("rating_tmdb" in scoreChips) Chip(tmdbLabel(f.tmdb), f.tmdb != null, Icons.chevronDown) { open = "tmdb" }
             if ("rating_rt_critic" in scoreChips) Chip(pctLabel("Tomatometer", f.critics), f.critics != null, Icons.chevronDown) { open = "critics" }
             if ("rating_rt_audience" in scoreChips) Chip(pctLabel("Audience", f.audience), f.audience != null, Icons.chevronDown) { open = "audience" }
+            Chip("Combine scores", icon = Icons.chevronDown) { rulesOpen = true }
+            }
             Chip(when (f.watched) { "unwatched" -> "Not watched"; "watched" -> "Watched"; "inprogress" -> "In progress"; else -> "Watched or not" }, f.watched != "all", Icons.chevronDown) { open = "watched" }
             if (f.activeCount > 0) Chip("Clear", false, Icons.close) { clear() }
         }
@@ -250,24 +270,32 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
         Column(Modifier.fillMaxSize().padding(top = G.safeTop + 8.dp)) {
             Row(Modifier.padding(start = G.contentX, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
                 T(heading, Type.page)
-                if (count != null) { Gap(w = 12.dp); T(titlesLabel(count) + (jump?.let { ", from ${it.letter}" } ?: ""), Type.meta, Modifier.padding(bottom = 4.dp)) }
+                if (count != null && !keyless) { Gap(w = 12.dp); T(titlesLabel(count) + (jump?.let { ", from ${it.letter}" } ?: ""), Type.meta, Modifier.padding(bottom = 4.dp)) }
             }
             Row(
                 Modifier.fillMaxWidth().fadesOn(along).horizontalScroll(along).padding(start = G.contentX, end = G.safeX, bottom = 8.dp).focusGroup(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) { chips() }
             // A score filter on a server where few titles have that score: say so, in figures.
-            if (coverageNote != null) T(coverageNote, Type.meta, Modifier.padding(start = G.contentX, end = G.safeX, bottom = 4.dp), color = G.fair, maxLines = 2)
+            if (f.scores != null) T(rules.words + ".", Type.meta, Modifier.padding(start = G.contentX, end = G.safeX, bottom = 4.dp), color = G.ink, maxLines = 2)
+            if (trouble != null) T(trouble, Type.meta, Modifier.padding(start = G.contentX, end = G.safeX, bottom = 4.dp), color = G.fair, maxLines = 2)
+            if (coverageNote != null && !here) T(coverageNote, Type.meta, Modifier.padding(start = G.contentX, end = G.safeX, bottom = 4.dp), color = G.fair, maxLines = 2)
             Box(Modifier.weight(1f)) {
                 when (val l = results.load) {
-                    Load.Loading -> Box(Modifier.padding(start = G.contentX, top = 32.dp)) { Spinner(28.dp) }
+                    Load.Loading -> Row(Modifier.padding(start = G.contentX, top = 32.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Spinner(28.dp)
+                        // A sort by a score needs every title's score first. The first time this takes a while, and the page says how far it is.
+                        if (asked.scoreSort != null && here) { Gap(w = 16.dp); T(if (readSoFar > 0) "Reading scores: ${titlesLabel(readSoFar)} so far" else "Reading scores", Type.meta) }
+                    }
                     is Load.Failed -> Centered { ErrorPanel(l.error, results::retry) }
-                    is Load.Ready -> if (l.value.items.isEmpty()) {
+                    is Load.Ready -> if (keyless) {
+                        app.aurora.tv.ui.components.EmptyPage("These scores need your MDBList key", "Your server does not keep them. The key is your own, and free.", Icons.funnel, "Set the key", Modifier.padding(start = G.contentX, top = 16.dp), grab = false) { keyPage = true }
+                    } else if (l.value.items.isEmpty()) {
                         app.aurora.tv.ui.components.EmptyPage("Nothing matches", if (coverageNote != null) "Try another score, or start afresh." else "Loosen a filter, or start afresh.", Icons.funnel,
                             if (f.activeCount > 0) "Clear filters" else "Go back", Modifier.padding(start = G.contentX, top = 16.dp), grab = false) { if (f.activeCount > 0) clear() else nav.back() }
                     } else Row(Modifier.fillMaxSize()) {
-                        val paged = rememberPaged("browse|${f.encode()}|${jump?.position ?: 0}", l.value) { c -> graph.catalog.query(f.toQuery(graph.settings.foreignApart).copy(cursor = c)) }
-                        PosterGrid(null, paged.items, results::retry, Modifier.weight(1f), topPad = 0.dp, firstFocus = gridFirst, caption = shownScore?.let { field -> { item: Item -> scoreCaption(item, field) } }, onNearEnd = paged::more)
+                        val paged = rememberPaged("browse|${f.encode()}|$hasKey|${jump?.position ?: 0}", l.value) { c -> graph.titles(asked.copy(cursor = c)) }
+                        PosterGrid(null, paged.items, results::retry, Modifier.weight(1f), topPad = 0.dp, firstFocus = gridFirst, caption = if (asked.scoreSort != null || f.scores != null) { item: Item -> app.aurora.silo.scoreLine(item, asked) } else shownScore?.let { field -> { item: Item -> scoreCaption(item, field) } }, onNearEnd = paged::more)
                         if (!letters.isNullOrEmpty()) LetterRail(letters, jump?.letter) { picked -> jump = picked.takeIf { it.position > 0 } }
                         if (jump != null) LaunchedEffect(jump) { gridFirst.focusSoon() }
                     }
@@ -312,6 +340,7 @@ fun BrowsePage(initial: BrowseFilter, persist: Boolean) {
             })
         }) { if (chained) chained = false else open = null }
     }
+    if (keyPage) ScoreKeyDialog { keyPage = false }
     LaunchedEffect(Unit) { firstChip.focusSoon() }
 }
 

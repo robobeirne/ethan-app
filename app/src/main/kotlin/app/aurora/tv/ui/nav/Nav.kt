@@ -167,10 +167,12 @@ data class BrowseFilter(
     val audience: String? = null,
     /** TMDB score range as "from-to" on TMDB's 0 to 10 scale, either end open: "7.0-", "-6.0". */
     val tmdb: String? = null,
+    /** Score rules joined by "and" and "or", as ScoreRules saves them. They stand in place of every range above. */
+    val scores: String? = null,
 ) {
-    fun encode(): String = listOf(type, genre, decade, country, language, minImdb, watched, sort, title, libraryId, preset, maxImdb, if (flip) "1" else "", critics, audience, tmdb).joinToString("\u001f") { it?.toString() ?: "" }
+    fun encode(): String = listOf(type, genre, decade, country, language, minImdb, watched, sort, title, libraryId, preset, maxImdb, if (flip) "1" else "", critics, audience, tmdb, scores).joinToString("\u001f") { it?.toString() ?: "" }
 
-    val activeCount: Int get() = listOfNotNull(genre, decade, country, language, minImdb ?: maxImdb, critics, audience, tmdb).size + if (watched != "all") 1 else 0
+    val activeCount: Int get() = listOfNotNull(genre, decade, country, language, minImdb ?: maxImdb, critics, audience, tmdb, scores).size + if (watched != "all") 1 else 0
 
     /** The score a filter on this page is about, as Silo's field: the first range set, IMDb leading. */
     val scoreField: String? get() = when {
@@ -182,7 +184,7 @@ data class BrowseFilter(
     }
 
     /** This filter with every score range taken off. */
-    fun withoutScores() = copy(minImdb = null, maxImdb = null, critics = null, audience = null, tmdb = null)
+    fun withoutScores() = copy(minImdb = null, maxImdb = null, critics = null, audience = null, tmdb = null, scores = null)
 
     companion object {
         fun decode(s: String): BrowseFilter? = runCatching {
@@ -191,7 +193,7 @@ data class BrowseFilter(
             BrowseFilter(p[0].ifEmpty { null }, p[1].ifEmpty { null }, p[2].toIntOrNull(), p[3].ifEmpty { null }, p[4].ifEmpty { null },
                 p[5].toDoubleOrNull(), p[6].ifEmpty { "all" }, p[7].ifEmpty { "added_at" }, p.getOrNull(8)?.ifEmpty { null },
                 p.getOrNull(9)?.ifEmpty { null }, p.getOrNull(10)?.ifEmpty { null }, p.getOrNull(11)?.toDoubleOrNull(), p.getOrNull(12) == "1",
-                p.getOrNull(13)?.ifEmpty { null }, p.getOrNull(14)?.ifEmpty { null }, p.getOrNull(15)?.ifEmpty { null })
+                p.getOrNull(13)?.ifEmpty { null }, p.getOrNull(14)?.ifEmpty { null }, p.getOrNull(15)?.ifEmpty { null }, p.getOrNull(16)?.ifEmpty { null })
         }.getOrNull()
     }
 }

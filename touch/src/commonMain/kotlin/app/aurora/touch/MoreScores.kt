@@ -69,7 +69,7 @@ internal fun ScoreKeySheet(onClose: () -> Unit) {
     }
     LowSheet(onClose) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = G.gutter).padding(top = 32.dp, bottom = 24.dp)) {
-            T("MDBList key", Type.title, Modifier.semantics { heading() })
+            T("MDBList key", Type.sheet, Modifier.semantics { heading() })
             Gap(h = 8.dp)
             T("Sign in at mdblist.com, open Preferences and make an API key. It is free. Paste it here.", Type.body)
             Gap(h = 16.dp)

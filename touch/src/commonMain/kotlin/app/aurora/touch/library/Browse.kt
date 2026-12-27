@@ -4,6 +4,10 @@ import app.aurora.silo.CatalogQuery
 import app.aurora.silo.Item
 import app.aurora.silo.QueryRule
 import app.aurora.silo.Rules
+import app.aurora.silo.ScoreRule
+import app.aurora.silo.ScoreRules
+import app.aurora.silo.ScoreSource
+import app.aurora.silo.scoreSortOf
 import app.aurora.silo.discover.KidsShelf
 import app.aurora.silo.discover.ListQueries
 import app.aurora.silo.discover.MOVIES
@@ -39,9 +43,19 @@ data class BrowseFilter(
     val maxImdb: Double? = null,
     /** True runs the sort the other way: lowest, oldest or Z first. */
     val flip: Boolean = false,
+    /** Score rules joined by "and" and "or", as [ScoreRules] saves them. They stand in place of the IMDb range. */
+    val scores: String? = null,
 ) {
     /** How many filters are on, for the Filters button. */
-    val activeCount: Int get() = listOfNotNull(genre, decade, country, language, minImdb ?: maxImdb).size + if (watched != "all") 1 else 0
+    val activeCount: Int get() = listOfNotNull(genre, decade, country, language, minImdb ?: maxImdb, scores).size + if (watched != "all") 1 else 0
+
+    /** The score rules, or the IMDb range as one of them. */
+    fun scoreRules(): ScoreRules = when {
+        scores != null -> ScoreRules.of(scores)
+        minImdb == null && maxImdb == null -> ScoreRules()
+        else -> ScoreRules().and(ScoreRule(ScoreSource.Imdb, minImdb?.times(10), maxImdb?.times(10)))
+    }
+    fun withRules(r: ScoreRules) = copy(minImdb = null, maxImdb = null, scores = r.save())
 
     fun rules(): List<QueryRule> = buildList {
         preset?.let { MicroGenres.find(it) }?.let { addAll(it.all) }
@@ -81,7 +95,7 @@ data class BrowseFilter(
         return CatalogQuery(
             type = type ?: "video", rules = rules, sort = sort, desc = sortDescending(sort) != flip, limit = GRID_PAGE, libraryId = libraryId,
             anyOf = any + if (foreignApart && !namesPlace) ListQueries.englishGroups else emptyList(),
-            kidsShelf = kids != null,
+            kidsShelf = kids != null, scores = ScoreRules.of(scores), scoreSort = scoreSortOf(sort),
         )
     }
 }

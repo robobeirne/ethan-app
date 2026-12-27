@@ -3,6 +3,8 @@ package app.aurora.silo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -72,6 +74,8 @@ fun scoresOf(item: Item, more: List<ExternalRating> = emptyList(), chosen: Set<S
 interface ScoreShelf {
     fun read(): String?
     fun write(text: String?)
+    /** Adds [lines] at the end, so a whole library's scores are not written out again for each title. */
+    fun append(lines: String) = write(read().orEmpty() + lines)
     /** Kept while the app runs. */
     class Memory : ScoreShelf { private var kept: String? = null; override fun read() = kept; override fun write(text: String?) { kept = text } }
 }
@@ -88,7 +92,7 @@ sealed interface KeyAnswer {
 
 /**
  * Scores from MDBList, asked with the viewer's own key, as MDBList wants it of an app: no key ships with the app.
- * One request a title, kept for at most seven days. The key never reaches a log or a message.
+ * One request a title, or one for a hundred titles of a list, kept for at most seven days. The key never reaches a log or a message.
  * AniList's score for a Japanese series comes from AniList itself where MDBList holds none: that needs no key.
  */
 class MdbList(private val transport: SiloTransport, private val shelf: ScoreShelf = ScoreShelf.Memory(), private val nowMs: () -> Long = { kotlin.time.Clock.System.now().toEpochMilliseconds() }) {
@@ -99,6 +103,11 @@ class MdbList(private val transport: SiloTransport, private val shelf: ScoreShel
     /** No question before this moment: the day's requests are used up, or MDBList asked for a pause. */
     private var quietUntil = 0L
     private var quietFor: String? = null
+    /** One list is read at a time: two pages about the same titles must not both ask for them. */
+    private val lists = Mutex()
+    private val lastTrouble = MutableStateFlow<KeyAnswer?>(null)
+    /** Why the last list came back with scores missing, or null when MDBList answered. */
+    val trouble: StateFlow<KeyAnswer?> = lastTrouble
 
     /** Is [key] a key MDBList knows? */
     suspend fun check(key: String): KeyAnswer {
@@ -122,8 +131,7 @@ class MdbList(private val transport: SiloTransport, private val shelf: ScoreShel
         if (quietFor == key && nowMs() < quietUntil) return emptyList()
         val answer = ask("GET", "$MDBLIST/$at/?apikey=${urlEncode(key.trim())}") ?: return emptyList()
         if (answer.code == 429) {
-            quietFor = key
-            quietUntil = nowMs() + (answer.wait ?: PAUSE_S).coerceIn(1, DAY_S) * 1000
+            rest(key, answer.wait)
             return emptyList()
         }
         // A title MDBList does not know is remembered too, so its page does not ask at each visit.
@@ -136,12 +144,63 @@ class MdbList(private val transport: SiloTransport, private val shelf: ScoreShel
             val said = anilist(mal)
             if (said == null) whole = false else said.rating?.let { found = found + it }
         }
-        if (whole) lock.withLock { put(at, Kept(nowMs(), found)) }
+        if (whole) keep(mapOf(at to Kept(nowMs(), found)))
         return found
     }
 
+    /**
+     * Reads the scores of all [items] not yet kept, a hundred titles a request. False when MDBList left some
+     * unanswered: [trouble] then says why, and those titles have only the scores Silo gave.
+     */
+    suspend fun read(items: List<Item>, key: String): Boolean = lists.withLock {
+        if (key.isBlank()) return@withLock false
+        val wanted = lock.withLock { items.mapNotNull(::keyOf).distinct().filter { it.startsWith("tmdb/") && fresh(it) == null } }
+        for ((kind, all) in wanted.groupBy { it.substringBeforeLast('/') }) for (some in all.chunked(AT_ONCE)) {
+            if (quietFor == key && nowMs() < quietUntil) { lastTrouble.value = KeyAnswer.SpentToday; return@withLock false }
+            val answer = ask("POST", "$MDBLIST/$kind/?apikey=${urlEncode(key.trim())}", some.joinToString(",", "{\"ids\":[", "]}") { it.substringAfterLast('/') })
+            if (answer?.code == 429) rest(key, answer.wait)
+            lastTrouble.value = when {
+                answer == null -> KeyAnswer.NoAnswer
+                answer.code == 429 -> KeyAnswer.SpentToday
+                answer.code == 401 || answer.code == 403 -> KeyAnswer.Refused
+                answer.code !in 200..299 || answer.body !is JsonArray -> KeyAnswer.NoAnswer
+                else -> null
+            }
+            if (lastTrouble.value != null) return@withLock false
+            val told = (answer!!.body as JsonArray).mapNotNull { it as? JsonObject }.mapNotNull { o -> numberOf(o)?.let { "$kind/$it" to o } }.toMap()
+            // Titles in the answer and not one of them ours: its form is not the one known here. Nothing is learnt from it.
+            if (told.isNotEmpty() && some.none { it in told }) { lastTrouble.value = KeyAnswer.NoAnswer; return@withLock false }
+            val found = some.associateWith { told[it]?.let(::ratingsIn).orEmpty() }.toMutableMap()
+            val now = nowMs()
+            val again = HashSet<String>()
+            val mal = some.filter { at -> found.getValue(at).none { it.source == ScoreSource.AniList.id } }
+                .mapNotNull { at -> (told[at]?.get("ids") as? JsonObject)?.number("mal")?.toLong()?.takeIf { it > 0 }?.let { at to it } }
+            for (group in mal.chunked(ANILIST_AT_ONCE)) {
+                val said = anilist(group.map { it.second })
+                // AniList kept silent: these titles are asked for again tomorrow, not in a week.
+                if (said == null) again += group.map { it.first } else group.forEach { (at, id) -> said[id]?.let { found[at] = found.getValue(at) + it } }
+            }
+            keep(found.mapValues { (at, l) -> Kept(if (at in again) now - KEEP_MS + DAY_S * 1000 else now, l) })
+        }
+        lastTrouble.value = null
+        true
+    }
+
+    /** [items], each with every score known of it: MDBList's first, then Silo's own. */
+    suspend fun judged(items: List<Item>): List<Item> = lock.withLock {
+        items.map { i ->
+            val more = keyOf(i)?.let { fresh(it)?.ratings }.orEmpty()
+            if (more.isEmpty()) i else i.copy(ratings = more + i.allRatings.filter { own -> more.none { ScoreSource.of(it.source) == ScoreSource.of(own.source) } })
+        }
+    }
+
+    private fun rest(key: String, wait: Long?) {
+        quietFor = key
+        quietUntil = nowMs() + (wait ?: PAUSE_S).coerceIn(1, DAY_S) * 1000
+    }
+
     /** Forgets every score: the key was taken away. */
-    suspend fun forget() = lock.withLock { book = LinkedHashMap(); quietUntil = 0; withContext(Dispatchers.IO) { shelf.write(null) } }
+    suspend fun forget() = lock.withLock { book = LinkedHashMap(); quietUntil = 0; lastTrouble.value = null; withContext(Dispatchers.IO) { shelf.write(null) } }
 
     private class Said(val rating: ExternalRating?)
     private suspend fun anilist(mal: Long): Said? {
@@ -150,6 +209,14 @@ class MdbList(private val transport: SiloTransport, private val shelf: ScoreShel
         if (a.code !in 200..299) return null
         val media = ((a.body as? JsonObject)?.get("data") as? JsonObject)?.get("Media") as? JsonObject
         return Said(media?.number("averageScore")?.let(ScoreSource.AniList::rating))
+    }
+
+    /** AniList's scores of several series at once, by their MyAnimeList number. Null when it gave no answer. */
+    private suspend fun anilist(mal: List<Long>): Map<Long, ExternalRating>? {
+        val a = ask("POST", ANILIST, """{"query":"query(${'$'}m:[Int]){Page(perPage:$ANILIST_AT_ONCE){media(idMal_in:${'$'}m,type:ANIME){idMal averageScore}}}","variables":{"m":[${mal.joinToString(",")}]}}""") ?: return null
+        if (a.code !in 200..299) return null
+        val media = (((a.body as? JsonObject)?.get("data") as? JsonObject)?.get("Page") as? JsonObject)?.get("media") as? JsonArray ?: return null
+        return media.mapNotNull { it as? JsonObject }.mapNotNull { m -> m.number("idMal")?.toLong()?.let { id -> m.number("averageScore")?.let(ScoreSource.AniList::rating)?.let { id to it } } }.toMap()
     }
 
     private class Answer(val code: Int, val body: kotlinx.serialization.json.JsonElement?, val wait: Long?)
@@ -161,13 +228,21 @@ class MdbList(private val transport: SiloTransport, private val shelf: ScoreShel
         }
     } catch (e: CancellationException) { throw e } catch (e: Exception) { null } // The message may hold the address, and the address the key: it goes nowhere.
 
+    /** Later lines win: a title read again stands in the file twice until the file is written anew. */
     private suspend fun open(): LinkedHashMap<String, Kept> = book ?: withContext(Dispatchers.IO) {
         LinkedHashMap<String, Kept>().also { m ->
+            var lines = 0
             shelf.read()?.lineSequence()?.forEach { line ->
                 val parts = line.split('|')
                 val at = parts.getOrNull(1)?.toLongOrNull() ?: return@forEach
+                lines++
+                m.remove(parts[0])
                 m[parts[0]] = Kept(at, parts.drop(2).mapNotNull { p -> ScoreSource.of(p.substringBefore('='))?.rating(p.substringAfter('=').toDoubleOrNull() ?: 0.0) })
             }
+            val now = nowMs()
+            m.entries.filter { !it.value.good(now) }.map { it.key }.forEach(m::remove)
+            while (m.size > MOST) m.remove(m.keys.first())
+            if (lines > m.size + m.size / 4 + 50) shelf.write(if (m.isEmpty()) null else m.lines())
         }
     }.also { book = it }
 
@@ -175,14 +250,12 @@ class MdbList(private val transport: SiloTransport, private val shelf: ScoreShel
     private fun Kept.good(now: Long) = now - at in 0 until if (ratings.isEmpty()) DAY_S * 1000 else KEEP_MS
     private suspend fun fresh(at: String): Kept? = open()[at]?.takeIf { it.good(nowMs()) }
 
-    private suspend fun put(at: String, k: Kept) {
+    private fun Map<String, Kept>.lines() = entries.joinToString("") { (key, v) -> (listOf(key, v.at.toString()) + v.ratings.map { "${it.source}=${it.score}" }).joinToString("|", postfix = "\n") }
+
+    private suspend fun keep(new: Map<String, Kept>) = lock.withLock {
         val m = open()
-        m.remove(at); m[at] = k
-        val now = nowMs()
-        m.entries.filter { !it.value.good(now) }.map { it.key }.forEach(m::remove)
-        while (m.size > MOST) m.remove(m.keys.first())
-        val text = m.entries.joinToString("\n") { (key, v) -> (listOf(key, v.at.toString()) + v.ratings.map { "${it.source}=${it.score}" }).joinToString("|") }
-        withContext(Dispatchers.IO) { shelf.write(text) }
+        new.forEach { (at, k) -> m.remove(at); m[at] = k }
+        withContext(Dispatchers.IO) { shelf.append(new.lines()) }
     }
 
     companion object {
@@ -192,7 +265,11 @@ class MdbList(private val transport: SiloTransport, private val shelf: ScoreShel
         const val KEEP_MS = 7 * 86_400_000L
         private const val DAY_S = 86_400L
         private const val PAUSE_S = 300L
-        private const val MOST = 400
+        /** Titles kept at most: a large library, with room. */
+        private const val MOST = 30_000
+        /** MDBList takes 200 at once. Half of it answers sooner and is lighter to read on a small device. */
+        private const val AT_ONCE = 100
+        private const val ANILIST_AT_ONCE = 50
 
         /** "tmdb/movie/603", the address of [item] at MDBList. Null for an episode, and for a title without a number. */
         fun keyOf(item: Item): String? {
@@ -200,6 +277,9 @@ class MdbList(private val transport: SiloTransport, private val shelf: ScoreShel
             item.tmdbId?.trim()?.toLongOrNull()?.takeIf { it > 0 }?.let { return "tmdb/$kind/$it" }
             return item.imdbId?.trim()?.takeIf { i -> i.startsWith("tt") && i.length in 4..14 && i.drop(2).all { it.isDigit() } }?.let { "imdb/$kind/$it" }
         }
+
+        /** The TMDB number in MDBList's answer for one title. */
+        private fun numberOf(o: JsonObject): Long? = ((o["ids"] as? JsonObject)?.number("tmdb") ?: o.number("tmdb_id") ?: o.number("tmdbid"))?.toLong()
 
         /** The scores in MDBList's answer for one title. "score" is always out of 100; "value" is on the source's own scale. */
         fun ratingsIn(o: JsonObject): List<ExternalRating> = (o["ratings"] as? JsonArray).orEmpty().mapNotNull { e ->

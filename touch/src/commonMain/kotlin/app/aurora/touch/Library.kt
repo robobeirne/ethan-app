@@ -261,23 +261,24 @@ internal fun pictured(doors: List<Door>, shown: List<Item>, used: Set<String> = 
 @Composable
 private fun AllGrid(kind: String, width: Int) {
     val env = LocalEnv.current
-    val sorts = remember(kind) { gridSorts(kind) }
+    val sorts = gridSorts(kind) + moreScoreSorts()
     var f by rememberSaveable(kind, stateSaver = FilterSaver) { mutableStateOf(BrowseFilter(type = typeOf(kind), sort = sorts.first().first)) }
     var letter by rememberSaveable(kind) { mutableStateOf<String?>(null) }
     val asked = f.toQuery(foreignApart = Prefs.foreignApart).copy(skipTotal = true)
-    val letters by produceState(emptyList<app.aurora.silo.Letter>(), f, env.demo, Prefs.foreignApart) { value = if (f.sort != "title") emptyList() else runCatching { env.catalog.letters(asked) }.getOrDefault(emptyList()) }
+    val letters by produceState(emptyList<app.aurora.silo.Letter>(), f, env.demo, Prefs.foreignApart) { value = if (f.sort != "title" || f.scores != null) emptyList() else runCatching { env.catalog.letters(asked) }.getOrDefault(emptyList()) }
     val start = letters.firstOrNull { it.letter == letter }?.position ?: 0
-    val pager = rememberPager("all", kind, f, start, Prefs.foreignApart, env.demo, env.store.profile?.id) { cursor ->
-        val p = env.catalog.query(asked.copy(cursor = cursor, seek = start.takeIf { it > 0 && cursor == null }))
+    val reading = remember(f) { mutableStateOf(0) }
+    val pager = rememberPager("all", kind, f, start, Prefs.foreignApart, env.demo, env.store.profile?.id, Prefs.mdbKey.isNotEmpty()) { cursor ->
+        val p = env.titles(asked.copy(cursor = cursor, seek = start.takeIf { it > 0 && cursor == null })) { reading.value = it }
         p.items to p.page?.nextCursor?.takeIf { p.page?.hasMore == true }
     }.let { p -> if (start == 0) p else p.from(start) { from, count -> env.catalog.query(asked.copy(seek = from.takeIf { it > 0 }, limit = count)).items } }
     Column(Modifier.fillMaxSize()) {
-        FilterChips(f, sorts) { if (it != f) letter = null; f = it }
+        FilterChips(f, sorts, pager, reading.value) { if (it != f) letter = null; f = it }
         // The letters have a lane of their own: the page's margin and a little of the posters' room.
         Box(Modifier.weight(1f).fillMaxWidth()) {
             val strip = letters.size > 1
             Box(Modifier.fillMaxSize()) {
-                PagedGrid(pager, width, androidx.compose.runtime.key(f, start) { rememberLazyGridState() }, lane = if (strip) LANE - G.gutter else 0.dp, caption = { gridCaption(it, f.sort) ?: if (strip && width < 600) it.year?.toString().orEmpty() else null },
+                PagedGrid(pager, width, androidx.compose.runtime.key(f, start) { rememberLazyGridState() }, lane = if (strip) LANE - G.gutter else 0.dp, caption = { scoreCaption(it, asked) ?: gridCaption(it, f.sort) ?: if (strip && width < 600) it.year?.toString().orEmpty() else null },
                     empty = if (f.activeCount > 0) "Nothing matches" to "No ${if (kind == MOVIES) "films" else "series"} on your server fit these filters. Take one off to see more." else "Nothing here" to "Silo returned no titles.")
             }
             if (strip) Box(Modifier.align(Alignment.CenterEnd)) { LetterStrip(letters, letter ?: letters.first().letter) { letter = it.letter } }

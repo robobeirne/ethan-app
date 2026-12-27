@@ -74,7 +74,7 @@ internal fun ScoreKeyPage(onClose: () -> Unit) {
             trouble = keyTrouble(a)
             if (trouble != null) return@launch
             s.mdbKey = k
-            Toast.show("More scores are on." + ((a as? KeyAnswer.Good)?.perDay?.let { " MDBList allows $it titles a day." } ?: ""))
+            Toast.show("More scores are on." + ((a as? KeyAnswer.Good)?.perDay?.let { " MDBList allows $it requests a day." } ?: ""))
             onClose()
         }
     }

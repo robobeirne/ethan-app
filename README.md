@@ -86,7 +86,7 @@ Title page
 - Cast and crew, Collections and Details one press down.
 - Cast and crew pages, collections in release order, trailers played inside the app.
 - All scores your server holds, on Details. Plain text marks, no score-site logos.
-- With a free MDBList key of your own: eleven scores on title pages, from IMDb and Letterboxd to MyAnimeList and AniList. You choose which ones show.
+- With a free MDBList key of your own: eleven scores on title pages, from IMDb and Letterboxd to MyAnimeList and AniList. You choose which ones show, sort by any of them, and filter by ranges joined with "and" and "or".
 
 Player
 - Direct play wherever the Fire TV and TV allow. Aurora reports codecs, HDR and surround formats to Silo, so the server transcodes only when it must.

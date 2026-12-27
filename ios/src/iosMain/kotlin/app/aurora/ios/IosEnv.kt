@@ -2,7 +2,6 @@ package app.aurora.ios
 
 import app.aurora.silo.Account
 import app.aurora.silo.Catalog
-import app.aurora.touch.scoreShelf
 import app.aurora.silo.ClientInfo
 import app.aurora.silo.DemoCatalog
 import app.aurora.silo.Item
@@ -77,7 +76,7 @@ class IosEnv(
         }
     }
 
-    override val mdblist by lazy { app.aurora.silo.MdbList(app.aurora.silo.DarwinTransport(), keep.scoreShelf()) }
+    override val mdblist by lazy { app.aurora.silo.MdbList(app.aurora.silo.DarwinTransport(), app.aurora.silo.FileShelf("scores.txt")) }
 
     private val ended = MutableStateFlow(0)
     override val playbacks: StateFlow<Int> = ended

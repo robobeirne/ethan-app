@@ -659,7 +659,7 @@ internal fun SettingsPageContent(
             }
             "mdblist" -> {
                 val key = s.mdbKey
-                add(SRow.Go("MDBList key", "MDBList gathers scores from eleven sites. It asks for a key of your own: free, at mdblist.com, good for 1,000 titles a day. This TV then asks MDBList for each title page you open and keeps the answer for a week. " +
+                add(SRow.Go("MDBList key", "MDBList gathers scores from eleven sites. It asks for a key of your own: free, at mdblist.com, good for 1,000 requests a day. With it you also sort and filter by any of them. This TV asks for each title page you open, and for a hundred titles at once in a list, and keeps the answers for a week. " +
                     "For Japanese series it also asks AniList. Neither learns who you are on Silo. One key serves everyone on this TV.", if (key.isEmpty()) "Not set" else "Set", id = "mdbkey") { scoreKey = true })
                 add(SRow.Head("Scores shown"))
                 val chosen = app.aurora.silo.ScoreSource.chosen(s.scoreSources.takeIf { it != "all" })

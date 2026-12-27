@@ -63,12 +63,6 @@ interface TouchEnv {
 
 private val Nobody = MutableStateFlow<Tab?>(null)
 
-/** The scores already read, kept with the app's other small things. */
-fun Keep.scoreShelf(): app.aurora.silo.ScoreShelf = object : app.aurora.silo.ScoreShelf {
-    override fun read(): String? = get("scores.kept")
-    override fun write(text: String?) = set("scores.kept", text)
-}
-
 /** A place for short strings that survive a restart. The hosts keep them with the session. */
 interface Keep {
     operator fun get(key: String): String?

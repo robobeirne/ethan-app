@@ -15,7 +15,7 @@ fun directionLabels(sort: String): Pair<String, String> = when (sort) {
     "runtime" -> "Shortest first" to "Longest first"
     in SCORE_SORTS -> "Highest first" to "Lowest first"
     "random" -> "Shuffled" to "Shuffled"
-    else -> "Newest first" to "Oldest first"
+    else -> if (app.aurora.silo.scoreSortOf(sort) != null) "Highest first" to "Lowest first" else "Newest first" to "Oldest first"
 }
 
 /** True when [sort] runs downwards, after [flip] turns it round. */

@@ -58,7 +58,7 @@ abstract class MoreScoresBase(private val device: String) {
             return object : SiloResponse {
                 override val code = this@MoreScoresBase.code
                 override fun header(name: String): String? = null
-                override fun string() = if ("/user" in request.url) """{"username":"someone","api_requests":1000,"api_requests_count":1}""" else all
+                override fun string() = if ("/user" in request.url) """{"username":"someone","api_requests":1000,"api_requests_count":1}""" else if (request.method == "POST") request.body!!.decodeToString().substringAfter('[').substringBefore(']').split(',').joinToString(",", "[", "]") { """{"ids":{"tmdb":$it},"ratings":[{"source":"metacritic","value":${(40 + it.toInt()).coerceAtMost(99)}}]}""" } else all
                 override fun read(buffer: ByteArray) = -1
                 override fun close() {}
             }
@@ -70,7 +70,9 @@ abstract class MoreScoresBase(private val device: String) {
         val graph = RuntimeEnvironment.getApplication().let { (it as PhoneApp).graph }
         graph.demo = true; graph.store.profile = Profile("p1", "Alex", isPrimary = true)
         val env = object : TouchEnv by graph {
-            override val catalog: Catalog = object : Catalog by graph.demoCatalog { override suspend fun item(id: String) = graph.demoCatalog.item(id).copy(tmdbId = "603") }
+            override val catalog: Catalog = object : Catalog by graph.demoCatalog { override suspend fun item(id: String) = graph.demoCatalog.item(id).copy(tmdbId = "603")
+                private val numbers = LinkedHashMap<String, String>()
+                override suspend fun query(q: app.aurora.silo.CatalogQuery) = graph.demoCatalog.query(q).let { p -> p.copy(items = p.items.map { i -> i.copy(tmdbId = numbers.getOrPut(i.id) { "${numbers.size + 1}" }) }) } }
             override val keep: Keep get() = shelf
             override val mdblist = MdbList(net)
         }
@@ -96,6 +98,18 @@ abstract class MoreScoresBase(private val device: String) {
         rule.onAllNodes(dots and hasClickAction()).onFirst().performSemanticsAction(SemanticsActions.OnClick); waitFor("Details"); tap("Details"); waitFor("Letterboxd"); snap("film")
         for (w in listOf(" IMDb", "83%", "85%", "73", "8.9", "4.2", "3.5", "87%", "8.2", "8.65", "86%")) assertTrue(w, rule.onAllNodes(words(w)).fetchSemanticsNodes().isNotEmpty())
         assertEquals(1, asked.count { "/603/" in it })
+    }
+
+    @Test fun scoresAreCombinedOnTheFilmsPage() {
+        shelf["prefs.mdbKey"] = "k"
+        start(); waitFor("Continue watching"); tap("Films"); waitFor("All"); tap("All"); waitFor("Filters".takeIf { device == "phone" } ?: "Sort:")
+        if (device == "phone") { tap("Filters"); waitFor("Combine scores"); snap("filters"); tap("Combine scores") } else { tap("Score"); waitFor("Combine scores"); tap("Combine scores") }
+        waitFor("Show titles"); snap("rules")
+        assertTrue("a range to start from", rule.onAllNodes(words("RT critics 70% and up.")).fetchSemanticsNodes().isNotEmpty())
+        rule.onAllNodes(hasContentDescription("RT critics") and hasClickAction()).onFirst().performSemanticsAction(SemanticsActions.OnClick); waitFor("Whose score?"); snap("source"); rule.onAllNodes(hasText("Metacritic") and hasClickAction()).onFirst().performSemanticsAction(SemanticsActions.OnClick); rule.waitForIdle()
+        tap("Or…"); rule.waitForIdle(); tap("And…"); rule.waitForIdle(); snap("three")
+        tap("Show titles"); waitFor("3 score rules"); snap("grid")
+        assertTrue(asked.any { it.contains("/tmdb/movie/?") })
     }
 
     @Test fun theKeyIsTriedBeforeItIsKept() {
