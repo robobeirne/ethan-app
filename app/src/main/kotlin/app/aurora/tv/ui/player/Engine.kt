@@ -261,7 +261,7 @@ class ExoEngine(
     private var pendingSubtitle: SubtitleTrack? = null
     private var pendingAudio: Int? = initialAudio
     private var decoderAt = 0L
-    private val meter = LinkMeter()
+    private val meter = app.aurora.stream.LinkMeter()
     override var wantsPlay by mutableStateOf(true); private set
     private var movedAt = android.os.SystemClock.elapsedRealtime()
     private var movedPos = startMs
@@ -369,7 +369,7 @@ class ExoEngine(
     override fun liftSubtitles(covered: Float) { val lift = covered; text.covered = lift; if (lift != this.lift) { this.lift = lift; view?.let { styleSubtitles(it, style, lift, ownSubtitles) } } }
 
     init {
-        val data = OkHttpDataSource.Factory(http).setTransferListener(OpenTrace(meter))
+        val data = app.aurora.stream.ChunkedSource.Factory(OkHttpDataSource.Factory(LineTrace.on(http)).setTransferListener(OpenTrace(meter)))
         val base = OwnDecoder.renderers(context, ownSound)
             .setEnableDecoderFallback(true)
             .setMediaCodecSelector(FireTvCodecs.selector(avoidDolbyVision))
@@ -384,12 +384,9 @@ class ExoEngine(
         // Time comes first. Media3's own rule stops reading once the bytes are in, even while one track has nothing
         // left to play, and the film then stands still for good. Here the player reads until it holds the window of
         // every track, and the cap keeps memory safe when a track never arrives.
-        val load = CappedLoad(
-            androidx.media3.exoplayer.DefaultLoadControl.Builder().setAllocator(allocator)
-                .setBufferDurationsMs(window, window, 1_000, 2_000)
-                .setTargetBufferBytes(budget).setPrioritizeTimeOverSizeThresholds(true).build()
-        ) { allocator.totalBytesAllocated < capBytes }
-        Trace.say("buffer ${window / 1000} s within ${budget shr 20} MB, cap ${capBytes shr 20} MB of heap ${Runtime.getRuntime().maxMemory() shr 20} MB")
+        val behind = BufferBudget.behindMs(Runtime.getRuntime().maxMemory(), needKbps)
+        val load = app.aurora.stream.FilmLoad(allocator, budget, behind, room = { allocator.totalBytesAllocated < capBytes }, windowMs = { window }, needKbps = { needKbps }, linkKbps = meter::kbps, say = Trace::say)
+        Trace.say("buffer ${window / 1000} s ahead, ${behind / 1000} s behind, within ${budget shr 20} MB, cap ${capBytes shr 20} MB of heap ${Runtime.getRuntime().maxMemory() shr 20} MB")
         val soundAttributes = AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build()
         // 0.45.4 read the attributes from the player one line before the player existed, and the line never printed.
         // A report which fails says so now.
@@ -898,6 +895,9 @@ fun styleSubtitleView(sv: androidx.media3.ui.SubtitleView, s: SubtitleStyle, lif
 class OpenTrace(private val next: androidx.media3.datasource.TransferListener, private val clock: () -> Long = android.os.SystemClock::elapsedRealtime) : androidx.media3.datasource.TransferListener {
     private val asked = java.util.concurrent.ConcurrentHashMap<androidx.media3.datasource.DataSource, Long>()
     private val answered = java.util.concurrent.ConcurrentHashMap<androidx.media3.datasource.DataSource, Long>()
+    /** The first requests of a stream, from their answer to their end: the time spent in the index of the file is one of them. */
+    private class Open(val nth: Int, val from: Long) { var bytes = 0L }
+    private val open = java.util.concurrent.ConcurrentHashMap<androidx.media3.datasource.DataSource, Open>()
     private val count = java.util.concurrent.atomic.AtomicInteger()
     override fun onTransferInitializing(source: androidx.media3.datasource.DataSource, spec: androidx.media3.datasource.DataSpec, isNetwork: Boolean) {
         if (isNetwork) asked[source] = clock()
@@ -908,63 +908,39 @@ class OpenTrace(private val next: androidx.media3.datasource.TransferListener, p
         if (isNetwork && t != null) {
             val ms = clock() - t
             val n = count.incrementAndGet()
-            if (app.aurora.silo.lounge.StallWords.worthALine(n, ms)) { answered[source] = clock(); Trace.say(app.aurora.silo.lounge.StallWords.open(n, spec.position, ms)) }
+            if (app.aurora.silo.lounge.StallWords.worthALine(n, ms)) { answered[source] = clock(); open[source] = Open(n, clock()); Trace.say(app.aurora.silo.lounge.StallWords.open(n, spec.position, ms)) }
         }
         next.onTransferStart(source, spec, isNetwork)
     }
     override fun onBytesTransferred(source: androidx.media3.datasource.DataSource, spec: androidx.media3.datasource.DataSpec, isNetwork: Boolean, n: Int) {
+        open[source]?.let { it.bytes += n }
         val t = answered.remove(source)
         if (t != null && clock() - t >= app.aurora.silo.lounge.StallWords.SLOW_MS) Trace.say("request at ${spec.position shr 20} MB: first bytes ${clock() - t} ms after the answer")
         next.onBytesTransferred(source, spec, isNetwork, n)
     }
     override fun onTransferEnd(source: androidx.media3.datasource.DataSource, spec: androidx.media3.datasource.DataSpec, isNetwork: Boolean) {
         asked.remove(source); answered.remove(source)
+        open.remove(source)?.let { Trace.say(app.aurora.silo.lounge.StallWords.closed(it.nth, it.bytes, clock() - it.from)) }
         next.onTransferEnd(source, spec, isNetwork)
     }
 }
 
-class LinkMeter(private val clock: () -> Long = android.os.SystemClock::elapsedRealtime) : androidx.media3.datasource.TransferListener {
-    private var bytes = 0L
-    private var flowMs = 0L
-    private var lastRead = 0L
-    @Volatile private var lastByte = 0L
-
-    override fun onTransferInitializing(source: androidx.media3.datasource.DataSource, spec: androidx.media3.datasource.DataSpec, isNetwork: Boolean) {}
-    @Synchronized override fun onTransferStart(source: androidx.media3.datasource.DataSource, spec: androidx.media3.datasource.DataSpec, isNetwork: Boolean) { lastRead = 0 }
-    @Synchronized override fun onBytesTransferred(source: androidx.media3.datasource.DataSource, spec: androidx.media3.datasource.DataSpec, isNetwork: Boolean, n: Int) {
-        if (!isNetwork || n <= 0) return
-        val t = clock()
-        // A gap over half a second is the link idle (buffer full) or the server busy, not transfer time.
-        if (lastRead > 0 && t - lastRead < 500) flowMs += t - lastRead
-        bytes += n
-        lastRead = t
-        lastByte = t
+/**
+ * Names the connection a stream runs on, for the log: which protocol, new or kept from before, and how long a new one took.
+ * A new connection costs a start a few round trips, and HTTP/2 puts every request on one. Both decide what is worth building next.
+ */
+class LineTrace : okhttp3.EventListener() {
+    private var from = 0L
+    private var fresh = false
+    override fun connectStart(call: okhttp3.Call, inetSocketAddress: java.net.InetSocketAddress, proxy: java.net.Proxy) { if (!fresh) from = android.os.SystemClock.elapsedRealtime(); fresh = true }
+    override fun connectionAcquired(call: okhttp3.Call, connection: okhttp3.Connection) {
+        Trace.say("line: ${connection.protocol()}, " + if (fresh) "new, ready in ${android.os.SystemClock.elapsedRealtime() - from} ms" else "kept from before")
     }
-    @Synchronized override fun onTransferEnd(source: androidx.media3.datasource.DataSource, spec: androidx.media3.datasource.DataSpec, isNetwork: Boolean) { lastRead = 0 }
-
-    fun msSinceLastByte(): Long? = lastByte.takeIf { it > 0 }?.let { clock() - it }
-
-    /** Bits per millisecond is kbps. Under a second of flow, or under 100 kbps, is no reading. */
-    @Synchronized fun kbps(): Int? = if (flowMs < 1000) null else (bytes * 8 / flowMs).toInt().takeIf { it >= 100 }
+    companion object {
+        /** The same client, with the same connections, whose requests say what they run on. */
+        fun on(http: OkHttpClient): OkHttpClient = http.newBuilder().eventListenerFactory { LineTrace() }.build()
+    }
 }
-
-/** Media3's load rule with one more on top: never read past the memory cap, whatever the clock says. */
-@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-private class CappedLoad(private val inner: androidx.media3.exoplayer.LoadControl, private val room: () -> Boolean) : androidx.media3.exoplayer.LoadControl {
-    override fun getAllocator(playerId: androidx.media3.exoplayer.analytics.PlayerId) = inner.getAllocator(playerId)
-    override fun onPrepared(playerId: androidx.media3.exoplayer.analytics.PlayerId) = inner.onPrepared(playerId)
-    override fun onTracksSelected(parameters: androidx.media3.exoplayer.LoadControl.Parameters, trackGroups: androidx.media3.exoplayer.source.TrackGroupArray, trackSelections: Array<out androidx.media3.exoplayer.trackselection.ExoTrackSelection?>) =
-        inner.onTracksSelected(parameters, trackGroups, trackSelections)
-    override fun onStopped(playerId: androidx.media3.exoplayer.analytics.PlayerId) = inner.onStopped(playerId)
-    override fun onReleased(playerId: androidx.media3.exoplayer.analytics.PlayerId) = inner.onReleased(playerId)
-    override fun getBackBufferDurationUs(playerId: androidx.media3.exoplayer.analytics.PlayerId) = inner.getBackBufferDurationUs(playerId)
-    override fun retainBackBufferFromKeyframe(playerId: androidx.media3.exoplayer.analytics.PlayerId) = inner.retainBackBufferFromKeyframe(playerId)
-    override fun shouldContinueLoading(parameters: androidx.media3.exoplayer.LoadControl.Parameters): Boolean = room() && inner.shouldContinueLoading(parameters)
-    override fun shouldContinuePreloading(playerId: androidx.media3.exoplayer.analytics.PlayerId, timeline: androidx.media3.common.Timeline, mediaPeriodId: androidx.media3.exoplayer.source.MediaSource.MediaPeriodId, bufferedDurationUs: Long) =
-        inner.shouldContinuePreloading(playerId, timeline, mediaPeriodId, bufferedDurationUs)
-    override fun shouldStartPlayback(parameters: androidx.media3.exoplayer.LoadControl.Parameters): Boolean = inner.shouldStartPlayback(parameters)
-}
-
 
 /**
  * Players which did not finish closing. A player's thread ends when the player is released. One still alive

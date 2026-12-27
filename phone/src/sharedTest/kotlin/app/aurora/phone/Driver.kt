@@ -253,6 +253,8 @@ class Driver(private val name: String, scenario: String = "basic") {
         val stopped: List<String> get() = list("stops").map { it.getString("session") }
         val open: List<String> get() = starts.map { it.getString("session") }.filter { it !in stopped }
         val positions: List<JSONObject> get() = list("positions")
+        /** Each time the player asked for a piece of a stream, by stream. */
+        fun reads(session: String): Int = list("reads").count { it.optString("session") == session }
         val stopPositions: List<Double> get() = list("stops").map { it.optDouble("position", -1.0) }
         val progress: Int get() = o.getInt("progress")
         val refreshes: Int get() = o.getInt("refreshes")

@@ -1,5 +1,7 @@
 package app.aurora.tv
 
+import app.aurora.silo.OkHttpTransport
+import app.aurora.tv.ui.player.Trace
 import app.aurora.silo.discover.Kids
 import app.aurora.silo.discover.KidsCatalog
 import app.aurora.silo.SettingKeys
@@ -286,6 +288,7 @@ class Graph(context: Context) {
 
     /** Several changes in a row, as when an episode ends and the next starts, make one reload. */
     private fun bumpHome() {
+        silo.forgetAhead()
         homeBump?.cancel()
         homeBump = scope.launch { kotlinx.coroutines.delay(1_500); memHome = null; homeBehind = false; homeTick++ }
     }
@@ -337,6 +340,9 @@ class Graph(context: Context) {
     var speedError by mutableStateOf<String?>(null)
         private set
     private var speedAt = 0L
+    /** What two connections at once brought, after a test started by hand. Null when the server refused or was not asked. */
+    var speedTogether by mutableStateOf<Int?>(null)
+        private set
 
     fun recentKbps(): Int? = speed?.takeIf { System.currentTimeMillis() - speedAt < 3_600_000 }?.kbps
 
@@ -349,6 +355,7 @@ class Graph(context: Context) {
         val c = catalog
         speedTesting = true
         speedError = null
+        if (manual) speedTogether = null
         scope.launch {
             runCatching {
                 if (!c.speedTestOn()) throw SiloException(501, "This server can’t test your connection.")
@@ -356,6 +363,13 @@ class Graph(context: Context) {
             }.onSuccess { r ->
                 speed = r; speedAt = System.currentTimeMillis()
                 runCatching { c.reportSpeed(r, transport(), manual) }
+                // By hand only, as it takes four seconds more. HTTP/1.1 keeps the two on connections of their own.
+                if (manual && !demo) {
+                    val apart = http.newBuilder().protocols(listOf(okhttp3.Protocol.HTTP_1_1)).connectionPool(okhttp3.ConnectionPool()).build()
+                    speedTogether = runCatching { silo.measureTogether(OkHttpTransport(apart)) }.getOrNull()
+                    Trace.say("speed test: one connection ${r.kbps} kbps, two at once ${speedTogether ?: "not measured"} kbps")
+                    apart.connectionPool.evictAll()
+                }
             }.onFailure { if (manual) speedError = it.message ?: "The speed test didn’t finish." }
             speedTesting = false
         }

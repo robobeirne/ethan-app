@@ -12,6 +12,7 @@ import app.aurora.silo.offline.StatusEvent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
@@ -131,6 +132,11 @@ interface Catalog : Extras {
     suspend fun seasons(seriesId: String): List<Season>
     suspend fun episodes(seriesId: String, season: Int): List<Item>
     suspend fun watch(id: String): Item
+    /**
+     * Reads what [watch] will be asked for and keeps it for one press of Play. A title page calls this once it stands.
+     * Anything this app changes on the server in the meantime drops it, and so does a minute's age.
+     */
+    suspend fun watchAhead(id: String) {}
     suspend fun moreLikeThis(id: String): List<Item>
     suspend fun setFavorite(id: String, on: Boolean)
     suspend fun setWatchlist(id: String, on: Boolean)
@@ -416,7 +422,20 @@ class SiloClient(
     override suspend fun episodes(seriesId: String, season: Int): List<Item> =
         get<ItemPage>("/catalog/series/${enc(seriesId)}/seasons/$season/episodes?$imageParams").items
 
-    override suspend fun watch(id: String): Item = get("/watch/${enc(id)}?$imageParams")
+    override suspend fun watch(id: String): Item {
+        ahead.take(id, store.profile?.id)?.let { return it }
+        return get("/watch/${enc(id)}?$imageParams")
+    }
+
+    private val ahead = WatchAhead()
+    /** Something was watched on another screen: what was read ahead may name the wrong place. */
+    fun forgetAhead() = ahead.drop()
+    override suspend fun watchAhead(id: String) {
+        val who = store.profile?.id
+        if (ahead.holds(id, who)) return
+        val asked = ahead.changes
+        ahead.keep(id, who, get("/watch/${enc(id)}?$imageParams"), asked)
+    }
 
     override suspend fun moreLikeThis(id: String): List<Item> =
         runCatching { get<ItemPage>("/recommendations/similar/${enc(id)}?limit=24&$imageParams").items }
@@ -916,22 +935,44 @@ class SiloClient(
         if (!res.isSuccessful) { val c = res.code; res.close(); throw SiloException(c, "Silo couldn't run the speed test.") }
         val receipt = res.header("Silo-Connection-Receipt")
         res.use { r ->
-            val buf = ByteArray(64 * 1024)
-            val first = r.read(buf)
-            if (first < 0) throw SiloException(0, "Silo sent nothing to measure.")
-            val t0 = nanoTime()
-            var total = 0L
-            var finished = false
-            while (true) {
-                val n = r.read(buf)
-                if (n < 0) { finished = true; break }
-                total += n
-                if ((nanoTime() - t0) / 1_000_000 >= maxMs) break
-            }
-            val ms = ((nanoTime() - t0) / 1_000_000).coerceIn(1, 60_000)
-            // A payload that finished in under a second only proves the link is at least this fast.
-            speedResult(total, ms, receipt, lowerBound = finished && ms < 1000)
+            timed(r, maxMs, receipt) ?: throw SiloException(0, "Silo sent nothing to measure.")
         }
+    }
+
+    /** Reads [r] for [maxMs] from its first byte on. Null when nothing came. */
+    private fun timed(r: SiloResponse, maxMs: Long, receipt: String? = null): SpeedResult? {
+        val buf = ByteArray(64 * 1024)
+        val first = r.read(buf)
+        if (first < 0) return null
+        val t0 = nanoTime()
+        var total = 0L
+        var finished = false
+        while (true) {
+            val n = r.read(buf)
+            if (n < 0) { finished = true; break }
+            total += n
+            if ((nanoTime() - t0) / 1_000_000 >= maxMs) break
+        }
+        val ms = ((nanoTime() - t0) / 1_000_000).coerceIn(1, 60_000)
+        // A payload that finished in under a second only proves the link is at least this fast.
+        return speedResult(total, ms, receipt, lowerBound = finished && ms < 1000)
+    }
+
+    /**
+     * The same test over [lines] connections at once, on [over], which must keep them apart. Null when the server refuses
+     * one of them: Silo runs two at a time for an account. Beside [measureSpeed] it tells a slow line from a slow connection.
+     */
+    suspend fun measureTogether(over: SiloTransport, lines: Int = 2, size: Int = 200_000_000, maxMs: Long = 4_000): Int? = withContext(Dispatchers.IO) {
+        val rates = kotlinx.coroutines.coroutineScope {
+            (1..lines).map {
+                async {
+                    val res = over.send(signed("GET", "/playback/bandwidth-probe?size=$size&media_path=true", null, null, true, emptyMap(), null))
+                    if (!res.isSuccessful) { res.close(); return@async null }
+                    res.use { r -> timed(r, maxMs)?.kbps }
+                }
+            }.awaitAll()
+        }
+        if (rates.any { it == null }) null else rates.sumOf { it ?: 0 }
     }
 
     override suspend fun reportSpeed(result: SpeedResult, transport: String, manual: Boolean) {
@@ -1212,10 +1253,12 @@ class SiloClient(
         headers: Map<String, String> = emptyMap(), acting: Acting? = null,
     ): SiloResponse {
         val sentToken = store.accessToken
+        // Whatever this app changes may change where a title goes on: what was read before it no longer counts.
+        if (method != "GET") ahead.drop()
         val req = signed(method, path, body, server, auth, headers, acting)
         val res = try { send(req) } catch (e: IOException) {
             throw SiloException(0, "Cannot reach your Silo server. Check it is running and on the same network.")
-        }
+        } finally { if (method != "GET") ahead.drop() } // again: a read made while the change was on its way may tell the old state
         if (res.code == 401 && auth && retry && store.refreshToken != null) {
             res.close()
             when (refresh(sentToken)) {

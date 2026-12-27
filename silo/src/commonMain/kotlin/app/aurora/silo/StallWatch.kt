@@ -21,7 +21,7 @@ class StallWatch(private val now: () -> Long) {
         const val STALL_WINDOW_MS = 120_000L
         const val RENDERER_WAIT_BUFFER_MS = 1_000L
         const val RENDERER_WAIT_MAX_MS = 3_000L
-        /** Media3's bufferForPlaybackAfterRebufferMs, the amount it waits for before playing again. */
+        /** The most the player waits for before it plays on after a stop, see [app.aurora.silo.lounge.Resume]. */
         const val RESUME_MS = 5_000L
         /** Twice the resume amount: a player holding this much and not playing is behind, not starved. */
         const val AMPLE_MS = 10_000L

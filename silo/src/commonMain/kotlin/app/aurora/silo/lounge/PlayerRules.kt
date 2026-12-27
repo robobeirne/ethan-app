@@ -609,6 +609,9 @@ object StallWords {
     /** One log line for request number [nth] of a stream, which asked for the file from byte [position] on. */
     fun open(nth: Int, position: Long, answerMs: Long): String = "request $nth at ${position shr 20} MB: answered in $answerMs ms"
 
+    /** The line that ends it: how much of the file was read, and in what time. The film's index is one such request. */
+    fun closed(nth: Int, bytes: Long, ms: Long): String = "request $nth: ${bytes / 1024} KB read in $ms ms"
+
     /**
      * Said once when playback keeps stopping and the viewer fixed the quality, so the app lowers nothing.
      * [needKbps] is what the stream needs, [linkKbps] what arrived lately. Either may be unknown.

@@ -124,6 +124,8 @@ android {
     }
 
     // The test driver, shared with phone-e2e, which drives this app from a process of its own.
+    // What both Android players do with a stream: read, buffer, wait. The TV app compiles the same files.
+    sourceSets.getByName("main").kotlin.directories += "../touch/src/stream/kotlin"
     sourceSets.getByName("androidTest").kotlin.directories += "src/sharedTest/kotlin"
 
     testOptions {
