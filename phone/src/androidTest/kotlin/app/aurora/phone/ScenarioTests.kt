@@ -109,6 +109,19 @@ class ScenarioTests {
         waitState("every stream closed") { it.open.isEmpty() }
     }
 
+    /** One connection dies under the film: it reads on over a new one, in the same stream, and nobody is asked anything. */
+    @Test fun aDeadConnectionIsReplacedWithoutAWord(): Unit = with(Driver("deadline", "deadline")) {
+        launch(); signIn(); playFirstEpisode()
+        // The credits from 45 s offer the next episode: the film got past the place where the connection died, at about 21 s.
+        glimpse("Next in", 120_000)
+        snap("played-on")
+        val s = state()
+        assertTrue("one stream all the way: $s", s.starts.size == 1)
+        assertTrue("read again over a new connection", s.reads(s.starts[0].getString("session")) >= 2)
+        device.pressBack()
+        waitState("the stream closed") { it.open.isEmpty() }
+    }
+
     /** The account has used its streams: Silo's own words show, and nothing is left open. */
     @Test fun streamLimitShowsSilosMessage(): Unit = with(Driver("limit", "limit")) {
         launch(); signIn(); playFirstEpisode()

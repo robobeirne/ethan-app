@@ -21,6 +21,7 @@ server hang up on everything else until {"on": false}: a phone out of reach. The
     film      one film, "Night Signal", in two versions (1080p first, 720p second)
     tracks    the episodes carry two sound tracks and two subtitle tracks (English, French)
     stall     the first stream sends a third of the file at a slow pace, then nothing; later streams play
+    deadline  the first connection sends a third of the file at a slow pace, then nothing; the next one for the same stream plays
     limit     every start is refused with Silo's stream-limit answer
     expired   the first Home call answers 401 once: the app must refresh its token and carry on
     badlogin  every password is refused with 401
@@ -290,7 +291,7 @@ state = {"scenario": "basic", "once": set()}
 
 def fresh_record():
     return {"scenario": state["scenario"], "starts": [], "stops": [], "progress": 0, "positions": [],
-            "logins": 0, "refreshes": 0, "pins": [], "refused_starts": 0,
+            "reads": [], "logins": 0, "refreshes": 0, "pins": [], "refused_starts": 0,
             "downloads": [], "completed": [], "removed": [], "transfers": [], "prepared_again": 0, "synced": []}
 
 
@@ -487,10 +488,14 @@ class Handler(BaseHTTPRequestHandler):
         """True for the stream that stops sending data: the first one started in the stall scenario."""
         with lock:
             starts = record["starts"]
+            if state["scenario"] == "deadline":
+                return "line-died" not in state["once"]
             return state["scenario"] == "stall" and bool(starts) and starts[0]["session"] == sid
 
     def hang(self):
         """Sends nothing more for up to 90 s, or until the app gives up on the connection."""
+        with lock:
+            state["once"].add("line-died")
         until = time.time() + 90
         try:
             while time.time() < until:
@@ -522,6 +527,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", "0")
             self.end_headers()
             return
+        with lock:
+            record["reads"].append({"session": sid, "from": start})
         stall_at = int(size * STALL_SHARE) if self.stalls(sid) else None
         if stall_at is not None and start >= stall_at:
             return self.hang()

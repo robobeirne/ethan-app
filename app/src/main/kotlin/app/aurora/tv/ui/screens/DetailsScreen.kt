@@ -86,6 +86,7 @@ import app.aurora.silo.RequestMedia
 import app.aurora.silo.CastMember
 import app.aurora.silo.HomeSection
 import app.aurora.silo.Item
+import app.aurora.silo.keepWatchAhead
 import app.aurora.silo.PlayRequest
 import app.aurora.silo.versionToPlay
 import app.aurora.silo.Season
@@ -328,6 +329,8 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
     // opens hands focus back to its card on the page behind, still on screen for the moment of the change. When
     // that page leaves, focus fell to the first thing here that takes it: on the device, the synopsis.
     var playHas by remember { mutableStateOf(false) }
+    // With focus on Play, what the player asks for first is read already: a start then skips that wait. See WatchAhead.
+    LaunchedEffect((next ?: item).id, playHas) { if (playHas && !graph.demo) graph.catalog.keepWatchAhead((next ?: item).id) }
     var keyed by remember { mutableStateOf(false) }
     // Back from a section or the rating row lands on the tab or button that opened it, not on Play.
     var cameFrom by rememberSaveable { mutableStateOf<String?>(null) }

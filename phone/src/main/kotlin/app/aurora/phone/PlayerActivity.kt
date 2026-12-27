@@ -89,6 +89,12 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.upstream.DefaultAllocator
+import app.aurora.silo.lounge.BufferBudget
+import app.aurora.silo.lounge.DeadLine
+import app.aurora.stream.ChunkedSource
+import app.aurora.stream.FilmLoad
+import app.aurora.stream.LinkMeter
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -358,6 +364,12 @@ class PlayerActivity : ComponentActivity() {
     private var request = PlayRequest("")
     /** When the player started waiting for data with play asked for; 0 while it plays or pauses. */
     private var bufferingSince = 0L
+    // The stream as FilmLoad and the stall watch see it. The player outlives one film, so both are asked for each time.
+    private val allocator = DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE)
+    private val meter = LinkMeter()
+    @Volatile private var needKbps: Int? = null
+    private var jumpedAt: Long? = null
+    private var readAgain = 0
     /** The request whose stream the player holds. */
     private var loaded: PlayRequest? = null
     /** Set while the app is out of sight: the stream went back to Silo, this reopens it at the same second. */
@@ -392,8 +404,14 @@ class PlayerActivity : ComponentActivity() {
         renderers = ShiftedText(this)
             // The FFmpeg decoder comes after the phone's own, for TrueHD, DTS and other sound the phone cannot decode.
             .apply { setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON); setEnableDecoderFallback(true) }
+        // The buffer fits the memory this device gives the app and the film's own bitrate, as on the TV.
+        val most = Runtime.getRuntime().maxMemory()
+        val budget = BufferBudget.bytes(most)
+        val load = FilmLoad(allocator, budget, BufferBudget.behindMs(most), room = { allocator.totalBytesAllocated < BufferBudget.cap(most) },
+            windowMs = { BufferBudget.windowMs(budget, needKbps) }, needKbps = { needKbps }, linkKbps = meter::kbps)
         player = ExoPlayer.Builder(this, renderers)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(DefaultDataSource.Factory(this, OkHttpDataSource.Factory(graph.http))))
+            .setLoadControl(load)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(DefaultDataSource.Factory(this, ChunkedSource.Factory(OkHttpDataSource.Factory(graph.http).setTransferListener(meter)))))
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             .setHandleAudioBecomingNoisy(true) // headphones out: pause, as every phone player does
             // The profile's own intervals, as Silo keeps them for every device.
@@ -407,6 +425,9 @@ class PlayerActivity : ComponentActivity() {
                 if (state == Player.STATE_ENDED) ended()
             }
             override fun onRenderedFirstFrame() { shown = true }
+            override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
+                if (reason == Player.DISCONTINUITY_REASON_SEEK) jumpedAt = android.os.SystemClock.elapsedRealtime()
+            }
             override fun onCues(cueGroup: CueGroup) { cues = cueGroup }
             override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying; if (isPlaying) { slept = false; if (wondering != null) { wondering = null; hand() } }; offerSmallWindow() }
             override fun onAudioSessionIdChanged(audioSessionId: Int) { if (Prefs.louderVoices) voicesOffered = voices.set(audioSessionId, true) }
@@ -560,6 +581,8 @@ class PlayerActivity : ComponentActivity() {
 
     private fun load(req: PlayRequest, st: StartedPlayback, play: Boolean = true) {
         val item = mediaItem(st)
+        needKbps = st.plan.deliveredKbps.takeIf { local == null }
+        meter.reset(); readAgain = 0; jumpedAt = null
         player.setMediaItem(item, (PlayMarks.startSeconds(req, st) * 1000).toLong().coerceAtLeast(0))
         loaded = req
         marks = PlayMarks(st)
@@ -640,8 +663,14 @@ class PlayerActivity : ComponentActivity() {
         val waiting = player.playbackState == Player.STATE_BUFFERING && player.playWhenReady
         val now = android.os.SystemClock.elapsedRealtime()
         when {
-            !waiting -> { bufferingSince = 0L; if (problem == STALLED && player.playbackState == Player.STATE_READY) { problem = null; line?.cancel(); line = null } }
+            !waiting -> { bufferingSince = 0L; if (player.playbackState == Player.STATE_READY) readAgain = 0; if (problem == STALLED && player.playbackState == Player.STATE_READY) { problem = null; line?.cancel(); line = null } }
             bufferingSince == 0L -> bufferingSince = now
+            // The film's own file and a dead connection: read on from here on a fresh one, before the viewer is asked.
+            shown && problem == null && DeadLine.due(now - bufferingSince, readAgain, meter.msSinceLastByte(), streaming?.plan?.delivery == "original_http", jumpedAt?.let { now - it }) -> {
+                readAgain++
+                val at = player.currentPosition
+                player.stop(); player.seekTo(at); player.prepare()
+            }
             problem == null && now - bufferingSince >= STALL_MS -> { problem = STALLED; loading = false; waitForLine(stalled = true) }
         }
     }

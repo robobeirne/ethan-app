@@ -118,6 +118,7 @@ import app.aurora.silo.BoxSet
 import app.aurora.silo.CastMember
 import app.aurora.silo.Extra
 import app.aurora.silo.Item
+import app.aurora.silo.keepWatchAhead
 import app.aurora.silo.ItemVideo
 import app.aurora.silo.PlayRequest
 import app.aurora.silo.Season
@@ -182,6 +183,9 @@ fun TitleScreen(id: String, width: Int) {
         val more = runCatching { env.catalog.moreLikeThis(id) }.getOrDefault(emptyList())
         TitleData(item, next, box, more)
     }
+    // What the player asks for first is read while the page stands open: a start then skips that wait. See WatchAhead.
+    val plays1st = (load.state as? Load.Done)?.value?.let { d -> d.next ?: d.item.takeIf { !it.isSeries } }?.id
+    LaunchedEffect(plays1st, plays) { if (plays1st != null && !env.demo) env.catalog.keepWatchAhead(plays1st) }
     SkyBox(follow = true, covered = load.state is Load.Done || Glance.of(id) != null) {
         Arrive(load.state, { it::class }) { s -> Box(Modifier.fillMaxSize()) { when (s) {
             Load.Waiting -> {

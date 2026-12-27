@@ -570,7 +570,7 @@ internal fun SettingsPageContent(
                 add(SRow.Head("Connection"))
                 val sp = graph.speed
                 add(SRow.Go("Test connection speed",
-                    graph.speedError ?: sp?.let { app.aurora.silo.speedVerdict(it.kbps) } ?: "Measures the link to your Silo server. Auto quality uses it to pick between 4K and a smaller stream.",
+                    graph.speedError ?: sp?.let { app.aurora.silo.speedVerdict(it.kbps) + (graph.speedTogether?.let { two -> " " + app.aurora.silo.togetherText(it.kbps, two) } ?: "") } ?: "Measures the link to your Silo server. Auto quality uses it to pick between 4K and a smaller stream.",
                     when { graph.speedTesting -> "Testing"; sp != null -> (if (sp.lowerBound) "Over " else "") + app.aurora.silo.speedText(sp.kbps); else -> "Start" }) { graph.testSpeed(true) })
                 data.connection?.learnedLimit?.takeIf { it.kbps > 0 }?.let { l ->
                     add(SRow.Go("Limit learned from buffering", "Auto stays under ${kbpsText(l.kbps)} on this link" +

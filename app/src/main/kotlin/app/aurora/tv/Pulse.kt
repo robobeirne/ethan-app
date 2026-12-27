@@ -73,6 +73,15 @@ object Pulse {
     private var turnFrames = 0L
     private var turnLate = 0L
 
+    /** The stages of a frame, as the system times them, in words for the speed page. */
+    val STAGES = listOf("Waiting for the app", "Building the page", "Drawing", "Handing pictures over", "The graphics chip")
+    /** Frames of one page: how many, how many late. */
+    class Tally { var frames = 0L; var late = 0L }
+    private val pages = HashMap<String, Tally>()
+    private val stages = LongArray(STAGES.size)
+    /** The page in view, as the speed page names it. */
+    @Volatile var page = ""
+
     /** The process began at [startedAt]. Called once, from the application. */
     fun born(startedAt: Long) { if (born == 0L) born = startedAt }
 
@@ -90,9 +99,15 @@ object Pulse {
      * [deadline] to do so. The first frame begun after a key press is the answer to that press.
      * An answer later than a second is no answer: the press changed nothing on screen.
      */
-    @Synchronized fun frame(vsync: Long, total: Double, deadline: Double) {
+    @Synchronized fun frame(vsync: Long, total: Double, deadline: Double, parts: DoubleArray? = null) {
         frames++
-        if (total > deadline) late++
+        val tally = pages.getOrPut(page) { Tally() }
+        tally.frames++
+        if (total > deadline) {
+            late++; tally.late++
+            // The stage that took longest is the one to work on.
+            parts?.takeIf { it.size == stages.size }?.let { p -> stages[p.indices.maxBy { p[it] }]++ }
+        }
         if (turns > 0 && vsync in turnFrom..turnUntil) { turnFrames++; if (total > deadline) turnLate++ }
         val k = pendingKey
         if (k > 0 && vsync + 1 >= k) {
@@ -115,13 +130,19 @@ object Pulse {
         val firstFrameMs: Long?, val homeReadyMs: Long?, val keyMedianMs: Long?, val keySlowMs: Long?, val keyCount: Long,
         val fluidPercent: Double?, val frames: Long, val firstPictureMs: Long?, val memoryMb: Long?,
         val turnPercent: Double? = null, val turns: Long = 0, val turnFrames: Long = 0,
+        /** Share of frames on time by page, the worst first, for pages with frames enough to tell. */
+        val pages: List<Pair<String, Double>> = emptyList(),
+        /** Share of the late frames by the stage that held them up, the largest first. */
+        val stages: List<Pair<String, Double>> = emptyList(),
     )
 
     @Synchronized fun report(memoryMb: Long? = null): Report {
         val k = keys.values()
         return Report(firstFrameMs, homeReadyMs, percentile(k, 0.5), percentile(k, 0.95), keys.count,
             if (frames >= 120) 100.0 * (frames - late) / frames else null, frames, firstPictureMs, memoryMb,
-            if (turnFrames >= 40) 100.0 * (turnFrames - turnLate) / turnFrames else null, turns, turnFrames)
+            if (turnFrames >= 40) 100.0 * (turnFrames - turnLate) / turnFrames else null, turns, turnFrames,
+            pages.filter { it.key.isNotEmpty() && it.value.frames >= 120 }.map { it.key to 100.0 * (it.value.frames - it.value.late) / it.value.frames }.sortedBy { it.second },
+            stages.sum().let { all -> if (all < 20) emptyList() else STAGES.mapIndexed { i, n -> n to 100.0 * stages[i] / all }.filter { it.second > 0 }.sortedByDescending { it.second } })
     }
 
     /** One line of the speed page: what was timed, the number, and how it stands against the bar. */
@@ -158,12 +179,22 @@ object Pulse {
         },
         Line("Play to picture", "From Play to the first picture of the last title you started. Amazon publishes no bar for this. Under 2 seconds feels instant.",
             r.firstPictureMs?.let(::secs) ?: "Play something first", if (r.firstPictureMs == null) Verdict.Unknown else verdict(r.firstPictureMs, 2000)),
+    ) + listOfNotNull(
+        // Only with something to tell: which page to work on, and which part of its frames.
+        r.pages.firstOrNull()?.let { (n, p) ->
+            Line("Slowest page", "Frames on time, page by page: " + r.pages.take(5).joinToString(", ") { "${it.first} ${share(it.second)}" } + ".", "$n · ${share(p)}", fluidVerdict(p))
+        },
+        r.stages.firstOrNull()?.let { (n, p) ->
+            Line("What makes frames late", "The part of the work that took longest, over all late frames: " + r.stages.joinToString(", ") { "${it.first.replaceFirstChar(Char::lowercase)} ${share(it.second)}" } + ".", "$n · ${share(p)}", Verdict.Unknown)
+        },
     )
+    private fun share(p: Double) = "%.0f%%".format(java.util.Locale.ENGLISH, kotlin.math.floor(p))
 
     /** Forgets every number. A test starts clean with this. */
     @Synchronized fun reset() {
         born = 0; firstFrameMs = null; homeReadyMs = null; firstPictureMs = null; playAsked = 0; pendingKey = 0; keys.clear(); frames = 0; late = 0
         turnFrom = 0; turnUntil = 0; turns = 0; turnFrames = 0; turnLate = 0
+        pages.clear(); stages.fill(0); page = ""
     }
 
     /** Listens to the window's own frame timings. The system calls back on a thread of ours, once per frame drawn. */
@@ -177,7 +208,13 @@ object Pulse {
                 val total = m.getMetric(FrameMetrics.TOTAL_DURATION) / 1e6
                 val deadline = if (Build.VERSION.SDK_INT >= 31) m.getMetric(FrameMetrics.DEADLINE) / 1e6 else budget
                 val vsync = if (Build.VERSION.SDK_INT >= 26) m.getMetric(FrameMetrics.VSYNC_TIMESTAMP) / 1_000_000L else (clock() - total).toLong()
-                frame(vsync, total, deadline.takeIf { it > 0 } ?: budget)
+                fun ms(id: Int) = m.getMetric(id).coerceAtLeast(0) / 1e6
+                frame(vsync, total, deadline.takeIf { it > 0 } ?: budget, doubleArrayOf(
+                    ms(FrameMetrics.UNKNOWN_DELAY_DURATION) + ms(FrameMetrics.INPUT_HANDLING_DURATION),
+                    ms(FrameMetrics.ANIMATION_DURATION) + ms(FrameMetrics.LAYOUT_MEASURE_DURATION),
+                    ms(FrameMetrics.DRAW_DURATION), ms(FrameMetrics.SYNC_DURATION),
+                    ms(FrameMetrics.COMMAND_ISSUE_DURATION) + ms(FrameMetrics.SWAP_BUFFERS_DURATION),
+                ))
             }, Handler(thread.looper))
         }
     }

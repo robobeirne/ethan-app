@@ -845,6 +845,10 @@ fun speedVerdict(kbps: Int): String = when {
     else -> "Slow. Expect lower quality and some buffering."
 }
 
+/** What two connections at once brought beside one. A quarter more counts: less is the noise of a home network. */
+fun togetherText(oneKbps: Int, twoKbps: Int): String = "Two connections at once: ${speedText(twoKbps)}. " +
+    if (twoKbps >= oneKbps * 5L / 4) "One connection is the limit here." else "The line itself is the limit."
+
 /** A row a profile can add to Home, from Silo's recipe gallery. */
 data class RowRecipe(val type: String, val category: String, val key: String, val name: String, val description: String, val params: JsonObject? = null)
 

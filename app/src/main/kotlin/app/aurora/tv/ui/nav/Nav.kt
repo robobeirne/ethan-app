@@ -833,6 +833,9 @@ fun NavHost(nav: Navigator, content: @Composable (Route) -> Unit) {
     // Every move but the first showing of the first page. Back to that page is a move too: it went uncounted before.
     val shown = remember { booleanArrayOf(false) }
     val here = nav.here
+    // The speed page keeps its count by page: by kind, so no film's or person's name stands there.
+    val counted = when (val r = nav.current) { is Route.Main -> nav.tab.label; is Route.Details -> "Title pages"; is Route.Player -> "Player"; is Route.SettingsPage -> "Settings"; is Route.Person -> "People"; else -> "Other pages" }
+    androidx.compose.runtime.SideEffect { app.aurora.tv.Pulse.page = counted }
     LaunchedEffect(here) {
         if (shown[0]) {
             // The moves so far are judged before this one is counted: a device that cannot keep them on the beat gets a short fade.

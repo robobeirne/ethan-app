@@ -4,6 +4,23 @@ Aurora grew out of a private family build. Versions up to 0.31.0 were released u
 
 ## Unreleased
 
+## 0.52.0
+
+Television
+- A film's index is read in larger pieces, so the app's own counting no longer happens at every few bytes. In a test on a computer the index took a fifth to a tenth of the time. How much a Fire TV gains is not measured yet.
+- Fifteen seconds behind the picture stay in memory, so a jump back of ten seconds needs nothing from the server. Films over about 40 Mbps keep that memory for what comes next.
+- After a stop on a line with less than 30% to spare, the film plays on with five seconds in hand in place of two. The same after a second stop within two minutes.
+- A connection which goes silent under a film sent as it is gets replaced after six seconds, from the same place. Before, that took longer.
+- The title page reads what the player asks for first, so Play skips that wait.
+- "Test connection speed" also tries two connections at once, and says whether one connection or the line itself is the limit.
+- "Speed on this Fire TV" names the slowest page and the part of the work which makes frames late.
+- The playback log says how each stream was opened: the kind of connection, how long it took, and what each request brought.
+
+Phone and tablet
+- The player fits its buffer to the memory of the device and to the film, and has the same rules after a stop and for a silent connection as the television.
+- Devices with memory to spare keep eleven seconds behind the picture.
+- The title page reads ahead for Play. This one is on iPhone and iPad too.
+
 ## 0.51.1
 
 - Fixed: on a Fire TV with Fire OS 7, an update inside the app ended with "The download isn't signed with the app's key", although the file was right. Android 9 and 10 name the key of a file only when they are asked in the old way too. These Fire TVs need the Downloader app one last time, for this version.

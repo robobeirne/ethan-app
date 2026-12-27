@@ -168,6 +168,21 @@ class ProofTest {
         assertEquals(100.0 * 58 / 60, r.turnPercent!!, 0.001)
     }
 
+    @Test fun theLateFramesNameTheirPageAndTheirStage() {
+        Pulse.page = "Home"; repeat(200) { Pulse.frame(it * 17L, 9.0, 16.7, doubleArrayOf(0.0, 4.0, 3.0, 1.0, 1.0)) }
+        Pulse.page = "Title pages"
+        repeat(150) { Pulse.frame(9_000 + it * 17L, 9.0, 16.7, doubleArrayOf(0.0, 4.0, 3.0, 1.0, 1.0)) }
+        repeat(30) { Pulse.frame(20_000 + it * 17L, 30.0, 16.7, doubleArrayOf(0.0, 20.0, 8.0, 1.0, 1.0)) }
+        repeat(10) { Pulse.frame(30_000 + it * 17L, 30.0, 16.7, doubleArrayOf(0.0, 6.0, 20.0, 1.0, 1.0)) }
+        Pulse.page = "Player"; repeat(5) { Pulse.frame(40_000 + it * 17L, 60.0, 16.7) }
+        val r = Pulse.report()
+        assertEquals("five frames of the player say nothing", listOf("Title pages", "Home"), r.pages.map { it.first })
+        val lines = Pulse.lines(r).associateBy { it.title }
+        assertEquals("Title pages · 78%", lines.getValue("Slowest page").value)
+        assertEquals("Building the page · 75%", lines.getValue("What makes frames late").value)
+        assertTrue(lines.getValue("What makes frames late").help, "drawing 25%" in lines.getValue("What makes frames late").help)
+    }
+
     // ---- Every page has a name ----
 
     @Test fun everyPageButHomeNamesItself() {

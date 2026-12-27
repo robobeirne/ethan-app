@@ -852,6 +852,7 @@ fun PlayerScreen(initial: PlayRequest) {
         var lastReport = System.currentTimeMillis()
         var lastTick = lastReport
         var seeks = e.seeks
+        var jumpedAt: Long? = null
         var calmFrom = 0L
         var pausedFrom = 0L
         while (isActive) {
@@ -860,7 +861,7 @@ fun PlayerScreen(initial: PlayRequest) {
             e.tick()
             val now = System.currentTimeMillis()
             // Buffering watch: seeks own the wait after them; a trigger lowers or asks.
-            if (e.seeks != seeks) { seeks = e.seeks; stalls.exempt() }
+            if (e.seeks != seeks) { seeks = e.seeks; jumpedAt = now; stalls.exempt() }
             if (!graph.demo && phase == Phase.Playing && stalls.update(e.playing, e.waiting, e.bufferedAheadMs, e.msSinceLastByte)) onBuffering()
             // The buffer is full and nothing moves: the stream is starved of sound or picture, and waiting will not mend it. Open it again from here.
             if (!graph.demo && phase == Phase.Playing && e.full && e.stuckMs >= Stuck.REOPEN_MS && restarts < Stuck.RESTARTS) {
@@ -879,7 +880,8 @@ fun PlayerScreen(initial: PlayRequest) {
             // A film that had begun and stands still: open the stream again from this second. A stream with an index
             // is read again on a fresh connection; one without goes back through the server.
             if (e.playing && e.stuckMs < Stuck.AFTER_MS) { if (calmFrom == 0L) calmFrom = now else if (now - calmFrom >= Stuck.CALM_MS) { reopens = 0; jams = 0 } } else calmFrom = 0L
-            if (!graph.demo && phase == Phase.Playing && e.begun && !e.full && Stuck.reopen(e.stuckMs, reopens, e.msSinceLastByte, scrubSec != null)) {
+            if (!graph.demo && phase == Phase.Playing && e.begun && !e.full && (Stuck.reopen(e.stuckMs, reopens, e.msSinceLastByte, scrubSec != null) ||
+                    app.aurora.silo.lounge.DeadLine.due(e.stuckMs, reopens, e.msSinceLastByte, !hlsNow && started?.plan?.delivery == "original_http", jumpedAt?.let { now - it }, scrubSec != null))) {
                 reopens++
                 Trace.say("stalled ${e.stuckMs} ms: ahead=${e.bufferedAheadMs} ms silent=${e.msSinceLastByte} ms. Opening again at ${srcPos().toInt()} s, try $reopens")
                 Toast.show("The stream stalled. Opening it again from here.")
