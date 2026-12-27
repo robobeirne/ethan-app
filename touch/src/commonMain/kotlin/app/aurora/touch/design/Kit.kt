@@ -121,18 +121,19 @@ fun PlayPill(text: String, modifier: Modifier = Modifier, icon: ImageVector = Ic
     ) { says() }
 }
 
-/** An icon over its word, both from the left edge of the place it is given. A row of four stands under Play; no icon in the app has to be guessed. */
+/** An icon over the middle of its word, from the left edge of the place it is given. A row of four stands under Play; no icon in the app has to be guessed. */
 @Composable
 fun WordButton(word: String, modifier: Modifier = Modifier, label: String = word, active: Boolean = false, onClick: () -> Unit, mark: @Composable () -> Unit) {
-    Column(
+    Box(
         modifier.combinedClickable(onClick = onClick, role = Role.Button, onClickLabel = label).semantics { contentDescription = label }
             .defaultMinSize(minHeight = 60.dp).padding(vertical = 8.dp),
-        horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+        contentAlignment = Alignment.CenterStart,
     ) {
-        // An icon keeps some air in its own box: moved by that much, what is seen of it stands on the edge its word stands on.
-        Box(Modifier.offset(x = (-3).dp).size(28.dp), contentAlignment = Alignment.Center) { mark() }
-        // Who sets a row of these measures the words first and takes a second row when they need one: none is cut, and none touches the next.
-        T(word, Type.meta, Modifier.wrapContentWidth(Alignment.Start, unbounded = true), color = if (active) G.ink else G.inkDim, maxLines = 1)
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) { mark() }
+            // Who sets a row of these measures the words first and takes a second row when they need one: none is cut, and none touches the next.
+            T(word, Type.meta, color = if (active) G.ink else G.inkDim, maxLines = 1)
+        }
     }
 }
 

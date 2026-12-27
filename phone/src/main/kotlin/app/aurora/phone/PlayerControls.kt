@@ -8,7 +8,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,7 +19,6 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -36,7 +34,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -52,13 +49,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -111,7 +105,8 @@ import app.aurora.touch.design.notch
 /*
  * The phone player's own controls, drawn in the app's look in place of Media3's stock bar. The layout
  * follows the phone players people know: close and title at the top, play and the two jumps in the
- * middle where both thumbs reach, the time bar and labelled buttons along the bottom, the picture's size in the corner. A tap shows or
+ * middle where both thumbs reach, the time bar and three buttons with words along the bottom, plain marks in the corners.
+ * All that is used less stands behind More, with its word and what it is set to. A tap shows or
  * hides them, a double tap on either side jumps, and a pinch switches the picture between Fit and Fill.
  */
 
@@ -303,21 +298,22 @@ internal class Reach(val big: Boolean) {
     val play = if (big) 116.dp else 80.dp
     val jump = if (big) 96.dp else 64.dp
     val arrow = if (big) 66.dp else 42.dp
-    val gap = if (big) 72.dp else 64.dp
+    val gap = if (big) 72.dp else 56.dp
     val button = if (big) 56.dp else 48.dp
     val icon = if (big) 26.dp else 22.dp
     val edge = if (big) 32.dp else EDGE
 }
 
-/** Drawn into the picture's edges and behind the middle, so white reads on snow and the film stays lit. */
+/** Drawn over the picture while the bars stand: one even shade, deeper at the edges and in the middle, so that white marks read on snow without a plate behind each. */
 private fun DrawScope.shades(rests: Boolean) {
+    drawRect(Color(0x57000000))
     // Resting, the lettering and the faces stand lower than one line of words: the shade follows them down.
     val down = size.height * if (rests) 0.44f else 0.34f
     drawRect(Brush.verticalGradient(0f to Color(0xB8000000), 0.45f to Color(if (rests) 0x99000000 else 0x73000000), 0.75f to Color(0x2E000000), 1f to Color.Transparent, endY = down), size = Size(size.width, down))
     val from = size.height * 0.52f
     drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color(0x73000000), 1f to Color(0xD9000000), startY = from, endY = size.height), topLeft = Offset(0f, from), size = Size(size.width, size.height - from))
     val r = size.width * 0.34f
-    scale(1f, 0.62f, center) { drawCircle(Brush.radialGradient(0f to Color(0x40000000), 0.4f to Color(0x33000000), 0.65f to Color(0x1C000000), 0.85f to Color(0x09000000), 1f to Color.Transparent, center = center, radius = r), r) }
+    scale(1f, 0.62f, center) { drawCircle(Brush.radialGradient(0f to Color(0x66000000), 0.52f to Color(0x61000000), 0.75f to Color(0x2E000000), 0.9f to Color(0x0D000000), 1f to Color.Transparent, center = center, radius = r), r) }
 }
 
 /** The bars over the picture. The panel is apart, so cards such as Next Up sit between the two. */
@@ -334,23 +330,21 @@ fun PlayerControls(state: ChromeState, visible: Boolean, actions: ChromeActions,
     BoxWithConstraints(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = come.value.coerceIn(0f, 1f) }.drawBehind { shades(!state.playing && !state.loading) })
         val reach = Reach(maxWidth >= 1000.dp && maxHeight >= 600.dp)
-        // With room the lone marks at the top get their words. A narrow window has them in the row below.
-        val room = maxWidth >= 760.dp
         // The bars come from the edges they live at. [way] is -1 for the top, 1 for the bottom.
         fun Modifier.slides(way: Int) = graphicsLayer { val a = come.value; alpha = a.coerceIn(0f, 1f) * if (way < 0) calm else 1f; if (!still) translationY = (1f - a) * way * 56.dp.toPx() }
-        TopBar(state, actions, onPanel, reach, room, Modifier.align(Alignment.TopStart).slides(-1))
+        TopBar(state, actions, onPanel, reach, Modifier.align(Alignment.TopStart).slides(-1))
         Middle(state, actions, reach, maxWidth < 560.dp, Modifier.align(Alignment.Center).graphicsLayer { val a = come.value; alpha = a.coerceIn(0f, 1f) * calm; if (!still) { val s = 0.92f + 0.08f * a; scaleX = s; scaleY = s } })
-        BottomBar(state, actions, onPanel, reach, room, Modifier.align(Alignment.BottomCenter).slides(1)) { scrubbing = it }
+        BottomBar(state, actions, onPanel, reach, Modifier.align(Alignment.BottomCenter).slides(1)) { scrubbing = it }
     }
 }
 
 @Composable
-private fun TopBar(state: ChromeState, actions: ChromeActions, onPanel: (ChromePanel?) -> Unit, reach: Reach, room: Boolean, modifier: Modifier) {
+private fun TopBar(state: ChromeState, actions: ChromeActions, onPanel: (ChromePanel?) -> Unit, reach: Reach, modifier: Modifier) {
     val rests = !state.playing && !state.loading
     Column(modifier.fillMaxWidth().safeDrawingPadding().padding(top = if (reach.big) 16.dp else 8.dp)) {
         Row(
-            // The cross sits 11 dp inside its touch target.
-            Modifier.fillMaxWidth().padding(start = reach.edge - 11.dp, end = reach.edge - BUTTON_PAD),
+            // The marks sit 11 dp inside their touch targets.
+            Modifier.fillMaxWidth().padding(horizontal = reach.edge - 11.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             RoundButton(Icons.close, "Close the player", reach.button, onClick = actions.close)
@@ -362,7 +356,7 @@ private fun TopBar(state: ChromeState, actions: ChromeActions, onPanel: (ChromeP
                 ) else T(state.title, if (reach.big) Type.lead else Type.title, color = G.ink, maxLines = 1)
                 state.detail?.let { T(it, if (reach.big) Type.meta else Type.caption, Modifier.padding(top = if (state.logo != null) 4.dp else 0.dp), color = G.inkDim, maxLines = 1) }
             }
-            if (room) Extras(state, actions, onPanel, reach)
+            Corner(state, actions, reach.button, stands = state.laid)
         }
         // Resting, the page answers the question people pause for.
         AnimatedVisibility(rests && state.faces.isNotEmpty(), enter = fadeIn(), exit = fadeOut()) {
@@ -392,48 +386,48 @@ internal fun FacesLine(state: ChromeState, modifier: Modifier, onPanel: (ChromeP
     }
 }
 
-/** The timer, the small window and the lock, each with its word. The timer says how long it has left. */
+/** The marks that change how the phone holds the film: upright again, the small window, the lock. Everybody knows them, so they go without words. */
 @Composable
-private fun Extras(state: ChromeState, actions: ChromeActions, onPanel: (ChromePanel?) -> Unit, reach: Reach) {
-    BarButton(state.sleep ?: "Sleep timer", Icons.moon, "Sleep timer" + (state.sleep?.let { ", $it" } ?: ""), reach, lit = state.sleep != null, high = true) { onPanel(ChromePanel.Sleep) }
-    if (state.smallWindow) BarButton("Small window", Icons.pip, reach = reach, onClick = actions.smallWindow)
-    BarButton("Lock", Icons.lock, "Lock the screen", reach, onClick = actions.lock)
+internal fun Corner(state: ChromeState, actions: ChromeActions, size: Dp, stands: Boolean = false) = Row {
+    if (stands) RoundButton(Icons.phone, "Hold upright", size) { actions.lay(false) }
+    if (state.smallWindow) RoundButton(Icons.pip, "Small window", size, onClick = actions.smallWindow)
+    RoundButton(Icons.lock, "Lock the screen", size, onClick = actions.lock)
 }
 
 @Composable
 private fun Middle(state: ChromeState, actions: ChromeActions, reach: Reach, tight: Boolean, modifier: Modifier) =
-    Transport(state, actions, reach.play, reach.jump, reach.arrow, if (tight) 24.dp else reach.gap, modifier, onFilm = true)
+    Transport(state, actions, reach.play, reach.jump, reach.arrow, if (tight) 24.dp else reach.gap, modifier)
 
-/** Behind a mark that lies on the film: white on it reads at 4.5 to 1 on snow, and on a dark scene nobody sees it. */
+/** Behind a mark that lies on a still picture: white on it reads at 4.5 to 1 on snow, and on a dark scene nobody sees it. */
 internal val MARK_BACK = Color(0x99000000)
 
-/** Play between the two jumps. [onFilm] gives each a dark round of its own. */
+/** Play between the two jumps. [solid] makes play the page's one filled button, as Play is on every other page. */
 @Composable
-internal fun Transport(state: ChromeState, actions: ChromeActions, play: Dp, jump: Dp, arrow: Dp, gap: Dp, modifier: Modifier, onFilm: Boolean = false) {
-    val back = if (onFilm) Modifier.background(MARK_BACK) else Modifier
+internal fun Transport(state: ChromeState, actions: ChromeActions, play: Dp, jump: Dp, arrow: Dp, gap: Dp, modifier: Modifier, solid: Boolean = false) {
+    val ink = if (solid) G.onMain else G.ink
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(gap)) {
-        JumpButton(state.backSeconds, forward = false, jump, arrow, back, onClick = actions.back)
+        JumpButton(state.backSeconds, forward = false, jump, arrow, onClick = actions.back)
         // While the stream loads, a ring takes the icon's place. The buttons stay: a second tap on a jump must count.
         val name = if (state.playing || state.loading) "Pause" else "Play"
         Box(
-            Modifier.size(play).clip(CircleShape).then(back).clickable(role = Role.Button, onClickLabel = name) { actions.playPause() }
+            Modifier.size(play).clip(CircleShape).then(if (solid) Modifier.background(G.main) else Modifier).clickable(role = Role.Button, onClickLabel = name) { actions.playPause() }
                 .semantics { contentDescription = name; if (state.loading) stateDescription = "Loading" },
             contentAlignment = Alignment.Center,
         ) {
-            if (state.loading) CircularProgressIndicator(Modifier.size(play * 0.6f), color = Color.White, strokeWidth = 3.dp)
-            else Icon(if (state.playing) Icons.pause else Icons.play, null, Modifier.size(play * if (onFilm) 0.6f else 0.85f), tint = G.ink)
+            if (state.loading) CircularProgressIndicator(Modifier.size(play * 0.6f), color = ink, strokeWidth = 3.dp)
+            else Icon(if (state.playing) Icons.pause else Icons.play, null, Modifier.size(play * if (solid) 0.5f else 0.76f), tint = ink)
         }
-        JumpButton(state.forwardSeconds, forward = true, jump, arrow, back, onClick = actions.forward)
+        JumpButton(state.forwardSeconds, forward = true, jump, arrow, onClick = actions.forward)
     }
 }
 
 /** A thin round arrow with the seconds inside, mirrored for back. */
 @Composable
-private fun JumpButton(seconds: Int, forward: Boolean, size: Dp, arrow: Dp, back: Modifier, onClick: () -> Unit) {
+private fun JumpButton(seconds: Int, forward: Boolean, size: Dp, arrow: Dp, onClick: () -> Unit) {
     val name = if (forward) "Forward $seconds seconds" else "Back $seconds seconds"
     val ink = G.ink
     Box(
-        Modifier.size(size).clip(CircleShape).then(back).clickable(role = Role.Button, onClickLabel = name, onClick = onClick)
+        Modifier.size(size).clip(CircleShape).clickable(role = Role.Button, onClickLabel = name, onClick = onClick)
             .semantics { contentDescription = name },
         contentAlignment = Alignment.Center,
     ) {
@@ -477,7 +471,7 @@ internal fun Digits(text: String, style: TextStyle, color: Color, modifier: Modi
 }
 
 @Composable
-private fun BottomBar(state: ChromeState, actions: ChromeActions, onPanel: (ChromePanel?) -> Unit, reach: Reach, room: Boolean, modifier: Modifier, onScrub: (Boolean) -> Unit) {
+private fun BottomBar(state: ChromeState, actions: ChromeActions, onPanel: (ChromePanel?) -> Unit, reach: Reach, modifier: Modifier, onScrub: (Boolean) -> Unit) {
     val clock = (if (reach.big) Type.title else Type.label).copy(fontWeight = FontWeight.Medium)
     Column(modifier.fillMaxWidth().safeDrawingPadding().padding(bottom = if (reach.big) 16.dp else 8.dp)) {
         Row(
@@ -487,60 +481,63 @@ private fun BottomBar(state: ChromeState, actions: ChromeActions, onPanel: (Chro
             TimeBar(state, actions, Modifier.weight(1f), onScrub)
             Digits("-" + clockText((state.durationMs - state.positionMs).coerceAtLeast(0)), clock, G.inkDim)
         }
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = reach.edge - BUTTON_PAD)) { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            val scroll = rememberScrollState()
-            val gap = if (reach.big) 8.dp else 0.dp
-            val tools = barTools(state, actions, onPanel, extras = !room)
-            // What does not fit whole stands behind More, with its words. The first ones always show, Next among them.
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(start = reach.edge - BUTTON_PAD, end = reach.edge - 11.dp)) { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            val gap = if (reach.big) 16.dp else 8.dp
+            val tools = barTools(state, actions, onPanel)
+            // What does not fit whole stands behind More. A narrow window takes the short words first.
             val measurer = rememberTextMeasurer(); val density = LocalDensity.current
-            val word = (if (reach.big) Type.title else Type.label).copy(fontWeight = FontWeight.Medium); val small = if (reach.big) Type.meta else Type.caption
-            fun wide(t: String, now: String? = null): Dp = with(density) { measurer.measure(t, word, maxLines = 1).size.width.toDp() + (now?.let { measurer.measure(it, small, maxLines = 1).size.width.toDp() + 8.dp } ?: 0.dp) } + reach.icon + 8.dp + BUTTON_PAD * 2 + gap
-            val left = this@BoxWithConstraints.maxWidth - wide("Fill screen")
-            val needs = tools.map { wide(it.text, it.now) }
-            val shown = if (needs.fold(0.dp) { x, n -> x + n } <= left) tools.size else {
-                var sum = wide("More"); var n = 0
-                for (w in needs) { if (sum + w > left) break; sum += w; n++ }
-                n.coerceAtLeast(minOf(3, tools.size))
+            val style = (if (reach.big) Type.title else Type.label).copy(fontWeight = FontWeight.Medium)
+            fun wide(t: String): Dp = with(density) { measurer.measure(t, style, maxLines = 1).size.width.toDp() } + reach.icon + 8.dp + BUTTON_PAD * 2 + gap
+            val left = this@BoxWithConstraints.maxWidth - reach.button * 2
+            val brief = tools.filter { it.first }.fold(0.dp) { x, t -> x + wide(t.text) } > left
+            var sum = 0.dp
+            val shown = tools.filter { it.first || it.lit }.takeWhile { sum += wide(it.said(brief)); sum <= left }
+            val rest = tools - shown.toSet()
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                shown.forEach { t -> BarButton(t.said(brief), t.icon, t.label, reach, lit = t.lit, hold = t.hold, onClick = t.run) }
             }
-            Row(Modifier.weight(1f).goesOn(scroll).horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                tools.take(shown).forEach { t -> BarButton(t.text, t.icon, t.label, reach, now = t.now, lit = t.lit, hold = t.hold, onClick = t.run) }
-                if (shown < tools.size) BarButton("More", Icons.more, "More buttons", reach) { PanelFrom.rest = tools.drop(shown).map { it.text }; onPanel(ChromePanel.More) }
-            }
-            // The picture's size keeps the corner where phone players put it, and says what a tap does.
-            BarButton(if (state.fill) "Fit screen" else "Fill screen", if (state.fill) Icons.shrink else Icons.grow, reach = reach) { actions.setFill(!state.fill) }
+            MoreButton(rest, reach.button, onPanel)
+            // The picture's size keeps the corner where phone players put it. A tap says in the middle of the screen what it did.
+            RoundButton(if (state.fill) Icons.shrink else Icons.grow, if (state.fill) "Fit screen" else "Fill screen", reach.button) { actions.setFill(!state.fill) }
         } }
     }
 }
 
-/** One button of the lower bar, or one line behind More. */
-internal class Tool(val text: String, val icon: ImageVector, val label: String? = null, val now: String? = null, val lit: Boolean = false, val hold: Pair<String, () -> Unit>? = null, val run: () -> Unit)
-
-/** The lower bar's buttons, the most used first. [extras] are the timer, the small window and the lock, which stand at the top where there is room. */
-internal fun barTools(state: ChromeState, actions: ChromeActions, onPanel: (ChromePanel?) -> Unit, extras: Boolean): List<Tool> = buildList {
-    add(Tool("Sound and subtitles", Icons.subtitles, hold = "Subtitles on or off" to actions.subtitles) { onPanel(ChromePanel.Tracks) })
-    if (state.episode) add(Tool("Episodes", Icons.episodes) { onPanel(ChromePanel.Episodes) })
-    else if (state.others) add(Tool("More to watch", Icons.episodes) { onPanel(ChromePanel.Others) })
-    if (state.episode && state.hasNext) add(Tool("Next", Icons.next, "Next episode", run = actions.next))
-    state.quality?.let { q -> add(Tool("Quality", Icons.layers, "Quality, now $q", q) { onPanel(ChromePanel.Quality) }) }
-    add(Tool("Speed", Icons.speed, "Speed: ${speedText(state.speed)}", speedText(state.speed).takeIf { state.speed != 1f }) { onPanel(ChromePanel.Speed) })
-    if (state.chapters.size > 1) add(Tool("Chapters", Icons.chapters) { onPanel(ChromePanel.Chapters) })
-    if (extras) {
-        add(Tool("Sleep timer", Icons.moon, "Sleep timer" + (state.sleep?.let { ", $it" } ?: ""), state.sleep, lit = state.sleep != null) { onPanel(ChromePanel.Sleep) })
-        if (state.smallWindow) add(Tool("Small window", Icons.pip, run = actions.smallWindow))
-        add(Tool("Lock", Icons.lock, "Lock the screen", run = actions.lock))
-    }
-    if (state.laid) add(Tool("Upright", Icons.phone, "Hold upright") { actions.lay(false) })
+/** The way to everything that is used less. It wears the accent while something behind it is in force. */
+@Composable
+private fun MoreButton(rest: List<Tool>, size: Dp, onPanel: (ChromePanel?) -> Unit) {
+    if (rest.isEmpty()) return
+    val spot = remember { Spot(high = false) }
+    RoundButton(Icons.more, "More buttons", size, spot.here, if (rest.any { it.lit }) G.accent else G.ink) { spot.mark(); PanelFrom.rest = rest.map { it.text }; onPanel(ChromePanel.More) }
 }
 
-/** A row that goes on past its edge melts there, so nobody takes it for whole. */
-private fun Modifier.goesOn(s: ScrollState): Modifier = this
-    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-    .drawWithContent {
-        drawContent()
-        val w = 40.dp.toPx()
-        if (s.canScrollForward) drawRect(Brush.horizontalGradient(0f to Color.Black, 1f to Color.Transparent, startX = size.width - w, endX = size.width), Offset(size.width - w, 0f), Size(w, size.height), blendMode = BlendMode.DstIn)
-        if (s.canScrollBackward) drawRect(Brush.horizontalGradient(0f to Color.Transparent, 1f to Color.Black, startX = 0f, endX = w), Offset.Zero, Size(w, size.height), blendMode = BlendMode.DstIn)
-    }
+/**
+ * One button of the lower bar, or one line behind More. [first]: it stands in the bar. [now] is what it is set to, said beside
+ * it behind More. [lit]: it is in force, so it comes out from behind More and says so itself.
+ */
+internal class Tool(
+    val text: String, val icon: ImageVector, val label: String? = null, val now: String? = null, val lit: Boolean = false, val first: Boolean = false,
+    /** For a place too narrow for [text]. */
+    val short: String = text, val hold: Pair<String, () -> Unit>? = null, val run: () -> Unit,
+) {
+    fun said(brief: Boolean): String = if (lit && now != null) now else if (brief) short else text
+}
+
+/** The player's tools, the most used first. The sound has a line of its own behind More where the bar has room for the word "Subtitles" alone. */
+internal fun barTools(state: ChromeState, actions: ChromeActions, onPanel: (ChromePanel?) -> Unit): List<Tool> = buildList {
+    add(Tool("Sound and subtitles", Icons.subtitles, first = true, short = "Subtitles", hold = "Subtitles on or off" to actions.subtitles) { PanelFrom.sound = false; onPanel(ChromePanel.Tracks) })
+    if (state.episode) add(Tool("Episodes", Icons.episodes, first = true) { onPanel(ChromePanel.Episodes) })
+    else if (state.others) add(Tool("More to watch", Icons.episodes, first = true, short = "Similar") { onPanel(ChromePanel.Others) })
+    if (state.episode && state.hasNext) add(Tool("Next", Icons.next, "Next episode", first = true, run = actions.next))
+    // A film has no next episode: its chapters stand there.
+    if (state.chapters.size > 1) add(Tool("Chapters", Icons.chapters, now = state.chapters.getOrNull(state.chapterNow)?.title?.takeIf { it.isNotBlank() }, first = !state.episode) { onPanel(ChromePanel.Chapters) })
+    state.quality?.let { q -> add(Tool("Quality", Icons.layers, "Quality, now $q", q) { onPanel(ChromePanel.Quality) }) }
+    add(Tool("Speed", Icons.speed, "Speed: ${speedText(state.speed)}", speedText(state.speed), lit = state.speed != 1f) { onPanel(ChromePanel.Speed) })
+    add(Tool("Sleep timer", Icons.moon, "Sleep timer" + (state.sleep?.let { ", $it" } ?: ""), state.sleep ?: OFF, lit = state.sleep != null) { onPanel(ChromePanel.Sleep) })
+}
+
+/** The sound, for a bar that says "Subtitles" alone. It opens the same sheet at its other part. */
+internal fun soundTool(onPanel: (ChromePanel?) -> Unit) = Tool("Sound", Icons.sound) { PanelFrom.sound = true; onPanel(ChromePanel.Tracks) }
 
 private val BUTTON_PAD = 10.dp
 
@@ -551,11 +548,11 @@ internal class Spot(private val high: Boolean) {
     fun mark() { at?.takeIf { it.isAttached }?.boundsInRoot()?.let { PanelFrom.take(it.center.x, high) } }
 }
 
-/** A labelled button on a bar, tall enough for a thumb. [now] is the choice in force, small beside the word. */
+/** A labelled button on a bar, tall enough for a thumb. */
 @Composable
-internal fun BarButton(text: String, icon: ImageVector, label: String? = null, reach: Reach = Reach(false), now: String? = null, lit: Boolean = false, high: Boolean = false, hold: Pair<String, () -> Unit>? = null, onClick: () -> Unit) {
+internal fun BarButton(text: String, icon: ImageVector, label: String? = null, reach: Reach = Reach(false), lit: Boolean = false, hold: Pair<String, () -> Unit>? = null, onClick: () -> Unit) {
     val haptic = LocalHapticFeedback.current
-    val spot = remember(high) { Spot(high) }
+    val spot = remember { Spot(high = false) }
     Row(
         Modifier.then(spot.here).height(reach.button).clip(RoundedCornerShape(G.rPanel)).combinedClickable(role = Role.Button, onLongClickLabel = hold?.first, onLongClick = hold?.let { h -> { haptic.notch(); h.second() } }) { spot.mark(); onClick() }
             .semantics { contentDescription = label ?: text }
@@ -565,16 +562,15 @@ internal fun BarButton(text: String, icon: ImageVector, label: String? = null, r
     ) {
         Icon(icon, null, Modifier.size(reach.icon), tint = if (lit) G.accent else G.ink)
         T(text, if (reach.big) Type.title else Type.label, color = if (lit) G.accent else G.ink, maxLines = 1, weight = FontWeight.Medium)
-        now?.let { T(it, if (reach.big) Type.meta else Type.caption, color = G.inkDim, maxLines = 1) }
     }
 }
 
 @Composable
-internal fun RoundButton(icon: ImageVector, name: String, size: Dp, onClick: () -> Unit) {
+internal fun RoundButton(icon: ImageVector, name: String, size: Dp, modifier: Modifier = Modifier, tint: Color = G.ink, onClick: () -> Unit) {
     Box(
-        Modifier.size(size).clip(CircleShape).clickable(role = Role.Button, onClickLabel = name, onClick = onClick).semantics { contentDescription = name },
+        modifier.size(size).clip(CircleShape).clickable(role = Role.Button, onClickLabel = name, onClick = onClick).semantics { contentDescription = name },
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, null, Modifier.size(size * 0.54f), tint = G.ink) }
+    ) { Icon(icon, null, Modifier.size(size * 0.54f), tint = tint) }
 }
 
 /** The time bar: white for what has played, a lighter one for what is loaded, and a thumb to drag. */

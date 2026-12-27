@@ -4,6 +4,13 @@ Aurora grew out of a private family build. Versions up to 0.31.0 were released u
 
 ## Unreleased
 
+Phone and tablet
+- The player has fewer buttons and one clear order. Beside the film: sound and subtitles, episodes, next, and a More button for the rest. Every line behind More says what it is set to. A film shows its chapters in place of Next.
+- Play and the two jumps stand on the film without dark discs. Held upright, play is the one filled button, and four marks stand in one even row under it on every phone and tablet.
+- The small window and the lock are plain marks at the top. A sleep timer or a changed speed comes out from behind More and shows itself.
+- Web subtitles stay clear of the buttons, and the height you choose for subtitles now moves them. Before, they lay at the foot of the picture whatever you chose.
+- The marks under Play on a title page stand centred over their words.
+
 ## 0.50.0
 
 A redesign of the television, phone and tablet apps, judged screen by screen against Netflix, Apple TV and Prime Video and then against a perfect ten. The rounds and their scores are in [docs/design-scores.md](docs/design-scores.md).

@@ -1491,10 +1491,12 @@ class PlayerActivity : ComponentActivity() {
             update = {
                 SubtitleLook.dress(it, small, upright != null)
                 val low = SubtitleLook.bottom(Prefs.subHeight)
-                it.setBottomPaddingFraction(if (chrome && panel == null && upright == null) maxOf(0.3f, low) else low)
+                val barred = chrome && panel == null && upright == null
+                val free = if (barred) maxOf(0.3f, low) else low
+                it.setBottomPaddingFraction(free)
                 // With the timing or look sheet open and no line on screen, a sample shows what the change does.
                 val lines = if (sideNow != null) sideCues else cues.cues
-                it.setCues(if (lines.isEmpty() && panel == ChromePanel.Look) SubtitleLook.sample else lines)
+                it.setCues(if (lines.isEmpty() && panel == ChromePanel.Look) SubtitleLook.sample else SubtitleLook.placed(lines, free, barred))
             },
             modifier = frame,
         )

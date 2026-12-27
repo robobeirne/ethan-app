@@ -947,9 +947,11 @@ private fun FlyingFacts(item: Item, watched: Boolean, modifier: Modifier = Modif
 
 /** The shape of a [WordButton]: a round mark over a bar as long as its word. */
 @Composable
-private fun WordShape(word: String, modifier: Modifier) = Column(modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    Box(Modifier.size(28.dp).bone(CircleShape))
-    T(word, Type.meta, Modifier.bone().wrapContentWidth(Alignment.Start, unbounded = true), maxLines = 1)
+private fun WordShape(word: String, modifier: Modifier) = Box(modifier.padding(vertical = 8.dp)) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.size(28.dp).bone(CircleShape))
+        T(word, Type.meta, Modifier.bone(), maxLines = 1)
+    }
 }
 
 /** An episode for a screen reader: which one, how far it was watched, how long it is, when it aired, then its story. */
