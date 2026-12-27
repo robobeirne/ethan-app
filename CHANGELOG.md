@@ -4,6 +4,20 @@ Aurora grew out of a private family build. Versions up to 0.31.0 were released u
 
 ## Unreleased
 
+## 0.53.0
+
+Television
+- A page opens in one order: the picture travels, its words follow, and the rows under them are built once the picture is in place. Before, the whole page was built while the picture moved. Press a key and the rows are there at once.
+- Answers from the server wait until a page is in place, at most as long as the picture travels.
+- Less is drawn while a page changes: the sky stands still, layers over the whole screen are gone or are drawn once, and shades change without building the page again.
+- An update hands the system the list of code to compile ahead, on Android 9 to 11 (Fire OS 7 and 8). Until now only an installation through a store did that. The version you have now does the next update, so this starts with the update after this one.
+- New under "Speed on this Fire TV": whether the app is compiled, and "Compile now", which installs the app over itself with that list. Sign-in and settings stay.
+- Fixed: Back to Home went to another row when that row held the same film. Silo's own rows were missing from Home for a moment after Back.
+- Fixed: Back from a film in "More like this", or from an episode, put focus on Play. It is on the card you left again.
+
+Phone and tablet
+- The Android app carries a list of code to compile ahead too. The system reads it when it installs the app through a store, or later by itself.
+
 ## 0.52.0
 
 Television

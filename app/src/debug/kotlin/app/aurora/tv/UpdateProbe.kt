@@ -24,14 +24,15 @@ import java.io.File
 import java.security.MessageDigest
 
 /**
- * Debug builds only. The real update page, download, checks and install, with files/probe.apk as the
+ * Debug builds only. The real update page, download, checks and install, with the file adb pushed as the
  * release: this stands in for GitHub alone, so nothing the page does is left out.
  */
 class UpdateProbe : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val graph = (application as AuroraApp).graph
-        val apk = File(filesDir, "probe.apk")
+        // Where adb puts it: a build no debugger may join has no other way in.
+        val apk = File("/data/local/tmp/update.apk")
         val github = OkHttpClient.Builder().addInterceptor { chain ->
             val type = "application/octet-stream".toMediaType()
             val body = if (chain.request().url.encodedPath.endsWith(".sha256")) Updater.hex(MessageDigest.getInstance("SHA-256").digest(apk.readBytes())).toResponseBody(type)

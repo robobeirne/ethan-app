@@ -76,7 +76,7 @@ private val OPENING = "Fire TV opens its own install window. Choose Install ther
 private val INSTALLING = "Fire TV installs the update now. ${Brand.NAME} closes when it is done: open it again from your apps."
 
 /** This screen as the installer sees it: an activity that opens system windows and knows when one covers it. */
-private class PanelHost(private val context: android.content.Context, private val life: Lifecycle) : InstallHost {
+internal class PanelHost(private val context: android.content.Context, private val life: Lifecycle) : InstallHost {
     override fun open(intent: Intent): Boolean = try { context.startActivity(intent); true } catch (e: ActivityNotFoundException) { false } catch (e: SecurityException) { false }
     override suspend fun covered(ms: Long) = withTimeoutOrNull(ms) { life.currentStateFlow.first { !it.isAtLeast(Lifecycle.State.RESUMED) } } != null
     override suspend fun back() { life.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) } }

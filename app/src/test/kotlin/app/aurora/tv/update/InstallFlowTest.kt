@@ -21,7 +21,8 @@ class InstallFlowTest {
     private class Sessions(vararg answers: InstallStatus?, val fails: Exception? = null) : InstallSessions {
         val left = answers.toMutableList()
         var abandoned = false
-        override suspend fun commit(file: File) { fails?.let { throw it } }
+        val plans = mutableListOf<Boolean>()
+        override suspend fun commit(file: File, plan: Boolean) { plans += plan; fails?.let { throw it } }
         override suspend fun next(ms: Long): InstallStatus? = left.removeFirstOrNull()
         override fun abandon() { abandoned = true }
     }
@@ -73,6 +74,24 @@ class InstallFlowTest {
         val h = Host(emptySet())
         assertEquals("Fire TV blocked the install. It says: blocked by policy", run(Sessions(InstallStatus(PackageInstaller.STATUS_FAILURE_BLOCKED, "blocked by policy")), h))
         assertTrue(h.opened.isEmpty())
+    }
+
+    /** The list of code to compile makes the app faster. A system that does not take it still gets the update. */
+    @Test fun anUpdateRefusedWithItsCompilePlanGoesInWithoutIt() = runTest {
+        val bad = InstallStatus(PackageInstaller.STATUS_FAILURE_INVALID, "INSTALL_FAILED_BAD_DEX_METADATA")
+        val done = InstallStatus(PackageInstaller.STATUS_SUCCESS)
+        val early = Sessions(bad, ask, null, done); val late = Sessions(ask, null, bad, ask, null, done)
+        for (s in listOf(early, late)) {
+            assertTrue(run(s, Host(setOf("confirm"))).startsWith("The update is installed."))
+            assertEquals(listOf(true, false), s.plans)
+        }
+        // Refused without it as well: said once, and not tried a third time.
+        val never = Sessions(bad, bad)
+        assertEquals("Fire TV refused the update. It says: INSTALL_FAILED_BAD_DEX_METADATA", run(never, Host(emptySet())))
+        assertEquals(listOf(true, false), never.plans)
+        // Any other refusal is final.
+        val full = Sessions(InstallStatus(PackageInstaller.STATUS_FAILURE_STORAGE)); run(full, Host(emptySet()))
+        assertEquals(listOf(true), full.plans)
     }
 
     @Test fun aFileThatCannotBeHandedOverSaysWhy() = runTest {

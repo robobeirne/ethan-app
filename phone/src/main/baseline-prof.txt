@@ -1,0 +1,15 @@
+# The app's own code, compiled ahead of time on install. Compose, Media3 and Coil ship their own profiles.
+HSPLapp/aurora/**->**(**)**
+Lapp/aurora/**;
+
+# Neither Kotlin, coroutines and serialization nor OkHttp bring a list of their own, and every page runs through them.
+HSPLkotlin/**->**(**)**
+Lkotlin/**;
+HSPLkotlinx/coroutines/**->**(**)**
+Lkotlinx/coroutines/**;
+HSPLkotlinx/serialization/**->**(**)**
+Lkotlinx/serialization/**;
+HSPLokhttp3/**->**(**)**
+Lokhttp3/**;
+HSPLokio/**->**(**)**
+Lokio/**;

@@ -1,5 +1,6 @@
 package app.aurora.tv.ui.components
 
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import kotlinx.datetime.toKotlinLocalTime
 
@@ -98,7 +99,8 @@ val FRAME_X = 62.dp
 @Composable
 private fun BackdropArt(url: String?, modifier: Modifier, foot: Float, page: Boolean, logo: String?, /** Rows of cards stand on its foot: the picture is gone before the first of them. */ rows: Boolean = false) {
     var mood by remember { mutableStateOf(G.artShade) }
-    val tint by animateColorAsState(mood, tween(700), label = "mood")
+    // While a page opens nothing but its picture changes: the shade has its colour from the first frame it is seen in.
+    val tint = animateColorAsState(mood, if (app.aurora.tv.ui.nav.Lift.moving) androidx.compose.animation.core.snap() else tween(700), label = "mood")
     // The artwork owns this page: its own ground, so the sky behind never shows a seam at the art's edge.
     Box(modifier.fillMaxSize().background(G.artShade)) {
         Crossfade(url, Modifier.fillMaxSize(), tween(G.slow), label = "backdrop") { u ->
@@ -106,13 +108,16 @@ private fun BackdropArt(url: String?, modifier: Modifier, foot: Float, page: Boo
             Calm(u, page, logo)
         }
         // One pass for each side. The shade carries a little of the picture's own colour, so the dark belongs to it.
-        val shade = androidx.compose.ui.graphics.lerp(G.artShade, tint, 0.16f)
-        // A child's film keeps its colours: the dark stands under the words and lets go sooner.
+        // The colour is read as the shade is drawn: read while the page was built, it built the page again on every frame of its change.
         val child = Look.now.spec in app.aurora.silo.look.Looks.children
-        if (child) Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to shade.copy(alpha = 0.86f), 0.28f to shade.copy(alpha = 0.72f), 0.44f to shade.copy(alpha = 0.54f), 0.55f to shade.copy(alpha = 0.26f), 0.66f to Color.Transparent)))
-        else Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to shade.copy(alpha = 0.93f), 0.28f to shade.copy(alpha = 0.80f), 0.46f to shade.copy(alpha = 0.66f), 0.57f to shade.copy(alpha = 0.52f), 0.68f to shade.copy(alpha = 0.22f), 0.84f to Color.Transparent)))
-        if (rows) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to shade.copy(alpha = if (child) 0.08f else 0.22f), 0.16f to Color.Transparent, 0.45f to shade.copy(alpha = if (child) 0f else 0.06f), 0.62f to shade.copy(alpha = if (child) 0.36f else 0.52f), 0.74f to shade.copy(alpha = 0.92f), 0.80f to shade, 1f to shade)))
-        else Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to shade.copy(alpha = if (child) 0.08f else 0.22f), 0.16f to Color.Transparent, (if (foot < 1f) foot else 0.6f) to shade.copy(alpha = if (child) 0f else 0.06f), (if (foot < 1f) 0.80f else 1f) to shade.copy(alpha = if (foot < 1f) (if (child) 0.68f else 0.86f) else 0.5f), 1f to shade.copy(alpha = if (foot < 1f) 0.97f else 0.5f))))
+        Box(Modifier.fillMaxSize().drawBehind {
+            val shade = androidx.compose.ui.graphics.lerp(G.artShade, tint.value, 0.16f)
+            // A child's film keeps its colours: the dark stands under the words and lets go sooner.
+            drawRect(if (child) Brush.horizontalGradient(0f to shade.copy(alpha = 0.86f), 0.28f to shade.copy(alpha = 0.72f), 0.44f to shade.copy(alpha = 0.54f), 0.55f to shade.copy(alpha = 0.26f), 0.66f to Color.Transparent)
+                else Brush.horizontalGradient(0f to shade.copy(alpha = 0.93f), 0.28f to shade.copy(alpha = 0.80f), 0.46f to shade.copy(alpha = 0.66f), 0.57f to shade.copy(alpha = 0.52f), 0.68f to shade.copy(alpha = 0.22f), 0.84f to Color.Transparent))
+            drawRect(if (rows) Brush.verticalGradient(0f to shade.copy(alpha = if (child) 0.08f else 0.22f), 0.16f to Color.Transparent, 0.45f to shade.copy(alpha = if (child) 0f else 0.06f), 0.62f to shade.copy(alpha = if (child) 0.36f else 0.52f), 0.74f to shade.copy(alpha = 0.92f), 0.80f to shade, 1f to shade)
+                else Brush.verticalGradient(0f to shade.copy(alpha = if (child) 0.08f else 0.22f), 0.16f to Color.Transparent, (if (foot < 1f) foot else 0.6f) to shade.copy(alpha = if (child) 0f else 0.06f), (if (foot < 1f) 0.80f else 1f) to shade.copy(alpha = if (foot < 1f) (if (child) 0.68f else 0.86f) else 0.5f), 1f to shade.copy(alpha = if (foot < 1f) 0.97f else 0.5f)))
+        })
     }
 }
 

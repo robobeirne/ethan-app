@@ -154,10 +154,12 @@ fun Sky(modifier: Modifier = Modifier.fillMaxSize(), follow: Boolean = false, dr
     // Each main page has its own stretch of the sky, and a page opened from it looks the other way.
     // Where the sky is the picture it leans nowhere, and there it also stands outside the app: the page a phone gets has no navigator.
     val nav = if (drift) null else app.aurora.tv.ui.nav.LocalNav.current
-    val lean by androidx.compose.animation.core.animateFloatAsState(if (look !== Look.now || nav == null) 0f else LEAN[nav.tab.ordinal % LEAN.size] * (if (nav.stack.size % 2 == 0) -1f else 1f), tween(Motion.ms(1400)), label = "sky-lean")
+    // Which way is settled as the page is built. The page beneath one that opens stands still, and is not drawn again for a sway nobody sees.
+    val deep = remember { (nav?.stack?.size ?: 0) % 2 == 0 }
+    val lean by androidx.compose.animation.core.animateFloatAsState(if (look !== Look.now || nav == null) 0f else LEAN[nav.tab.ordinal % LEAN.size] * (if (deep) -1f else 1f), tween(Motion.ms(1400)), label = "sky-lean")
     // At rest the light still wanders, less than a point at a time and four times a second: too slow to see it move, and cheap.
     var beat by remember { mutableFloatStateOf(0f) }
-    if (!drift && !Motion.reduced) androidx.compose.runtime.LaunchedEffect(Unit) { while (beat < WANDER_S * 4) { kotlinx.coroutines.delay(250); beat += 0.25f } }
+    if (!drift && !Motion.reduced) androidx.compose.runtime.LaunchedEffect(Unit) { while (beat < WANDER_S * 4) { kotlinx.coroutines.delay(250); if (!app.aurora.tv.ui.nav.Lift.moving) beat += 0.25f } }
     // A layer of its own: while the sky changes colour, the page over it is not drawn again.
     Canvas(modifier.graphicsLayer()) {
         // The ground, with a deep blue lift at the top that keeps the black from reading as a switched-off
@@ -194,9 +196,9 @@ private fun Plain(modifier: Modifier, follow: Boolean, look: Palette) {
 internal fun Crown() {
     // It is the film's own light up there, never a green of ours laid over a red desert. Until the film has given its colour there is none.
     if (!Aura.on || !Aura.lit) return
-    val c by animateColorAsState(Aura.color, tween(Motion.ms(900)), label = "crown")
-    val near = androidx.compose.ui.graphics.lerp(c, Color.White, 0.30f); val far = androidx.compose.ui.graphics.lerp(c, Color.White, 0.12f)
+    val light = animateColorAsState(Aura.color, tween(Motion.ms(900)), label = "crown")
     Canvas(Modifier.fillMaxWidth().height(CROWN).graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }) {
+        val near = androidx.compose.ui.graphics.lerp(light.value, Color.White, 0.30f); val far = androidx.compose.ui.graphics.lerp(light.value, Color.White, 0.12f)
         val whole = 540.dp.toPx()
         for ((mask, c, a) in listOf(Triple(Aurora.far, far, 0.34f), Triple(Aurora.near, near, 0.46f))) drawImage(mask, IntOffset.Zero, IntSize(mask.width, mask.height),
             IntOffset((size.width * 0.10f).toInt(), 0), IntSize((size.width * 1.1f).toInt(), whole.toInt()), alpha = a, colorFilter = ColorFilter.tint(c), filterQuality = FilterQuality.Low)

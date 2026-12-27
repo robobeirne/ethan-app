@@ -105,7 +105,7 @@ fun <T> rememberLoader(key: Any?, initial: T? = null, block: suspend () -> T): L
     LaunchedEffect(key, tick.intValue) {
         if (tick.intValue > 0 && state.value !is Load.Ready) state.value = Load.Loading
         state.value = try {
-            Load.Ready(kotlinx.coroutines.withContext(loaderDispatcher) { block() }).also { loader.stale = null; loader.readAt = System.currentTimeMillis() }
+            Load.Ready(kotlinx.coroutines.withContext(loaderDispatcher) { block() }.also { app.aurora.tv.ui.nav.Lift.still() }).also { loader.stale = null; loader.readAt = System.currentTimeMillis() }
         } catch (c: CancellationException) { throw c } catch (t: Throwable) {
             if (state.value is Load.Ready) { loader.stale = t; state.value } else Load.Failed(t)
         }

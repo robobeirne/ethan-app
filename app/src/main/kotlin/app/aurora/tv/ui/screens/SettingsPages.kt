@@ -419,6 +419,9 @@ internal fun SettingsPageContent(
     var listFocused by remember { mutableStateOf(false) }
     // Bumped on each change so the page shows local settings as they now stand.
     var tick by remember { mutableIntStateOf(0) }
+    // Whether Android has compiled this copy of the app. Null until it says so, and where it never does.
+    val compiled by androidx.compose.runtime.produceState<Boolean?>(null, id) { if (id == "speed") value = app.aurora.tv.update.CompilePlan.compiled() }
+    val life = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     if (onBack != null) BackHandler(enabled = listFocused && FocusTrail.panels == 0) { onBack() }
 
     LaunchedEffect(id, reload, graph.store.profile?.id) {
@@ -864,6 +867,17 @@ internal fun SettingsPageContent(
                 // Measured by the app as it is used. Nothing is sent anywhere.
                 val report = app.aurora.tv.Pulse.report(app.aurora.tv.Pulse.memoryMb())
                 app.aurora.tv.Pulse.lines(report).forEach { l -> add(SRow.Fact(l.title, l.help, l.value, read = true)) }
+                if (compiled == true) add(SRow.Fact("Compiled", "Android has compiled this version for this Fire TV: its pages run at full speed from the start.", "Yes", read = true))
+                else if (compiled == false && app.aurora.tv.update.CompilePlan.takes(android.os.Build.VERSION.SDK_INT)) add(SRow.Go("Compile now",
+                    "Android compiles an app bit by bit over its first days, and pages move worst until then. This does it at once: Fire TV installs ${Brand.NAME} over itself and closes it. Your sign-in and settings stay.", "Not yet") {
+                    val up = app.aurora.tv.update.Updater(context.applicationContext, okhttp3.OkHttpClient(), app.aurora.tv.BuildConfig.VERSION_NAME)
+                    if (!up.mayInstall()) { Toast.show("Allow ${Brand.NAME} to install apps, then press Back and choose Compile now again."); up.askToInstall() }
+                    else scope.launch {
+                        val flow = app.aurora.tv.update.InstallFlow(app.aurora.tv.update.SystemSessions(context.applicationContext), PanelHost(context, life)) { android.content.Intent("none") }
+                        Toast.show(flow.run(app.aurora.tv.update.CompilePlan.own(context)))
+                    }
+                })
+                else if (compiled == false) add(SRow.Fact("Compiled", "Android does this by itself while the Fire TV rests, in the first days after an update. Pages move better then.", "Not yet", read = true))
                 add(SRow.Go("Measure again", "The numbers come from this session. Use the app for a minute, start a film, then come back here.", "") { tick++ })
                 add(SRow.Fact("This Fire TV", "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}, Android ${android.os.Build.VERSION.RELEASE}. ${Brand.NAME} ${app.aurora.tv.BuildConfig.VERSION_NAME}.", read = true))
             }

@@ -22,6 +22,8 @@ tap() {
   # shellcheck disable=SC2086
   set -- $b; adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
 }
+# How far Android has compiled the app: "speed-profile" by the list that came with it, less than that without one.
+compiled() { adb shell dumpsys package dexopt | tr -d '\r' | grep -F -A6 "[$pkg]" | tee -a "$out/dexopt.txt" | grep -oE 'status=[a-z-]+' | head -1 | cut -d= -f2; }
 window='package="[^"]*packageinstaller"'
 # A button of the remote. Fire TV has no touch, and a tap hides a lost focus: OK on nothing does nothing.
 press() { adb shell input keyevent "$1"; }
@@ -29,10 +31,11 @@ press() { adb shell input keyevent "$1"; }
 adb logcat -c || true
 adb install -r "$old" || stop "the first install"
 before="$(version)"
+sdk="$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
+echo "Android $sdk, compiled at first: $(compiled)"
 adb shell appops set "$pkg" REQUEST_INSTALL_PACKAGES allow
 adb push "$new" /data/local/tmp/update.apk >/dev/null
 adb shell chmod 644 /data/local/tmp/update.apk
-adb shell "run-as $pkg sh -c 'mkdir -p files && cat /data/local/tmp/update.apk > files/probe.apk'"
 adb shell am start -W -n "$pkg/app.aurora.tv.UpdateProbe"
 wait_for 90 'text="Download and install' || stop "the update page did not show Download and install"
 shot 1-page
@@ -56,4 +59,7 @@ sleep 2; shot 4-after
 [ -n "$now" ] && [ "$now" -gt "$before" ] || stop "still version $before after Install"
 adb logcat -d > "$out/logcat.txt"
 if adb logcat -d -b crash | grep -q "$pkg"; then stop "the app crashed"; fi
+# Android 9 to 11 (Fire OS 7 and 8) take the list from the update: the app then runs compiled from its first start.
+how="$(compiled)"; echo "Compiled after the update: $how"
+if [ "$sdk" -ge 28 ] && [ "$sdk" -le 30 ]; then [ "$how" = speed-profile ] || { cat "$out/dexopt.txt"; stop "the update came in without its list of code to compile"; }; fi
 echo "Updated itself from $before to $now."

@@ -138,9 +138,11 @@ fun Focusable(
     val halo by androidx.compose.animation.animateColorAsState(if (glow) G.haloOf(app.aurora.tv.ui.theme.Aura.color) else G.focus, tween(Motion.ms(G.slow)), label = "halo")
     var longFired by remember { mutableStateOf(false) }
     // The light comes up with the size, on one spring: nothing about focus switches on in a single frame.
-    val lit = animateFloatAsState(if (focused) 1f else 0f, Motion.brisk(), label = "focus-light")
+    // A card left for the page that opens from it lies under that page's picture: it goes back at once, and the page beneath stays one still sheet.
+    val pace = if (!focused && app.aurora.tv.ui.nav.Lift.moving) androidx.compose.animation.core.snap() else Motion.brisk<Float>()
+    val lit = animateFloatAsState(if (focused) 1f else 0f, pace, label = "focus-light")
     // Reduced motion keeps the ring and drops the zoom.
-    val s by animateFloatAsState(if (focused && !Motion.reduced) scale else 1f, Motion.brisk(), label = "focus-scale")
+    val s by animateFloatAsState(if (focused && !Motion.reduced) scale else 1f, pace, label = "focus-scale")
     val src = remember { MutableInteractionSource() }
     val own = focusRequester ?: remember { FocusRequester() }
     Box(

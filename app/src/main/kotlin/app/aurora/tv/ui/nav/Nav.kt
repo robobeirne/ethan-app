@@ -25,6 +25,7 @@ import androidx.compose.ui.focus.FocusState
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.requireLayoutCoordinates
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
@@ -431,6 +432,24 @@ object Lift {
     @Volatile var pace = 0f
     /** When the page in view was asked for: its words wait for the picture, and no longer than that. */
     @Volatile var askedAt = 0L
+    /** A picture is on its way between a card and its page. Work that is not part of the move waits for it: see [rememberLanded]. */
+    var flying by mutableStateOf(false)
+    /** The pages whose opening is over: what they held back is there, and stands at once when they are come back to. */
+    val landed: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
+    /** Until when the page on its way in or out has not reached its place. A film is not waited for: its page asks for everything at once. */
+    @Volatile private var movingUntil = 0L
+    /** A page is on its way in or out at this moment. Read when something is about to begin, never to follow the move. */
+    val moving: Boolean get() = androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { flying } || android.os.SystemClock.uptimeMillis() < movingUntil
+    /** A move of [ms] begins now. */
+    fun moves(ms: Int) { movingUntil = if (!on || Motion.reduced || strained) 0L else android.os.SystemClock.uptimeMillis() + ms }
+    /** What the server answers while a page is on its way is shown once the page is in its place: built halfway, it stops the picture. */
+    suspend fun still() { val left = movingUntil - android.os.SystemClock.uptimeMillis(); if (left > 0) kotlinx.coroutines.delay(left.coerceAtMost(FLY_MS.toLong())) }
+    /** The page under [key] opens with a move, and not with a plain fade. */
+    fun opens(key: String): Boolean = on && !Motion.reduced && !strained && of(key) != null
+    /** When the page asked for last has its picture in place, in ms from now. */
+    fun left(key: String): Long = (askedAt + (if (flight(key) != null) FLY_MS else OPEN_MS) - android.os.SystemClock.uptimeMillis()).coerceIn(0L, FLY_MS.toLong())
+    /** The longest a page holds anything back. */
+    const val WAIT_MS = 1800L
     /** The lines of words that have risen into place, by page and order. */
     val risen: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
     /** The lines still on their way up. What a page shows while it loads and what it shows once it has are one line, and rise as one. */
@@ -544,6 +563,7 @@ object Lift {
         askedAt = android.os.SystemClock.uptimeMillis()
         if (key.startsWith("details:")) landing = null
         if (f != null) flights[key] = f else flights.remove(key)
+        moves(if (o == null || key.startsWith("player") || key.startsWith("trailer")) 0 else if (f != null) FLY_MS else OPEN_MS)
     }
 
     /** A test, or a caller that knows the place, says where the page under [key] opens from. */
@@ -559,7 +579,7 @@ object Lift {
     @Synchronized fun put(key: String, f: Flight) { flights[key] = f }
     @Synchronized fun keys(): Set<String> = origins.keys.toSet()
     /** Pages that left the stack are forgotten. */
-    @Synchronized fun keep(live: Set<String>) { origins.keys.retainAll(live); flights.keys.retainAll(live); risen.removeAll { it.substringBeforeLast('|') !in live }; rising.keys.removeAll { it.substringBeforeLast('|') !in live } }
+    @Synchronized fun keep(live: Set<String>) { origins.keys.retainAll(live); flights.keys.retainAll(live); landed.retainAll(live); risen.removeAll { it.substringBeforeLast('|') !in live }; rising.keys.removeAll { it.substringBeforeLast('|') !in live } }
 
     /** What a move from [from] to [to] is, with [live] the pages on the stack once it is made. */
     sealed interface Turn {
@@ -595,8 +615,9 @@ object Lift {
         // Back with a plain fade: the page above goes, over a page that is there. The one beneath coming up would never be seen.
         // It is one layer on any box, so it takes its time on a weak one too.
         t is Turn.Fade && back -> EnterTransition.None togetherWith fadeOut(tween(G.normal))
-        // The picture travels above both pages (see Travel). The new page waits unseen until it has arrived.
-        t is Turn.Open && t.fly != null -> fadeIn(tween(FLY_SEAM_MS, delayMillis = FLY_MS - FLY_SEAM_MS)) togetherWith held(FLY_MS)
+        // The picture travels above both pages (see Travel). The new page waits unseen until it has arrived: it is there in
+        // one frame then, under a picture that covers it. A blend nobody could see cost a full screen of its own on every frame.
+        t is Turn.Open && t.fly != null -> fadeIn(snap(delayMillis = FLY_MS)) togetherWith held(FLY_MS)
         // Back: the picture is on its way to the card in the first frame, and what stood on it sinks away under it: never gone in one frame.
         t is Turn.Fold && t.fly != null -> EnterTransition.None togetherWith fadeOut(tween(SINK_MS))
         // Back from a film: its page is there, and the film dims away over it. The lettering goes home above both.
@@ -693,6 +714,7 @@ private fun Flying(fly: Lift.Flight, out: Boolean, page: String) {
     // On the way back the page below says where its own title stands: that is another title's place.
     if (!out && spot[0] == null) Lift.landing?.let { spot[0] = it }
     if (out) LaunchedEffect(Lift.landing) { val to = Lift.landing ?: return@LaunchedEffect; spot[0] = to; if (guess == null && way.value < 0.02f) goal.snapTo(to) else goal.animateTo(to, androidx.compose.animation.core.spring(1f, 300f, androidx.compose.ui.geometry.Rect(0.5f, 0.5f, 0.5f, 0.5f))) }
+    androidx.compose.runtime.DisposableEffect(Unit) { Lift.flying = true; onDispose { Lift.flying = false } }
     androidx.compose.runtime.DisposableEffect(Unit) { Lift.aloft = logo != null && fly.logoFrom != null; onDispose { Lift.aloft = false } }
     LaunchedEffect(Unit) {
         // The app's own spring for pages: it starts at once and takes on the speed a journey turned back already had.
@@ -710,16 +732,19 @@ private fun Flying(fly: Lift.Flight, out: Boolean, page: String) {
             Lift.midway = null; Lift.aloft = false
             seen.animateTo(0f, tween(Lift.FLY_SEAM_MS))
         }
+        Lift.flying = false
         there.value = true
     }
     if (there.value) return
+    // The page's own wide picture has loaded. Until then the card's stays under it, whatever the way.
+    val wide = remember { androidx.compose.runtime.mutableStateOf(false) }
     val round = G.cardRadius
     val cut = app.aurora.tv.ui.components.cardShape()
     // A look that frames its picture shows its page round it: the page's ground comes up with the picture.
     val framed = app.aurora.tv.ui.theme.Look.now.framed && !fly.still
     val ground = G.ground; val print = app.aurora.tv.ui.theme.Look.now.print
     androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().clearAndSetSemantics { }) {
-        if (framed) androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().graphicsLayer { alpha = seen.value }.drawBehind { drawRect(ground, alpha = way.value.coerceIn(0f, 1f)) })
+        if (framed) androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().drawBehind { drawRect(ground, alpha = way.value.coerceIn(0f, 1f) * seen.value.coerceIn(0f, 1f)) })
         // The page behind shows this very picture: it stands still, and the words round it give way.
         if (fly.still) androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().graphicsLayer { alpha = seen.value }) { app.aurora.tv.ui.components.Backdrop(fly.large, foot = 0.55f) }
         else androidx.compose.foundation.layout.Box(
@@ -728,19 +753,20 @@ private fun Flying(fly: Lift.Flight, out: Boolean, page: String) {
                 val b = m.measure(androidx.compose.ui.unit.Constraints.fixed(r.width.toInt().coerceAtLeast(1), r.height.toInt().coerceAtLeast(1)))
                 layout(c.maxWidth, c.maxHeight) {
                     b.placeWithLayer(r.left.toInt(), r.top.toInt()) {
-                        alpha = seen.value; clip = true
+                        alpha = seen.value; clip = true; compositingStrategy = LIGHT
                         shape = if (print) androidx.compose.foundation.shape.RoundedCornerShape(androidx.compose.ui.unit.lerp(round, G.rPanel, way.value.coerceIn(0f, 1f))) else if (cut is app.aurora.tv.ui.theme.CutShape) Opening(cut, way.value.coerceIn(0f, 1f)) else androidx.compose.foundation.shape.RoundedCornerShape(round * (1f - way.value).coerceIn(0f, 1f))
                     }
                 }
             },
         ) {
             if (fly.small == null) androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().drawBehind { drawRect(androidx.compose.ui.graphics.lerp(G.surfaceHi, G.ground, way.value.coerceIn(0f, 1f))) })
-            else app.aurora.tv.ui.components.Art(fly.small, androidx.compose.ui.Modifier.fillMaxSize())
+            // Under a wide picture that covers it the card's own is not drawn: not twice over the whole screen, and not through it as it goes.
+            else app.aurora.tv.ui.components.Art(fly.small, androidx.compose.ui.Modifier.fillMaxSize().drawWithContent { if (fly.large == fly.small || !wide.value || way.value < WIDE_AT) drawContent() })
             // A poster turns into the wide picture on its way.
-            if (fly.large != fly.small) app.aurora.tv.ui.components.Art(fly.large, androidx.compose.ui.Modifier.fillMaxSize().graphicsLayer { alpha = (way.value * 2f - 0.3f).coerceIn(0f, 1f) },
-                alignment = androidx.compose.ui.Alignment.TopCenter, placeholder = androidx.compose.ui.graphics.Color.Transparent)
+            if (fly.large != fly.small) app.aurora.tv.ui.components.Art(fly.large, androidx.compose.ui.Modifier.fillMaxSize().graphicsLayer { alpha = (way.value * 2f - 0.3f).coerceIn(0f, 1f); compositingStrategy = LIGHT },
+                alignment = androidx.compose.ui.Alignment.TopCenter, placeholder = androidx.compose.ui.graphics.Color.Transparent, onShown = { wide.value = true })
             // The dark side of the page's picture arrives with it, so the words come up on their own ground.
-            if (fly.small != null && !print) androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().graphicsLayer { alpha = way.value }.background(
+            if (fly.small != null && !print) androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().graphicsLayer { alpha = way.value; compositingStrategy = LIGHT }.background(
                 androidx.compose.ui.graphics.Brush.horizontalGradient(0f to G.artShade.copy(alpha = 0.92f), 0.5f to G.artShade.copy(alpha = 0.60f), 0.68f to G.artShade.copy(alpha = 0.22f), 0.84f to androidx.compose.ui.graphics.Color.Transparent)))
             // The icing along the foot of a sweet picture sets on the way.
             if (framed && app.aurora.tv.ui.theme.Look.now.spec.cut == app.aurora.silo.look.Cut.Scallop) app.aurora.tv.ui.components.Drops(androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.BottomCenter).graphicsLayer { alpha = way.value.coerceIn(0f, 1f) })
@@ -760,6 +786,9 @@ private fun Flying(fly: Lift.Flight, out: Boolean, page: String) {
     }
 }
 
+/** How far along the wide picture covers the card's own: from here its blend is full. */
+private const val WIDE_AT = 0.65f
+
 /** Whether [a] and [b] are one place to the eye. */
 private fun near(a: androidx.compose.ui.geometry.Rect, b: androidx.compose.ui.geometry.Rect) = kotlin.math.abs(a.top - b.top) < 1.5f && kotlin.math.abs(a.bottom - b.bottom) < 1.5f && kotlin.math.abs(a.right - b.right) < 1.5f
 
@@ -768,7 +797,7 @@ private fun near(a: androidx.compose.ui.geometry.Rect, b: androidx.compose.ui.ge
  * picture has arrived, a beat after the line above it. It is there to be pressed all the while.
  */
 @Composable
-fun androidx.compose.ui.Modifier.arrives(at: Int): androidx.compose.ui.Modifier {
+fun androidx.compose.ui.Modifier.arrives(at: Int, /** Beats after the picture. */ beat: Int = at): androidx.compose.ui.Modifier {
     if (Motion.reduced || !Lift.on || Lift.strained) return this
     // Once for each page: back from a player, or from one of its own tabs, the words stand where they were left.
     // The page's own name, not that of the page in view: with another opening above it, its words stay where they are.
@@ -779,16 +808,49 @@ fun androidx.compose.ui.Modifier.arrives(at: Int): androidx.compose.ui.Modifier 
         // Back from a film its title is still on the way. The words come up round it when it has landed.
         val wait = Lift.homing && line.startsWith(nav.here + "|")
         val a = androidx.compose.animation.core.animateFloatAsState(if (wait) 0f else 1f, if (wait) snap() else tween(G.normal), label = "words")
-        return graphicsLayer { alpha = a.value }
+        return graphicsLayer { alpha = a.value; compositingStrategy = LIGHT }
     }
     val a = remember { Lift.rising.getOrPut(line) { androidx.compose.animation.core.Animatable(0f) } }
     LaunchedEffect(Unit) {
         val left = Lift.askedAt + Lift.FLY_MS - Lift.FLY_SEAM_MS - android.os.SystemClock.uptimeMillis()
-        kotlinx.coroutines.delay(left.coerceIn(0L, Lift.FLY_MS.toLong()) + at * 40L)
+        kotlinx.coroutines.delay(left.coerceIn(0L, Lift.FLY_MS.toLong()) + beat * 40L)
         a.animateTo(1f, Motion.soft())
         Lift.risen += line; Lift.rising -= line
     }
-    return graphicsLayer { alpha = a.value.coerceIn(0f, 1f); translationY = (1f - a.value) * 12.dp.toPx() }
+    return graphicsLayer { alpha = a.value.coerceIn(0f, 1f); translationY = (1f - a.value) * 12.dp.toPx(); compositingStrategy = LIGHT }
+}
+
+/** A blend without a buffer of its own: each thing drawn is made see-through by itself. For single pictures and lines of words, where the two look alike. */
+private val LIGHT = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+
+/**
+ * Whether the page's opening is over. While its picture travels only that picture moves: the rows of cards under the words are
+ * built once it has landed and gone. True from the start for a page come back to, and where nothing travels.
+ */
+@Composable
+fun rememberLanded(): Boolean {
+    val nav = LocalNav.current
+    val page = remember { nav.here }
+    var there by remember { mutableStateOf(page in Lift.landed || !Lift.opens(page)) }
+    if (!there) LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(Lift.left(page))
+        kotlinx.coroutines.withTimeoutOrNull(Lift.WAIT_MS) { androidx.compose.runtime.snapshotFlow { Lift.flying }.first { !it } }
+        Lift.landed += page; there = true
+    }
+    return there
+}
+
+/**
+ * The cards of a row that comes after its page: the first at once, then one more on each frame. A whole row built in one frame is
+ * the longest frame a page has. Kept by the page, so its row is dealt once and stands whole when it is come back to.
+ */
+class Deal(whole: Boolean) {
+    private val out = androidx.compose.runtime.mutableIntStateOf(if (whole) Int.MAX_VALUE else 1)
+    /** Whether the card [i] places from the first in view is there. */
+    @Composable fun has(i: Int): Boolean = remember(i) { androidx.compose.runtime.derivedStateOf { i < out.intValue } }.value
+    suspend fun out() { while (out.intValue < SEEN) { androidx.compose.runtime.withFrameNanos { }; out.intValue++ }; out.intValue = Int.MAX_VALUE }
+    /** More than any row shows at once. */
+    private companion object { const val SEEN = 8 }
 }
 
 /** How long the lettering waits on the picture for a page whose words are still on their way. */
@@ -822,9 +884,12 @@ fun NavHost(nav: Navigator, content: @Composable (Route) -> Unit) {
     ) { (id, route) ->
         holder.SaveableStateProvider(id) {
             val name = paneName(route)
+            // The page that is left stands still under the one that comes. It is drawn once, into one sheet, and that sheet is shown on
+            // every frame of the move: not its picture, its shades, its sky and its cards all over again.
+            val leaves = transition.targetState == androidx.compose.animation.EnterExitState.PostExit
             // Each page brings its own ground. A page beneath another is then hidden whole, and one page can move over another without either fading.
             androidx.compose.foundation.layout.Box(
-                androidx.compose.ui.Modifier.fillMaxSize().background(G.ground).then(if (name == null) androidx.compose.ui.Modifier else androidx.compose.ui.Modifier.semantics { paneTitle = name })
+                androidx.compose.ui.Modifier.fillMaxSize().graphicsLayer { compositingStrategy = if (leaves) androidx.compose.ui.graphics.CompositingStrategy.Offscreen else androidx.compose.ui.graphics.CompositingStrategy.Auto }.background(G.ground).then(if (name == null) androidx.compose.ui.Modifier else androidx.compose.ui.Modifier.semantics { paneTitle = name })
             ) { content(route) }
         }
     }
@@ -841,6 +906,7 @@ fun NavHost(nav: Navigator, content: @Composable (Route) -> Unit) {
             // The moves so far are judged before this one is counted: a device that cannot keep them on the beat gets a short fade.
             app.aurora.tv.Pulse.report().let { Lift.judge(it.turns, it.turnPercent) }
             app.aurora.tv.Pulse.pageTurn(if (Lift.flight(here) != null) Lift.FLY_MS + Lift.FLY_SEAM_MS.toLong() else Lift.OPEN_MS + 60L)
+            if (back) Lift.moves(Lift.FLY_MS)
         }
         shown[0] = true
         // The move has its opening point by now: pages off the stack give theirs up.

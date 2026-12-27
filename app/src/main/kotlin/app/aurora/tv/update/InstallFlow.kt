@@ -20,8 +20,8 @@ data class InstallStatus(val code: Int, val detail: String? = null, val confirm:
 
 /** Android's install sessions, as [InstallFlow] uses them. */
 interface InstallSessions {
-    /** Hands [file] over. The answers come from [next]. */
-    suspend fun commit(file: File)
+    /** Hands [file] over, with its [CompilePlan] when [plan] is set and there is one. The answers come from [next]. */
+    suspend fun commit(file: File, plan: Boolean)
     /** The next answer, or null when none comes within [ms]. */
     suspend fun next(ms: Long): InstallStatus?
     fun abandon()
@@ -49,24 +49,29 @@ interface InstallHost {
  */
 class InstallFlow(private val sessions: InstallSessions, private val host: InstallHost, private val oldWay: (File) -> Intent) {
     /** Runs until the install fails or stops, and returns why. [installing] is called once the viewer has agreed. */
-    suspend fun run(file: File, installing: () -> Unit = {}): String {
+    suspend fun run(file: File, installing: () -> Unit = {}): String = attempt(file, true, installing) ?: attempt(file, false, installing).orEmpty()
+
+    /** One try. Null: refused, and the compile plan is the one thing to leave out before the next. An update must never fail for it. */
+    private suspend fun attempt(file: File, plan: Boolean, installing: () -> Unit): String? {
+        fun answer(s: InstallStatus) = if (plan && s.code == PackageInstaller.STATUS_FAILURE_INVALID) null else reason(s)
         try {
-            sessions.commit(file)
+            sessions.commit(file, plan)
         } catch (e: IOException) {
             return "The update could not be handed to Fire TV. ${e.message.orEmpty()}".trim()
         } catch (e: SecurityException) {
             return "Fire TV does not let ${Brand.NAME} install apps. ${e.message.orEmpty()}".trim()
         }
         val first = sessions.next(ANSWER_MS)
-        if (first != null && first.code != PackageInstaller.STATUS_PENDING_USER_ACTION) return reason(first)
+        if (first != null && first.code != PackageInstaller.STATUS_PENDING_USER_ACTION) return answer(first)
         val confirm = first?.confirm
         if (confirm != null && host.open(confirm) && host.covered(WINDOW_MS)) {
             host.back()
             // Install and Cancel both close the window. Cancel answers at once; after Install the app
             // stays in front for the seconds it takes to be replaced.
-            sessions.next(CANCEL_MS)?.let { return reason(it) }
+            sessions.next(CANCEL_MS)?.let { return answer(it) }
             installing()
-            return sessions.next(INSTALL_MS)?.let(::reason) ?: "Fire TV gave no answer. The update is not installed."
+            val last = sessions.next(INSTALL_MS) ?: return "Fire TV gave no answer. The update is not installed."
+            return answer(last)
         }
         sessions.abandon()
         if (host.open(oldWay(file)) && host.covered(WINDOW_MS)) {
@@ -105,12 +110,13 @@ class SystemSessions(private val context: Context) : InstallSessions {
     private val installer = context.packageManager.packageInstaller
     private var id = -1
 
-    override suspend fun commit(file: File) = withContext(Dispatchers.IO) {
+    override suspend fun commit(file: File, plan: Boolean) = withContext(Dispatchers.IO) {
         installer.mySessions.forEach { s -> runCatching { installer.abandonSession(s.sessionId) } }
         while (answers.tryReceive().isSuccess) Unit
+        val list = if (plan) CompilePlan.of(file, Build.VERSION.SDK_INT) else null
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(context.packageName)
-            setSize(file.length())
+            setSize(file.length() + (list?.size ?: 0))
         }
         id = installer.createSession(params)
         installer.openSession(id).use { s ->
@@ -118,6 +124,8 @@ class SystemSessions(private val context: Context) : InstallSessions {
                 file.inputStream().use { it.copyTo(out, 256 * 1024) }
                 s.fsync(out)
             }
+            // Under the app's own name with this ending the system takes it for the list, and compiles by it before it says the install is done.
+            if (list != null) s.openWrite("update.dm", 0, list.size.toLong()).use { out -> out.write(list); s.fsync(out) }
             // The system fills in the answer, so the intent has to be mutable. It names our own, closed receiver.
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
             s.commit(PendingIntent.getBroadcast(context, id, Intent(context, InstallReceiver::class.java), flags).intentSender)
