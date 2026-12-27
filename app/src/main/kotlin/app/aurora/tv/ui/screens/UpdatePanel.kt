@@ -144,7 +144,7 @@ fun UpdatePanel(preset: UpdateCheck? = null, ready: File? = null, updater: Updat
                         notes.forEach {
                             when (it.kind) {
                                 NoteLine.Kind.Heading -> T(it.text, Type.label)
-                                NoteLine.Kind.Bullet -> Row { T("·", Type.caption); Gap(w = 10.dp); T(it.text, Type.caption, maxLines = 6) }
+                                NoteLine.Kind.Bullet -> Row { T("·", Type.caption); Gap(w = 12.dp); T(it.text, Type.caption, maxLines = 6) }
                                 NoteLine.Kind.Text -> T(it.text, Type.caption, maxLines = 6)
                             }
                         }
