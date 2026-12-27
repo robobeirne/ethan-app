@@ -41,11 +41,13 @@ wait_for 90 'text="Download and install' || stop "the update page did not show D
 shot 1-page
 
 echo "Cancel first."
-sleep 2; press KEYCODE_DPAD_CENTER
+sleep 2; press KEYCODE_DPAD_CENTER; from=$SECONDS
 wait_for 60 "$window" || stop "OK on Download and install did not open the system's install window"
+echo "The install window stood there after $((SECONDS - from)) s."
 sleep 2; shot 2-window
-press KEYCODE_BACK
+press KEYCODE_BACK; from=$SECONDS
 wait_for 30 "install window closed before" || stop "the page did not say that the install was cancelled"
+echo "The page knew of the cancel after $((SECONDS - from)) s."
 shot 3-cancelled
 [ "$(version)" = "$before" ] || stop "a cancelled install changed the app"
 

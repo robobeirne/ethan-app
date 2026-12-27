@@ -98,4 +98,10 @@ class InstallFlowTest {
         assertEquals("The update could not be handed to Fire TV. disk full", run(Sessions(fails = IOException("disk full")), Host(emptySet())))
         assertTrue(run(Sessions(fails = SecurityException("no")), Host(emptySet())).startsWith("Fire TV does not let"))
     }
+
+    @Test fun theAnswerGoesAheadOfTheSystemsBackgroundMessages() {
+        val to = SystemSessions.answerTo(org.robolectric.RuntimeEnvironment.getApplication())
+        assertEquals(InstallReceiver::class.java.name, to.component?.className)
+        assertTrue(to.flags and Intent.FLAG_RECEIVER_FOREGROUND != 0)
+    }
 }

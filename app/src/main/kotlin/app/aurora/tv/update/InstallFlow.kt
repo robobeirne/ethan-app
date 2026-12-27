@@ -128,7 +128,7 @@ class SystemSessions(private val context: Context) : InstallSessions {
             if (list != null) s.openWrite("update.dm", 0, list.size.toLong()).use { out -> out.write(list); s.fsync(out) }
             // The system fills in the answer, so the intent has to be mutable. It names our own, closed receiver.
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
-            s.commit(PendingIntent.getBroadcast(context, id, Intent(context, InstallReceiver::class.java), flags).intentSender)
+            s.commit(PendingIntent.getBroadcast(context, id, answerTo(context), flags).intentSender)
         }
     }
 
@@ -142,6 +142,12 @@ class SystemSessions(private val context: Context) : InstallSessions {
 
     internal companion object {
         val answers = Channel<Pair<Int, InstallStatus>>(Channel.UNLIMITED)
+
+        /**
+         * Where the system sends its answers. The viewer waits for them, so they go ahead of its background messages: a TV just
+         * switched on has a queue of those. Behind it the install window opened after 9 seconds, and a Cancel stayed unheard for more than 30.
+         */
+        fun answerTo(context: Context): Intent = Intent(context, InstallReceiver::class.java).addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
     }
 }
 

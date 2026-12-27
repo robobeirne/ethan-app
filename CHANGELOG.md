@@ -13,6 +13,7 @@ Television
 - An update hands the system the list of code to compile ahead, on Android 9 to 11 (Fire OS 7 and 8). Until now only an installation through a store did that. The version you have now does the next update, so this starts with the update after this one.
 - New under "Speed on this Fire TV": whether the app is compiled, and "Compile now", which installs the app over itself with that list. Sign-in and settings stay.
 - Fixed: Back to Home went to another row when that row held the same film. Silo's own rows were missing from Home for a moment after Back.
+- Fixed: on a TV just switched on, the install window opened late and a Cancel stayed unheard. The system's answers about an update now go ahead of its background messages.
 - Fixed: Back from a film in "More like this", or from an episode, put focus on Play. It is on the card you left again.
 
 Phone and tablet
