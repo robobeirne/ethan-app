@@ -4,6 +4,8 @@ Aurora grew out of a private family build. Versions up to 0.31.0 were released u
 
 ## Unreleased
 
+## 0.51.0
+
 Television
 - Another profile opens on its own Home, with something in focus. From the profile's page the app stayed on the page of the profile before, with nothing to press until Back.
 - A page that loads slowly takes the focus as soon as it is there.
