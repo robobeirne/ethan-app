@@ -22,7 +22,7 @@ import kotlinx.coroutines.flow.StateFlow
  * which the phone's camera reads off the screen and no browser ever sends. Each message is numbered at
  * random, so sending twice never uses the same stretch of the cipher.
  */
-class PhoneKeys(private val name: String = Brand.NAME, private val signIn: Boolean = false) {
+class PhoneKeys(private val name: String = Brand.NAME, private val signIn: Boolean = false, /** With [signIn]: one box for a secret of this name, in place of the username and password. It arrives as the password. */ private val secretName: String? = null) {
     private val key: String = ByteArray(6).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
     private var server: ServerSocket? = null
     private val typed = MutableStateFlow<String?>(null)
@@ -70,7 +70,7 @@ class PhoneKeys(private val name: String = Brand.NAME, private val signIn: Boole
         }
         if (params["k"] != key) return send("403 Forbidden", "text/plain", "This code has expired. Scan the new one on the TV.")
         when (path) {
-            "/" -> send("200 OK", "text/html; charset=utf-8", if (signIn) signInPage() else page())
+            "/" -> send("200 OK", "text/html; charset=utf-8", if (signIn) signInPage().let { p -> if (secretName == null) p else oneBox(p, secretName) } else page())
             "/s" -> {
                 val got = if (signIn) open(params["q"].orEmpty(), params["n"]?.toIntOrNull() ?: 0) else null
                 if (got == null) send("400 Bad Request", "text/plain", "") else { sent.value = got; send("204 No Content", "text/plain", "") }
@@ -116,6 +116,12 @@ if(t.length>$FRAME-1){m.textContent='That is too long to send.';return}
 var b=new Uint8Array($FRAME);b[0]=t.length;b.set(t,1);n=crypto.getRandomValues(new Uint32Array(1))[0]>>>1;b=chacha(key,n,b);
 fetch('/s?k=$key&n='+n+'&q='+Array.from(b).map(function(x){return('0'+x.toString(16)).slice(-2)}).join('')).then(function(r){m.textContent=r.ok?'Sent. Look at the TV.':'The TV did not take it. Scan the new code.'}).catch(function(){m.textContent='The TV did not answer. Is your phone on the same Wi-Fi?'});});</script>
 </body></html>"""
+
+    /** The sign-in page with its second box alone, under the name of what is asked for. */
+    private fun oneBox(page: String, what: String): String = page
+        .replace("${esc(name)} sign-in", esc(what)).replace("Sign in to ${esc(name)}", esc(what)).replace("Your Silo username and password go to the TV, encrypted.", "Paste it here. It goes to the TV, encrypted.")
+        .replace(Regex("<label for=\"u\">.*?</label><input id=\"u\"[^>]*>"), "<input id=\"u\" type=\"hidden\">")
+        .replace("<label for=\"p\">Password</label><input id=\"p\" type=\"password\" autocomplete=\"current-password\">", "<label for=\"p\">${esc(what)}</label><input id=\"p\" autofocus autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\">")
 
     companion object {
         /** Every sign-in goes out at this many bytes, so its size tells nothing. */

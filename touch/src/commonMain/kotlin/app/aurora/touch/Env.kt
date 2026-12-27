@@ -52,6 +52,9 @@ interface TouchEnv {
      */
     fun deviceLock(): ((() -> Unit) -> Unit)? = null
 
+    /** More scores, from MDBList with the viewer's own key. Null where the app cannot ask for them. */
+    val mdblist: app.aurora.silo.MdbList? get() = null
+
     /** The titles kept on this device. Null where the app has no downloads. */
     val offline: OfflineLibrary? get() = null
     /** A tab asked for from outside the screens, as a tapped notification does. The library takes it and clears it. */
@@ -59,6 +62,12 @@ interface TouchEnv {
 }
 
 private val Nobody = MutableStateFlow<Tab?>(null)
+
+/** The scores already read, kept with the app's other small things. */
+fun Keep.scoreShelf(): app.aurora.silo.ScoreShelf = object : app.aurora.silo.ScoreShelf {
+    override fun read(): String? = get("scores.kept")
+    override fun write(text: String?) = set("scores.kept", text)
+}
 
 /** A place for short strings that survive a restart. The hosts keep them with the session. */
 interface Keep {

@@ -4,6 +4,14 @@ Aurora grew out of a private family build. Versions up to 0.31.0 were released u
 
 ## Unreleased
 
+## 0.55.0
+
+Television, phone and tablet
+- Scores from MDBList on title pages, with the viewer's own free key: IMDb, Rotten Tomatoes critics and audience, Metacritic critics and users, Letterboxd, Roger Ebert, Trakt, TMDB, MyAnimeList and AniList. Settings, "More scores", holds the key and says which of them show. Where MDBList has no score of AniList's for a Japanese title, the app asks AniList itself.
+- A key is tried before it is kept. A title is asked for when its page opens, and its scores are kept for a week. After the day's last request the app waits until MDBList allows more.
+- Fire TV takes the key from a phone, encrypted on the home network, or from the remote.
+- Without a key nothing changes and nothing is asked. A child's profile never asks.
+
 ## 0.54.0
 
 Television

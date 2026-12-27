@@ -88,6 +88,7 @@ class SettingFind(val title: String, val page: String, val words: String = "")
 
 private const val SMALL_WINDOW = "Small window when you leave"
 private const val LOUDER = "Louder voices"
+private const val MDB_KEY = "MDBList key"
 private const val STILL = "Ask “Still watching?”"
 private const val DATA_HOUR = "Most data per hour"
 private const val GROWN_PIN = "Grown-ups’ PIN"
@@ -106,6 +107,7 @@ object SettingsPages {
         SettingsPage("kids", SettingsSection.People, "Kids mode", "Pages for a child, with an age limit and a lock."),
         SettingsPage("simple", SettingsSection.People, "Simple mode", "Large type and three choices, for whoever finds the full app too much."),
         SettingsPage("title-pages", SettingsSection.Appearance, "Cards and title pages", "Scores, title art, spoilers and plots."),
+        SettingsPage("mdblist", SettingsSection.Appearance, "More scores", "Letterboxd, Trakt, AniList and eight more, from MDBList."),
         SettingsPage("home-screen", SettingsSection.Home, "Home screen", "Next Up, watched titles and requests."),
         SettingsPage("libraries", SettingsSection.Home, "Libraries", "Hide libraries you never use."),
         SettingsPage("notifications", SettingsSection.Account, "Notifications", "Alerts for this profile."),
@@ -137,7 +139,7 @@ object SettingsPages {
         SettingFind(PLAYS_ON, "devices", "your devices phone tv tablet forget"),
         SettingFind("Kids mode", "kids", "child children parental control lock hand over family age limit profile"), SettingFind(PLACE, "kids", "theme look night sea space jungle sweets pages"), SettingFind(GROWN_PIN, "kids", "door lock code sum parental control"), SettingFind("Age limit", "kids", "child children rating certificate pg parental control"),
         SettingFind("Simple mode", "simple", "easy large grandparents pin"),
-        SettingFind("Score on cards", "title-pages", "imdb rotten tomatoes rating"), SettingFind("Look", "look", "theme colour dark light aurora daylight noir neon classic picture house style"),
+        SettingFind("Score on cards", "title-pages", "imdb rotten tomatoes rating"), SettingFind(MDB_KEY, "mdblist", "more scores ratings letterboxd trakt anilist myanimelist metacritic roger ebert rotten tomatoes tmdb imdb critics"), SettingFind("Look", "look", "theme colour dark light aurora daylight noir neon classic picture house style"),
         SettingFind("Show title art", "title-pages", "logo"), SettingFind("Hide stills of unwatched episodes", "title-pages", "spoilers blur"),
         SettingFind("Hide descriptions of unwatched episodes", "title-pages", "spoilers"), SettingFind("Hide film plots until watched", "title-pages", "spoilers synopsis"),
         SettingFind("Continue watching and Next Up", "home-screen", "rows home"), SettingFind("New episodes first in Next Up", "home-screen", "order"),
@@ -392,6 +394,7 @@ private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null,
     var open by remember { mutableStateOf<SRow.Pick?>(null) }
     var settingPin by remember { mutableStateOf(false) }
     var doorPin by remember { mutableStateOf(false) }
+    var scoreKey by remember { mutableStateOf(false) }
     var rowsOpen by remember { mutableStateOf(false) }
     /** Devices and sign-ins taken away whose Undo is still open, by id. */
     val gone = remember { androidx.compose.runtime.mutableStateMapOf<String, Boolean>() }
@@ -610,6 +613,19 @@ private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null,
                 remotePick(Roaming.HIDE_TEXT, "Hide descriptions of unwatched episodes", "Keeps what happens in later episodes out of sight.", listOf(no to "Off", yes to "On"))?.let(::add)
                 add(SRow.Pick("Hide film plots until watched", "Keeps the plot of a film you have not seen off its page. Tap the hidden plot to read it.", onOff, b(Prefs.hidePlots)) { Prefs.chooseHidePlots(it == "on") })
             }
+            "mdblist" -> {
+                val set = Prefs.mdbKey.isNotEmpty()
+                add(SRow.Go(MDB_KEY, "Eleven sites' scores on title pages, with a free key of your own. MDBList allows a free key 1,000 titles a day. This device asks it for each title page you open and keeps the answer for a week. For Japanese series it also asks AniList. Neither learns who you are on Silo.",
+                    if (set) "Set" else "Not set") { scoreKey = true })
+                add(SRow.Head("Scores shown"))
+                val chosen = app.aurora.silo.ScoreSource.chosen(Prefs.scoreSources.takeIf { it != "all" })
+                app.aurora.silo.ScoreSource.entries.forEach { s ->
+                    add(SRow.Pick(s.long, "", onOff, b(s in chosen)) { v ->
+                        val now = if (v == "on") chosen + s else chosen - s
+                        Prefs.chooseScoreSources(if (now.size == app.aurora.silo.ScoreSource.entries.size) "all" else app.aurora.silo.ScoreSource.save(now))
+                    })
+                }
+            }
             "home-screen" -> {
                 add(SRow.Pick(OTHER_TONGUES, "Films and series that are not in English. In International they have a page of their own, and Home, All films and All series stay in English.",
                     listOf("apart" to "In International", "mixed" to "Among all titles"), if (Prefs.foreignApart) "apart" else "mixed") { Prefs.chooseForeignApart(it == "apart") })
@@ -717,6 +733,7 @@ private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null,
             SettingLine(rows[i], first = i == 0 || rows[i - 1] is SRow.Head, last = i == rows.lastIndex || rows[i + 1] is SRow.Head, lit = lit == rows[i].title) { r -> open = r }
         }
     }
+    if (scoreKey) ScoreKeySheet { scoreKey = false }
     if (settingPin) PinSetUp("Simple mode", "Choose a PIN of four digits. It leads back to the full app.", { settingPin = false }) { Prefs.chooseSimple(true, it); nav.anew() }
     if (doorPin) PinSetUp("A PIN for grown-ups", "Choose four digits a child won't guess. They open Settings, Switch profile and Sign out.", { doorPin = false }) { Prefs.chooseGrownPin(it); Notice.show("The PIN opens the grown-ups' door now") }
     if (rowsOpen) HomeRowsSheet(data.rows, { rowsOpen = false }) { next ->

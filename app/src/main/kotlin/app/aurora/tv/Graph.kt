@@ -1,7 +1,9 @@
 package app.aurora.tv
 
 import app.aurora.silo.lounge.VersionPick
+import app.aurora.silo.MdbList
 import app.aurora.silo.OkHttpTransport
+import app.aurora.silo.ScoreShelf
 import app.aurora.tv.ui.player.Trace
 import app.aurora.silo.discover.Kids
 import app.aurora.silo.discover.KidsCatalog
@@ -130,6 +132,16 @@ class Graph(context: Context) {
             } else chain.proceed(req)
         }
         .build()
+
+    /** More scores, from MDBList with the viewer's own key. Slow is as good as silent: the page has long been read. */
+    @androidx.annotation.VisibleForTesting var mdblist = MdbList(
+        OkHttpTransport(http.newBuilder().callTimeout(12, TimeUnit.SECONDS).build()),
+        app.getSharedPreferences("scores", Context.MODE_PRIVATE).let { p ->
+            object : ScoreShelf {
+                override fun read(): String? = p.getString("kept", null)
+                override fun write(text: String?) = p.edit().putString("kept", text).apply()
+            }
+        }, System::currentTimeMillis)
 
     val info = ClientInfo(
         deviceName = deviceName(),

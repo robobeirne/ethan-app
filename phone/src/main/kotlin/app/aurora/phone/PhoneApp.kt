@@ -8,6 +8,9 @@ import android.os.Build
 import android.os.Bundle
 import app.aurora.silo.Account
 import app.aurora.silo.Catalog
+import app.aurora.silo.MdbList
+import app.aurora.silo.OkHttpTransport
+import app.aurora.touch.scoreShelf
 import app.aurora.silo.ClientInfo
 import app.aurora.silo.DemoCatalog
 import app.aurora.silo.Item
@@ -86,6 +89,8 @@ class PhoneGraph(context: Context) : TouchEnv {
         override fun get(key: String): String? = kept.getString(key, null)
         override fun set(key: String, value: String?) = kept.edit().apply { if (value == null) remove(key) else putString(key, value) }.apply()
     }
+
+    override val mdblist by lazy { MdbList(OkHttpTransport(http.newBuilder().callTimeout(12, TimeUnit.SECONDS).build()), keep.scoreShelf()) }
 
     private val ended = MutableStateFlow(0)
     override val playbacks: StateFlow<Int> = ended

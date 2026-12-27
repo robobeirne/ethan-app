@@ -39,6 +39,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.aurora.silo.ExternalRating
+import app.aurora.silo.ScoreSource
+import app.aurora.silo.scoresOf
 import app.aurora.silo.Item
 import app.aurora.silo.cardScore
 import app.aurora.tv.ui.theme.G
@@ -294,20 +296,9 @@ fun episodesLeft(item: Item): Int? = app.aurora.silo.discover.LibraryTabs.unwatc
 /** Colour for a 0 to 100 score: green, amber or red, the way review sites band them. */
 fun scoreColor(r: ExternalRating): Color {
     val s = r.score
-    return if (r.source == "metacritic") when { s >= 61 -> G.good; s >= 40 -> G.fair; else -> G.poor }
+    return if (r.source == "metacritic" || r.source == "metacritic_user") when { s >= 61 -> G.good; s >= 40 -> G.fair; else -> G.poor }
     else when { s >= 75 -> G.good; s >= 60 -> G.fair; else -> G.poor }
 }
-
-/** The sources shown, in the order people read them, with short and long names. */
-private val SOURCES = listOf(
-    Triple("imdb", "IMDb", "IMDb"),
-    Triple("rt_critic", "Critics", "Tomatometer"),
-    Triple("rt_audience", "Audience", "Popcornmeter"),
-    Triple("metacritic", "Metacritic", "Metacritic"),
-    Triple("letterboxd", "Letterboxd", "Letterboxd"),
-    Triple("trakt", "Trakt", "Trakt"),
-    Triple("tmdb", "TMDB", "TMDB"),
-)
 
 /**
  * Outside scores as plain marks: a coloured value and the source's name. No
@@ -318,9 +309,7 @@ private val SOURCES = listOf(
 fun RatingsStrip(item: Item, modifier: Modifier = Modifier, full: Boolean = false, max: Int = 4, stacked: Boolean = false) {
     // Critics' numbers mean nothing to a child choosing a cartoon.
     if (app.aurora.tv.LocalGraph.current.kids) return
-    val all = item.allRatings
-    val known = SOURCES.mapNotNull { (src, short, long) -> all.firstOrNull { it.source == src }?.let { Triple(it, short, long) } }
-    val shown = (if (known.size > 1) known.filter { it.first.source != "tmdb" } else known).take(max)
+    val shown = scoresOf(item, chosen = chosenScores()).take(max).map { (s, r) -> Triple(r, s.short, s.long) }
     if (shown.isEmpty()) return
     if (stacked) {
         Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) { shown.forEach { (r, short, long) -> RatingMark(r, if (full) long else short, full) } }
@@ -330,6 +319,40 @@ fun RatingsStrip(item: Item, modifier: Modifier = Modifier, full: Boolean = fals
         shown.forEach { (r, short, long) -> RatingMark(r, if (full) long else short, full) }
     }
 }
+
+/** The sources this profile wants to see. */
+@Composable
+internal fun chosenScores(): Set<ScoreSource> = app.aurora.tv.LocalGraph.current.settings.scoreSources.let { v -> androidx.compose.runtime.remember(v) { ScoreSource.chosen(v.takeIf { it != "all" }) } }
+
+/** What MDBList says of a title page's title. */
+internal class MoreScores(val ratings: List<ExternalRating>, /** The question is on its way: the page keeps their room. */ val coming: Boolean)
+
+/** [item]'s scores from MDBList, when this TV has a key. A child's page asks nothing. */
+@Composable
+internal fun rememberMoreScores(item: Item): MoreScores {
+    val graph = app.aurora.tv.LocalGraph.current
+    val key = graph.settings.mdbKey
+    val asks = key.isNotEmpty() && graph.settings.showScores && !graph.kids && graph.store.profile?.isChild != true && app.aurora.silo.MdbList.keyOf(item) != null
+    val more by androidx.compose.runtime.produceState(MoreScores(emptyList(), asks), item.id, item.tmdbId, asks, key) {
+        value = MoreScores(emptyList(), asks)
+        if (asks) value = MoreScores(graph.mdblist.scores(item, key), false)
+    }
+    return more
+}
+
+/** Every score chosen, in as many whole lines as [lines] allows; the rest is under Details. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+internal fun ScoreLines(item: Item, more: MoreScores, lines: Int, modifier: Modifier = Modifier) {
+    val shown = scoresOf(item, more.ratings, chosenScores())
+    if (shown.isEmpty() && !more.coming) return
+    androidx.compose.foundation.layout.FlowRow(modifier.then(if (more.coming) Modifier.heightIn(min = (SCORE_LINE * lines + 4 * (lines - 1)).dp) else Modifier), maxLines = lines,
+        horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        // What Silo knows waits for the rest: one change of the page, not two.
+        if (!more.coming) shown.forEach { (s, r) -> RatingMark(r, s.tag, false) }
+    }
+}
+private const val SCORE_LINE = 20
 
 @Composable
 private fun RatingMark(r: ExternalRating, label: String, big: Boolean) {

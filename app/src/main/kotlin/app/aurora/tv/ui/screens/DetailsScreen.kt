@@ -355,6 +355,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
     // A series here in part: the seasons Silo's request service could still fetch.
     var askFor by remember(item.id) { mutableStateOf<RequestMedia?>(null) }
     var canAskMissing by remember(item.id) { mutableStateOf(false) }
+    val more = app.aurora.tv.ui.components.rememberMoreScores(item)
     val tmdb = item.tmdbId?.toLongOrNull()
     // Checked once a visit. After a request the button stays, and opens on the request's progress.
     LaunchedEffect(item.id, tmdb) {
@@ -544,7 +545,12 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
                     .graphicsLayer { alpha = if (nav.here == pageKey && app.aurora.tv.ui.nav.Lift.aloft) 0f else 1f })
                 Gap(h = TitlePage.LINE)
                 val full = graph.settings.fullFacts
-                if (!full) FactLine(item, Modifier.arrives(0), watched = watched)
+                // With MDBList's scores on the page the one score of the short line would stand there twice.
+                val moreLine = more.coming || more.ratings.isNotEmpty()
+                if (!full) Column(Modifier.arrives(0)) {
+                    FactLine(item, score = !moreLine, watched = watched)
+                    if (moreLine) { Gap(h = 8.dp); app.aurora.tv.ui.components.ScoreLines(item, more, if (item.isSeries) 2 else 3) }
+                }
                 else Column(Modifier.arrives(0)) {
                     val rank = app.aurora.tv.ui.components.calloutOf(item)
                     if (rank != null) { T(rank.short, Type.label, color = G.accent); Gap(h = 8.dp) }
@@ -554,7 +560,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
                         if (watched) { Gap(w = 12.dp); Icon(Icons.check, 16.dp, G.accent); Gap(w = 4.dp); T("Watched", Type.meta, color = app.aurora.tv.ui.components.billInk()) }
                     }
                     app.aurora.tv.ui.components.MatchLine(item, full = true)
-                    if (graph.settings.showScores) { Gap(h = 8.dp); RatingsStrip(item, full = true, max = 5) }
+                    if (graph.settings.showScores) { Gap(h = 8.dp); if (moreLine) app.aurora.tv.ui.components.ScoreLines(item, more, if (item.isSeries) 1 else 2) else RatingsStrip(item, full = true, max = 5) }
                     moodLine(item, 5).takeIf { it.isNotEmpty() }?.let { Gap(h = 8.dp); T(it, Type.caption, color = app.aurora.tv.ui.components.billDim()) }
                 }
                 Gap(h = 12.dp)
@@ -684,7 +690,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
                     Section.More -> MorePanel(item, gone) { menu = it }
                     Section.AlsoIn -> AlsoInPanel(item) { menu = it }
                     Section.Extras -> ExtrasPanel(item)
-                    Section.About -> AboutPanel(item)
+                    Section.About -> AboutPanel(item, more)
                 }
             }
         }
@@ -1108,7 +1114,7 @@ private fun ExtrasPanel(item: Item) {
 }
 
 @Composable
-private fun AboutPanel(item: Item) {
+private fun AboutPanel(item: Item, more: app.aurora.tv.ui.components.MoreScores) {
     val density = LocalDensity.current.density
     val fr = remember { FocusRequester() }
     val v = item.versions.firstOrNull()
@@ -1133,7 +1139,9 @@ private fun AboutPanel(item: Item) {
                 if (graph.settings.showMatch && !graph.kids && graph.store.profile?.isChild != true) graph.discoveryState.value?.let { d -> d.find(item)?.let { own -> d.taste.match(own)?.let { m -> Fact("Your match", listOfNotNull("$m%", d.taste.reason(own)?.text()).joinToString("  ")) } } }
                 Fact("Genres", item.genres.joinToString(", "))
                 Fact(if (item.isSeries) "Network" else "Studio", (item.networks + item.studios).distinct().take(3).joinToString(", "))
-                Fact("Scores", item.allRatings.joinToString("\n") { "${it.name.ifBlank { it.source }}  ${it.display}" })
+                val scores = app.aurora.silo.scoresOf(item, more.ratings, app.aurora.tv.ui.components.chosenScores())
+                Fact("Scores", if (more.ratings.isEmpty()) item.allRatings.joinToString("\n") { "${it.name.ifBlank { it.source }}  ${it.display}" }
+                    else scores.joinToString("\n") { (s, r) -> "${s.long}  ${r.display}" } + "\nFrom MDBList")
                 Fact("Moods and themes", item.keywords.take(8).joinToString(", "))
                 Fact("Country", item.countries.joinToString(", ") { countryName(it) })
                 Fact("Original language", item.originalLanguage?.let { languageName(it) }.orEmpty())

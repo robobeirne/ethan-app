@@ -121,6 +121,7 @@ import app.aurora.silo.Item
 import app.aurora.silo.keepWatchAhead
 import app.aurora.silo.ItemVideo
 import app.aurora.silo.PlayRequest
+import app.aurora.silo.ScoreSource
 import app.aurora.silo.Season
 import app.aurora.silo.Version
 import app.aurora.silo.bestTrailer
@@ -306,6 +307,7 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
     val scope = rememberCoroutineScope()
     val uri = LocalUriHandler.current
     val item = data.item
+    val extra = rememberExtraScores(item)
     val next = data.next
     val wide = isWide(width)
     // Two episodes side by side need a tablet on its side.
@@ -458,7 +460,7 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
                 else Synopsis(item.overview ?: item.tagline.orEmpty(), 3) { synopsis = true }
             }
             if (!kids) {
-                RatingsStrip(item, Modifier.padding(top = 16.dp), max = 5, wrap = true, said = "imdb")
+                RatingsStrip(item, Modifier.padding(top = 16.dp), max = if (extra.isEmpty()) 5 else ScoreSource.entries.size, wrap = true, said = "imdb".takeIf { extra.isEmpty() || item.rating("imdb") != null }, more = extra)
                 moodLine(item, 4).takeIf { it.isNotEmpty() }?.let { T(it, Type.meta, Modifier.padding(top = 8.dp), color = G.muted) }
             }
             // Over a series' tabs one step is enough: its next episode belongs on the first screen.
@@ -497,7 +499,7 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
                 Section.Cast -> item(key = "cast") { CastSection(item) }
                 Section.AlsoIn -> item(key = "also") { AlsoInSection(item, collectTick, onAdd = { collect() }, onOpen) }
                 Section.Extras -> item(key = "extras") { ExtrasSection(item) { x -> play(item, PlayRequest(x.contentId)) } }
-                Section.About -> item(key = "about") { AboutSection(item, wide) }
+                Section.About -> item(key = "about") { AboutSection(item, wide, extra) }
             }
         } else sections.forEach { s ->
             // A film's page is one page: everything is a scroll away and nothing hides behind a tab.
@@ -512,7 +514,7 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
                     Section.Cast -> CastSection(item)
                     Section.AlsoIn -> AlsoInSection(item, collectTick, onAdd = { collect() }, onOpen)
                     Section.Extras -> ExtrasSection(item) { x -> play(item, PlayRequest(x.contentId)) }
-                    else -> AboutSection(item, wide)
+                    else -> AboutSection(item, wide, extra)
                 }
                 Gap(h = 32.dp)
             }
@@ -1124,7 +1126,7 @@ private fun ExtrasSection(item: Item, onPlay: (Extra) -> Unit) {
 
 /** Every fact the server holds, in two columns on a tablet, one on a phone. */
 @Composable
-private fun AboutSection(item: Item, wide: Boolean) {
+private fun AboutSection(item: Item, wide: Boolean, extra: List<app.aurora.silo.ExternalRating>) {
     val v = item.versions.firstOrNull()
     val story = listOf(
         "About" to (item.overview ?: ""),
@@ -1135,7 +1137,8 @@ private fun AboutSection(item: Item, wide: Boolean) {
     val facts = buildList {
         add("Genres" to item.genres.joinToString(", "))
         add((if (item.isSeries) "Network" else "Studio") to (item.networks + item.studios).distinct().take(3).joinToString(", "))
-        add("Scores" to item.allRatings.joinToString("\n") { "${it.name.ifBlank { it.source }}  ${it.display}" })
+        add("Scores" to if (extra.isEmpty()) item.allRatings.joinToString("\n") { "${it.name.ifBlank { it.source }}  ${it.display}" }
+            else app.aurora.silo.scoresOf(item, extra, ScoreSource.chosen(Prefs.scoreSources.takeIf { it != "all" })).joinToString("\n") { (s, r) -> "${s.long}  ${r.display}" } + "\nFrom MDBList")
         add("Moods and themes" to item.keywords.take(8).joinToString(", "))
         add("Country" to item.countries.joinToString(", ") { app.aurora.silo.countryName(it).ifBlank { it } })
         add("Original language" to (item.originalLanguage?.let { app.aurora.silo.languageName(it).ifBlank { it } }.orEmpty()))
