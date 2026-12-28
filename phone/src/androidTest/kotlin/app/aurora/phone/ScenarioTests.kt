@@ -116,10 +116,13 @@ class ScenarioTests {
         glimpse("Next in", 120_000)
         snap("played-on")
         val s = state()
-        assertTrue("one stream all the way: $s", s.starts.size == 1)
-        assertTrue("read again over a new connection", s.reads(s.starts[0].getString("session")) >= 2)
+        // The credits are also where the next episode's stream opens ahead. That one is not a second try at this film.
+        val here = s.starts.filter { it.getString("file") == "f1" }
+        assertTrue("one stream all the way: $s", here.size == 1)
+        assertTrue("beside it only the next episode, once: $s", s.starts.size <= 2 && s.starts.all { it.getString("file") in listOf("f1", "f2") })
+        assertTrue("read again over a new connection", s.reads(here[0].getString("session")) >= 2)
         device.pressBack()
-        waitState("the stream closed") { it.open.isEmpty() }
+        waitState("both streams closed") { it.open.isEmpty() }
     }
 
     /** The account has used its streams: Silo's own words show, and nothing is left open. */

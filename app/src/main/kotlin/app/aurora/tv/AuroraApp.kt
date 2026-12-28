@@ -37,7 +37,7 @@ class AuroraApp : Application(), SingletonImageLoader.Factory {
         ImageLoader.Builder(context)
             .components {
                 add(app.aurora.tv.ui.components.ArtSizes.Keys())
-                add(OkHttpNetworkFetcherFactory(callFactory = { graph.http }))
+                add(OkHttpNetworkFetcherFactory(callFactory = { graph.pictures }))
                 add(DemoArtFetcher.Factory())
             }
             .memoryCache { MemoryCache.Builder().maxSizePercent(context, 0.18).build() }

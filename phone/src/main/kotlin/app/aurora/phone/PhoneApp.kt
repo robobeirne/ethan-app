@@ -19,6 +19,7 @@ import app.aurora.silo.Profile
 import app.aurora.silo.SessionStore
 import app.aurora.silo.SiloClient
 import app.aurora.silo.SiloJson
+import app.aurora.stream.FilmFirst
 import app.aurora.touch.TouchEnv
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
@@ -75,6 +76,9 @@ class PhoneGraph(context: Context) : TouchEnv {
         }
         .build()
 
+    /** The same for pictures. They wait while a film which plays has run dry. */
+    val pictures: OkHttpClient by lazy { FilmFirst.pictures(http) }
+
     private val info = ClientInfo(deviceName = deviceName(), platform = "android", clientName = BuildConfig.BRAND_NAME, version = BuildConfig.VERSION_NAME)
     override val silo: SiloClient = SiloClient(store, info, http)
     override val demoCatalog: Catalog by lazy { DemoCatalog() }
@@ -102,6 +106,8 @@ class PhoneGraph(context: Context) : TouchEnv {
     /** The titles kept on this phone. */
     val downloads = PhoneDownloads(this, app)
     override val offline get() = downloads.library
+    override val measures = true
+    override fun speed() = PhonePulse.lines(PhonePulse.memoryMb())
     override val asksStill get() = true
     override val smallWindow: Boolean by lazy { app.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE) }
     override val pictureTouches = true
@@ -143,11 +149,12 @@ open class PhoneApp : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        PhonePulse.born(android.os.Process.getStartUptimeMillis())
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             private var started = 0
             override fun onActivityStarted(activity: Activity) { if (started++ == 0) graph.downloads.inSight(true) }
             override fun onActivityStopped(activity: Activity) { if (--started == 0) graph.downloads.inSight(false) }
-            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = PhonePulse.watch(activity)
             override fun onActivityResumed(activity: Activity) { if (activity is MainActivity) graph.front = java.lang.ref.WeakReference(activity) }
             override fun onActivityPaused(activity: Activity) { if (activity is MainActivity) graph.front = null }
             override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
@@ -156,7 +163,7 @@ open class PhoneApp : Application(), SingletonImageLoader.Factory {
     }
 
     override fun newImageLoader(context: coil3.PlatformContext): ImageLoader = ImageLoader.Builder(context)
-        .components { add(OkHttpNetworkFetcherFactory(callFactory = { graph.http })) }
+        .components { add(OkHttpNetworkFetcherFactory(callFactory = { graph.pictures })) }
         .build()
 }
 

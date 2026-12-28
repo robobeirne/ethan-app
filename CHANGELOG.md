@@ -4,6 +4,19 @@ Aurora grew out of a private family build. Versions up to 0.31.0 were released u
 
 ## Unreleased
 
+## 0.57.0
+
+Television, phone and tablet
+- The next episode starts sooner. While its card counts down, the app opens its stream and reads its index beside the end of the episode on screen. It does so only for an episode which starts by itself, from its beginning, with enough of the running one in hand and no other screen of the account playing. It takes the second of the account's streams for those seconds and gives it back when you leave, dismiss the card or choose something else.
+- Posters and preview pictures wait while a film has run dry, six seconds at most, so the film has the whole line. Pictures also have their own places in the queue: before, a page of posters shared five requests with the film.
+- Wi-Fi stays awake while a film plays.
+
+Television
+- The player's page was one method too large for Fire OS 7 to compile. It is in parts now, and each compiles. CI checks the size of every method.
+
+Phone and tablet
+- Settings has a Speed page: app start, movement, Play to picture, the time between episodes, your connection and memory, each with a verdict. The numbers stay on the device. The iPhone and iPad app does not measure yet, and opens the next episode the usual way.
+
 ## 0.56.0
 
 Television, phone and tablet

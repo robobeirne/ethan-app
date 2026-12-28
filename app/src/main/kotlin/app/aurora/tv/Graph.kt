@@ -63,6 +63,7 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 import app.aurora.tv.ui.theme.SceneArt
 import app.aurora.silo.look.Looks
+import app.aurora.stream.FilmFirst
 
 /** Session state kept in SharedPreferences. Survives app restarts and updates. */
 class PrefsSessionStore(private val prefs: SharedPreferences) : SessionStore {
@@ -166,6 +167,8 @@ class Graph(context: Context) {
     /** Call after choosing a profile: settings and caches are per profile. */
     fun profileChanged() { Listed.now.clear(); restartLive(); featuresKey = null; features = ServerFeatures(); settings.load(store.profile?.id); Motion.refresh(app, settings.reduceMotion); Aura.on = settings.artColour; dress(); Lift.on = settings.pageLift; Aura.rest(); lounge.forget(); networks.forget(); kidsBook.forget(); memHome = null; PagedCache.clear(); RowsMemo.clear(); DetailsMemo.clear(); TileArt.clear(); SearchMemo.clear() }
 
+    /** The same for pictures. They wait while a film which plays has run dry. */
+    val pictures: OkHttpClient by lazy { FilmFirst.pictures(http) }
     /** Outlives any screen: used for reports that must reach the server after a page closes. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     /** One stream from this app at a time: an opening waits for the streams being closed. */
