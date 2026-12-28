@@ -159,6 +159,7 @@ class Graph(context: Context) {
     val lounge by lazy { Lounge(this) }
     val networks by lazy { NetworkBook(this) }
     val studios by lazy { StudioBook(this) }
+    val providers by lazy { ProviderBook(this) }
     val kidsBook by lazy { KidsBook(this) }
     val faces by lazy { Faces(this) }
 
@@ -215,7 +216,7 @@ class Graph(context: Context) {
     fun kidsChanged() {
         dress()
         PagedCache.clear(); RowsMemo.clear(); DetailsMemo.clear(); TileArt.clear(); SearchMemo.clear()
-        memHome = null; lounge.forget(); networks.forget(); studios.forget(); kidsBook.forget()
+        memHome = null; lounge.forget(); networks.forget(); studios.forget(); providers.forget(); kidsBook.forget()
         homeTick++
     }
     val playback: PlaybackApi get() = silo

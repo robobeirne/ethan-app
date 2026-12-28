@@ -127,6 +127,7 @@ fun HomeScreen(width: Int) {
     val forYou by produceState(emptyList<app.aurora.silo.RecommendationRow>(), key, plays) {
         value = runCatching { env.catalog.forYouRows() }.getOrDefault(emptyList())
     }
+    val providers = rememberProviders()
     val list = rememberLazyListState()
     ToTop { list.animateScrollToItem(0) }
     // A tablet's rail holds My List and the downloads. The short rail of a phone on its side has only You, so there they stand here too.
@@ -161,6 +162,7 @@ fun HomeScreen(width: Int) {
                         else item(key = "top") { Spacer(Modifier.windowInsetsPadding(WindowInsets.statusBars).height(12.dp)) }
                         // What was begun stands right under the picture; the way to everything comes after it.
                         items(rows, key = { it.id }) { sec -> Box(Modifier.rise(1)) { SectionRow(sec, false, card) } }
+                        if (providers.isNotEmpty()) item(key = "providers") { Box(Modifier.rise(2)) { ProviderStrip(providers) { nav.open(Page.Provider(it)) } } }
                         item(key = "pills") {
                             app.aurora.touch.design.ChipRow(Modifier.rise(2).padding(top = 24.dp)) {
                                 PillButton("All films", Icons.grid, onClick = { nav.openLibrary(Tab.Films, app.aurora.silo.discover.LibraryTabs.ALL) })

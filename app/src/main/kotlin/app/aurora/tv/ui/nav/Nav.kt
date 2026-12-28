@@ -63,6 +63,8 @@ sealed interface Route {
     data class Browse(val filter: BrowseFilter) : Route { override val key = "browse:${filter.encode()}" }
     /** One network or studio as rows: what reached the server last, the newest, the best, and a way to all of them. */
     data class Brand(val filter: BrowseFilter) : Route { override val key = "brand:${filter.encode()}" }
+    /** A streaming service or channel as a place of its own, in its own colours: its films and series together. */
+    data class Provider(val of: app.aurora.silo.discover.Provider) : Route { override val key = "provider:${of.name}" }
     data class Person(val id: String, val name: String = "") : Route { override val key = "person:$id" }
     data class Lists(val kind: String, val id: String) : Route { override val key = "list:$kind:$id" }
     /** A profile's own collection, such as a list synced from MDBList. */
@@ -220,7 +222,7 @@ class Navigator(start: Route) {
     val here: String get() = ids.last()
 
     /** True for pages people wander through: Back goes over them step by step, in the order they were opened. */
-    private fun wanders(r: Route) = r is Route.Details || r is Route.Person || r is Route.Saga || r is Route.Collection || r is Route.BoxSet || r is Route.Lists || r is Route.Brand || r is Route.Browse
+    private fun wanders(r: Route) = r is Route.Details || r is Route.Person || r is Route.Saga || r is Route.Collection || r is Route.BoxSet || r is Route.Lists || r is Route.Brand || r is Route.Provider || r is Route.Browse
 
     fun go(route: Route) {
         // Settings, tabs and the like stand on the stack once: asking again returns to them.
@@ -361,6 +363,7 @@ fun paneName(route: Route): String? = when (route) {
     is Route.Player -> "Player"
     is Route.Browse -> "Browse"
     is Route.Brand -> route.filter.title ?: "Browse"
+    is Route.Provider -> route.of.name
     is Route.Person -> route.name.ifBlank { "Person" }
     is Route.Lists -> "List"
     is Route.Collection -> route.name.ifBlank { "Collection" }

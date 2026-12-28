@@ -232,7 +232,7 @@ class RoundTenWaysOutTest : TenServer() {
         val filter = BrowseFilter(title = "Drama")
         val pages = listOf(Page.Title("m1", "Low Tide"), Page.Row("r1", "New"), Page.Browse(filter), Page.Brand(filter), Page.Makers(true), Page.Makers(false), Page.Roads("sagas"), Page.Roads("actors"), Page.Saga("none"),
             Page.Categories("movies"), Page.List("movies", "x"), Page.ComingUp, Page.Notifications, Page.Places, Page.History, Page.Person("p9", "Somebody"), Page.Collection("c1", "Mine", false), Page.Collection("c1", "Theirs", true),
-            Page.BoxSet("b1", null, "A set"), Page.Settings(), Page.Settings("account"), Page.Settings("kids"), Page.Downloaded("s1", "A series"), Page.Lounge("night"), Page.Place(Tab.Downloads), Page.Place(Tab.More), Page.Place(Tab.Lounge), Page.Place(Tab.World), Page.Place(Tab.Kids))
+            Page.BoxSet("b1", null, "A set"), Page.Settings(), Page.Settings("account"), Page.Settings("kids"), Page.Downloaded("s1", "A series"), Page.Lounge("night"), Page.Provider(app.aurora.silo.discover.Provider("Netflix", 0xFFB20710, listOf("Halcyon"), emptyList())), Page.Place(Tab.Downloads), Page.Place(Tab.More), Page.Place(Tab.Lounge), Page.Place(Tab.World), Page.Place(Tab.Kids))
         for (p in pages) {
             open(p); repeat(8) { Thread.sleep(30); rule.mainClock.advanceTimeBy(150); rule.waitForIdle() }
             closed("$p"); assertFalse("$p leads to Settings", shows(words("Search settings")))

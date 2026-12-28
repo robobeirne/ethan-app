@@ -190,7 +190,7 @@ fun PageStack(nav: Nav, open: List<Page>, base: @Composable () -> Unit, page: @C
                 // so the first tap after Back is taken by what is seen coming.
                 val shot = rememberGraphicsLayer()
                 val parting = if (s.leaving) Modifier.zIndex(-1f).drawWithContent { outOf(s); shot.record { this@drawWithContent.drawContent() } } else Modifier
-                Wear(s.page.palette) { Layer(i + 1, s.leaving, parting) {
+                Wear(sheets.take(i + 1).map { it.page }.palette) { Layer(i + 1, s.leaving, parting) {
                     val aloft = remember(s) { derivedStateOf { flies(s) } }
                     if (s.lift != null) LaunchedEffect(s) {
                         s.landing.aloft = { aloft.value }; s.lift.away = { aloft.value }

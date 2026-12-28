@@ -1,5 +1,6 @@
 package app.aurora.tv
 
+import app.aurora.silo.look.provider
 import android.os.Bundle
 import android.app.SearchManager
 import android.content.Intent
@@ -214,6 +215,9 @@ fun AuroraRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link
             // The player and the pages that play like a theatre lower the lights of a bright look, before the page is drawn.
             val dark = nav.current.let { it is Route.Details && !app.aurora.tv.ui.theme.Look.paper || it is Route.Player || it is Route.Trailer || it in THEATRE || it is Route.Saga }
             val film = nav.current.let { it is Route.Player || it is Route.Trailer }
+            // A provider's page wears that provider's colours, and so does every page opened from it. Back on Home the profile's own look returns.
+            val host = (nav.stack.lastOrNull { it is Route.Provider } as? Route.Provider)?.of
+            remember(host, graph.kids) { app.aurora.tv.ui.theme.Look.guest(host?.takeIf { !graph.kids }?.let { app.aurora.silo.look.Looks.provider(it) }); host }
             // A film comes up over the page it was started from, and that page keeps its own look until it is covered: changed before that, it moved under one's eyes.
             val opened = remember { booleanArrayOf(false) }
             remember(dark, film) { if (!film || !opened[0]) { app.aurora.tv.ui.theme.Look.stage = dark; app.aurora.tv.ui.theme.Look.film = film }; opened[0] = true; dark }
@@ -231,6 +235,7 @@ fun AuroraRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link
                     is Route.Player -> PlayerScreen(route.request)
                     is Route.Browse -> RailPage { BrowseScreen(route.filter) }
                     is Route.Brand -> RailPage { app.aurora.tv.ui.screens.BrandScreen(route.filter) }
+                    is Route.Provider -> RailPage { app.aurora.tv.ui.screens.ProviderScreen(route.of) }
                     is Route.Lists -> RailPage { app.aurora.tv.ui.screens.ListScreen(route.kind, route.id) }
                     Route.WatchTonight -> RailPage { app.aurora.tv.ui.screens.WatchTonightScreen() }
                     is Route.Collection -> RailPage { app.aurora.tv.ui.screens.CollectionScreen(route.id, route.name, route.server) }

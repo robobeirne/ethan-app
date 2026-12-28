@@ -4,6 +4,18 @@ Aurora grew out of a private family build. Versions up to 0.31.0 were released u
 
 ## Unreleased
 
+## 0.56.0
+
+Television, phone and tablet
+- Home has a "Providers" row: the streaming services and channels your server holds titles from, as logo tiles.
+- A tile turns the app into that provider. The page opens under a curtain in the provider's colour with its logo, then wears its colours. Films and series share the rows: what you are watching, new on your server, the ten best by IMDb score, new episodes, then genres. Series and Films at the top open all of either kind.
+- A title opened from there keeps the provider's colours. Back returns to Home and to your own look.
+- Films stand with the service of the studio which made them: Disney, Pixar, Marvel, Lucasfilm and 20th Century on Disney+, Warner Bros. and DC on HBO, Universal, DreamWorks and Illumination on Peacock, Paramount on Paramount+.
+- Every channel and service now shows its official logo, on its tile and on its page. BBC, ITV, RTÉ, Virgin Media, TLC, CBC, ZDF, RTL and fifteen more had their name in type until now. Where a group has no logo of its own on TMDB, the tile carries the mark of its streaming service or main channel.
+- Apple TV carries its present logo, without the plus.
+- With foreign titles kept apart, a provider's page has them in one row at its foot.
+- Settings, Home screen, "Providers on Home" takes the row away. Kids mode does not show it.
+
 ## 0.55.0
 
 Television, phone and tablet

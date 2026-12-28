@@ -138,7 +138,7 @@ object KidsMode {
     fun opensFor(env: TouchEnv, p: app.aurora.silo.Profile): Boolean = when (env.keep["prefs.${p.id}.kidsMode"]) { "on" -> true; "off" -> false; else -> p.isChild }
 
     /** The pages a child may stand on. Settings is one: only the grown-ups' door leads there, and it closes when the app is left. */
-    fun opens(page: Page): Boolean = !on || when (page) { Page.Notifications, Page.History, is Page.Lounge -> false; is Page.Place -> page.tab in tabs || page.tab == Tab.Downloads; else -> true }
+    fun opens(page: Page): Boolean = !on || when (page) { Page.Notifications, Page.History, is Page.Lounge, is Page.Provider -> false; is Page.Place -> page.tab in tabs || page.tab == Tab.Downloads; else -> true }
 
     /** A new age limit: nothing read under the old one may show again. */
     fun fresh() { Memo.clear(); SearchMemo.clear(); app.aurora.touch.library.Books.forget() }

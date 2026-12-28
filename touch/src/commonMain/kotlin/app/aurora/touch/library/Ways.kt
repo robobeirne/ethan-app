@@ -186,6 +186,11 @@ object Shelves {
         } else Networks.group(names, counts)
     }
 
+    /** The services and channels for the row on Home. */
+    suspend fun providers(catalog: Catalog, profile: String?): List<app.aurora.silo.discover.Provider> =
+        Books.get("providers", key(catalog, profile)) { app.aurora.silo.discover.Providers.read(catalog) }
+    fun providersNow(catalog: Catalog, profile: String?): List<app.aurora.silo.discover.Provider>? = Books.now("providers", key(catalog, profile))
+
     /** Every studio the server holds films from, a studio of several company names counted as one. */
     suspend fun studios(catalog: Catalog, profile: String?): List<NetworkTile> = Books.get("studios", key(catalog, profile)) {
         val names = runCatching { catalog.facets("movie").studios }.getOrDefault(emptyList())

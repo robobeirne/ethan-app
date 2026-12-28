@@ -41,6 +41,7 @@ abstract class ScreensBase {
         graph.enterDemo(true)
         // These tests count Home's rows. "Your next film" loads late and has its own tests in HabitsScreenTest.
         graph.settings.nextFilmRow = false
+        graph.settings.providerRow = false
         // Tonight's programme has its own tests in AuroraLookTest: these count Home's rows.
         graph.settings.tonightStrip = false
         // The side menu names itself on the first openings of the app: WhereYouWereTest looks at that.

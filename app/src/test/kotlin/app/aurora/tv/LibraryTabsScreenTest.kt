@@ -51,6 +51,7 @@ class LibraryTabsScreenTest {
         graph = (ApplicationProvider.getApplicationContext<AuroraApp>()).graph
         graph.enterDemo(true)
         graph.settings.nextFilmRow = false
+        graph.settings.providerRow = false
         graph.settings.tonightStrip = false
         graph.store.profile = Profile("p1", "Alex", isPrimary = true)
     }

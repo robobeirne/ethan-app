@@ -105,19 +105,23 @@ object Look {
     /** Stronger contrast, as the profile chose under Accessibility. It works on every look. */
     var strong: Boolean
         get() = bold
-        set(v) { if (v != bold) { bold = v; chosen = of(chosen.spec); child = child?.let { of(it.spec) } } }
+        set(v) { if (v != bold) { bold = v; chosen = of(chosen.spec); child = child?.let { of(it.spec) }; guest = guest?.let { of(it.spec) } } }
     private var bold by mutableStateOf(false)
     fun of(spec: LookSpec): Palette = bold.let { s -> synchronized(made) { made.getOrPut(if (s) spec.id + "!" else spec.id) { Palette(spec, s) } } }
 
     private var chosen by mutableStateOf(of(Looks.aurora))
     /** The child's look while Kids mode is on, else nothing. */
     private var child by mutableStateOf<Palette?>(null)
+    /** The look of the provider whose page is open, or was on the way to the page in view. It leaves with that page. */
+    private var guest by mutableStateOf<Palette?>(null)
+    fun guest(spec: LookSpec?) { if (spec?.id != guest?.id) guest = spec?.let(::of) }
+    private val worn: Palette get() = child ?: guest ?: chosen
     /** True in the player and on the pages that play like a theatre: the room goes dark whatever the look. A title page stays in its look's own light. */
     var stage by mutableStateOf(false)
     /** True while a film has the whole screen: what has focus is then white in every look, and the film's own colour stands alone on its line. */
     var film by mutableStateOf(false)
 
-    val now: Palette get() = (child ?: chosen).let { p -> if (stage && p.spec.stage != null) of(Looks.onStage(p.spec)) else p }
+    val now: Palette get() = worn.let { p -> if (stage && p.spec.stage != null) of(Looks.onStage(p.spec)) else p }
     /** The profile's own look, by name. An unknown name falls back to Aurora. */
     var id: String
         get() = chosen.id
@@ -125,7 +129,7 @@ object Look {
     /** The child's look by name, or null to wear the grown-ups' one. */
     fun child(id: String?) { child = id?.let { of(Looks.child(it)) } }
     /** True for a look whose own pages are bright. Its title pages stay so; only the player and a theatre lower its lights. */
-    val paper: Boolean get() = (child ?: chosen).spec.light
+    val paper: Boolean get() = worn.spec.light
     /** True for the look without a sky. */
     val classic: Boolean get() = now.scene == Scene.Plain
 }

@@ -21,6 +21,7 @@ class NavSaverTest {
             open(Page.Title("t1", "Test Pattern"))
             open(Page.Browse(BrowseFilter(type = "series", genre = "Drama", decade = 2020, minImdb = 7.5, flip = true)))
             open(Page.ComingUp)
+            open(Page.Provider(app.aurora.silo.discover.Provider("Netflix", 0xFFB20710, listOf("Netflix"), listOf("Netflix Studios"), 41)))
             open(Page.Settings())
         }
         val back = nav.kept(Gate.Library)

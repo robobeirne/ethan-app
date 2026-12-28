@@ -168,7 +168,7 @@ fun NetworkCard(tile: NetworkTile, modifier: Modifier, onClick: () -> Unit) =
 fun BrandCard(name: String, tint: Long, caption: String, modifier: Modifier, spoken: String = name, tally: String? = null, still: String? = null, onClick: () -> Unit) {
     val env = LocalEnv.current
     val colour = G.tone(Color(tint))
-    val logo = remember(name, env.demo) { if (env.demo) null else BrandArt.logo(name) }
+    val logo = remember(name, env.demo) { if (env.demo && BrandArt.standIn == null) null else BrandArt.logo(name) }
     var failed by remember(logo) { mutableStateOf(false) }
     val typed = logo == null || failed
     Box(modifier.clip(tileShape).tap(spoken, null, onClick)) {
@@ -180,7 +180,7 @@ fun BrandCard(name: String, tint: Long, caption: String, modifier: Modifier, spo
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to deep.copy(alpha = 0.72f), 1f to deep.copy(alpha = 0.94f))))
         }
         if (logo != null && !failed) {
-            AsyncImage(logo, null, Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 24.dp), contentScale = ContentScale.Fit,
+            AsyncImage(logo, null, Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 32.dp), contentScale = ContentScale.Fit,
                 onError = { failed = true })
         }
         // The card's own line, a step inside its edge.

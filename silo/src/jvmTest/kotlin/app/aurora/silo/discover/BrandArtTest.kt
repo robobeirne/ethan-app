@@ -11,7 +11,7 @@ class BrandArtTest {
 
     @Test fun aKnownBrandHasALogoOnTheImageServerInWhite() {
         val url = BrandArt.logo("Netflix")!!
-        assertTrue(url, url.startsWith("https://image.tmdb.org/t/p/w500_filter(duotone,ffffff,bababa)/"))
+        assertTrue(url, url.startsWith("https://image.tmdb.org/t/p/w500_filter(duotone,ffffff,ffffff)/"))
         assertTrue(url, url.endsWith(".png"))
     }
 
@@ -40,13 +40,18 @@ class BrandArtTest {
 
     @Test fun everyLogoIsAPngOnTheImageServer() {
         // Two names of one company may share a mark: DreamWorks on the Kids strip and DreamWorks Animation under Studios.
-        val odd = BrandArt.names.mapNotNull { BrandArt.logo(it) }.filterNot { Regex("https://image\\.tmdb\\.org/t/p/w500_filter\\(duotone,ffffff,bababa\\)/[A-Za-z0-9]+\\.png").matches(it) }
+        val odd = BrandArt.names.mapNotNull { BrandArt.logo(it) }.filterNot { Regex("https://image\\.tmdb\\.org/t/p/w500_filter\\(duotone,(ffffff,bababa|ffffff,ffffff|000000,ffffff)\\)/[A-Za-z0-9]+\\.png").matches(it) }
         assertTrue("$odd", odd.isEmpty())
     }
 
-    @Test fun aGroupOfChannelsKeepsItsNameWhereNoMarkCoversTheGroup() {
-        // The BBC tile holds BBC One to Four. A logo that reads BBC ONE would name one channel only.
-        for (group in listOf("BBC", "ITV", "RTÉ")) assertNull(group, BrandArt.logo(group))
+    @Test fun everyChannelAndServiceHasItsLogo() {
+        val typed = Networks.brands.map { it.name }.filterNot(BrandArt::has)
+        assertTrue("these show a name in type: $typed", typed.isEmpty())
+    }
+
+    @Test fun lettersInsideBlocksStayWhite() {
+        for (name in listOf("TLC", "RTL", "ZDF")) assertTrue(name, "(duotone,000000,ffffff)" in BrandArt.logo(name)!!)
+        assertTrue("(duotone,ffffff,bababa)" in BrandArt.logo("Peacock")!!)
     }
 
     @Test fun aStandInTakesTheTablesPlace() {

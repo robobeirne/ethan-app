@@ -629,6 +629,7 @@ private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null,
             "home-screen" -> {
                 add(SRow.Pick(OTHER_TONGUES, "Films and series that are not in English. In International they have a page of their own, and Home, All films and All series stay in English.",
                     listOf("apart" to "In International", "mixed" to "Among all titles"), if (Prefs.foreignApart) "apart" else "mixed") { Prefs.chooseForeignApart(it == "apart") })
+                add(SRow.Pick("Providers on Home", "A row with the streaming services and channels your server holds titles from. Each opens as a page in its own colours, films and series together.", onOff, b(Prefs.providerRow)) { Prefs.chooseProviderRow(it == "on") })
                 remotePick(SettingKeys.NEXT_UP_MODE, "Continue watching and Next Up", "One row for titles you're part way through and the next episodes, or a row each.",
                     listOf("combined" to "One row", "separate" to "Two rows").map { JsonPrimitive(it.first) to it.second })?.let(::add)
                 remotePick(SettingKeys.NEW_FIRST, "New episodes first in Next Up", "Episodes that just came out go ahead of ones you left waiting.", listOf(no to "Off", yes to "On"))?.let(::add)

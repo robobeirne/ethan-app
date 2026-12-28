@@ -14,12 +14,18 @@ object BrandArt {
     /** White with grey shading, wide enough for the largest tile on a 1080p screen. */
     private const val LOOK = "w500_filter(duotone,ffffff,bababa)"
 
+    /** Plain white, for a mark of one colour. */
+    private const val PLAIN = "w500_filter(duotone,ffffff,ffffff)"
+
+    /** The other way round, for a mark whose letters are its palest part: they stay white. */
+    private const val LETTERS = "w500_filter(duotone,000000,ffffff)"
+
     private val paths: Map<String, String> = listOf(
         // Streaming
         "Netflix" to "/wwemzKWzjKYJFfCeiB57q3r4Bcm.png",
         "Disney+" to "/gJ8VX6JSu3ciXHuC2dDGAo2lvwM.png",
         "Prime Video" to "/ifhbNuuVnlwYy5oXA5VIb2YR8AZ.png",
-        "Apple TV" to "/4KAy34EHvRM25Ih8wb82AuGU7zJ.png",
+        "Apple TV" to "/bngHRFi794mnMq34gfVcm9nDxN1.png",
         "Hulu" to "/pqUTCleNUiTLAVlelGxUgWn1ELh.png",
         "Paramount+" to "/fi83B1oztoS47xxcemFdPMhIzK.png",
         "Peacock" to "/gIAcGTjKKr0KOHL5s4O36roJ8p7.png",
@@ -257,7 +263,44 @@ object BrandArt {
         "Magic Light Pictures" to "/uuj37wq2xE3Vru17BOs86ScNRc5.png",
         "Walden Media" to "/99VfWRgKasZoyK9UVB39gnYvFrZ.png",
         "RTÉjr" to "/ik9XikEiXCWipNqCx08G1dip21f.png",
+        // Groups of channels: the mark of the group, else of the service or the channel most people meet it by.
+        "BBC" to "/dqT3yOTlfJRmtvk52Ccd1O6dZ0A.png",
+        "ITV" to "/9NZkB99XBofL8XCBV19lKEfhAkU.png",
+        "RTÉ" to "/4q8hlv8E6fZiX1lTryk8lLm0wMM.png",
+        "Virgin Media" to "/pPfZlk1P3zfNyIMginkstYPn9wC.png",
+        "UKTV" to "/yC6rBzi726lxMWSf2IkjqXs7ZOs.png",
+        "TLC" to "/6GRfZSrYh9D6C88n9kWlyrySB2l.png",
+        "CBC" to "/zjgqkIvBURbwoHbHhmnzaTFyZgR.png",
+        "CTV" to "/m7RCtG0bq5nr9ro4YgHeY3VFbkP.png",
+        "Foxtel" to "/h6V5qWr5jkDbENtkaKf4oJk7JcD.png",
+        "TVNZ" to "/uJurSPk6q0o6XxAz539UGCTTqLF.png",
+        "ZDF" to "/2OHAgbf6QUj4cWjmFkFKu4jIsq1.png",
+        "RTL" to "/g5w1CvcMMBnxmXcsFUTLVBhH9Qp.png",
+        "RTL+" to "/humZHNqA4DZFVXnJ0zQf4CfkAeF.png",
+        "TF1" to "/fqsd09CrijoGu6qfoNIdgUQmVGO.png",
+        "France Télévisions" to "/pgAqc84e46blpavDqfm5JjDfgHc.png",
+        "DR" to "/xcZ4sq49LfbOMXd8YgFA7iCvUYD.png",
+        "TV 2" to "/2cDF7NrooRYZhET5fCcTiXATD5j.png",
+        "Yle" to "/vxp8LTTXwGFrzNM7zSgzl4DfSad.png",
+        "TVE" to "/p8DOl64OucsuNodYBCU5r4X3Irk.png",
+        "Rai" to "/xuijJ556OSE9xqw9C6Y8nf3liKP.png",
+        "NPO" to "/6m7tt5SjL5GmN0NgdTVnfpymEZP.png",
+        "KBS" to "/nFmWwUAf2D3iAtizUcmkxufaM0q.png",
+        "HOT" to "/rh4989ODELTUDYaGL5lfeuPeDk0.png",
     ).associate { (name, path) -> Networks.fold(name) to path }
+
+    /** Marks of one colour. Shading has nothing to tell apart there and would only turn them grey. */
+    private val flat: Set<String> = listOf(
+        "Netflix", "Hulu", "Paramount+", "The CW", "Showtime", "Nickelodeon", "Universal", "BritBox", "Shudder", "Crunchyroll", "Stan", "Binge",
+        "Crave", "Tubi", "The Roku Channel", "DC Universe", "TVING", "Wavve", "iQIYI", "bilibili", "Globoplay", "CBBC", "CBeebies", "Channel 4",
+        "Channel 5", "S4C", "USA Network", "Freeform", "Lifetime", "HGTV", "ESPN", "Investigation Discovery", "CNN", "Spectrum", "Network 10",
+        "Seven Network", "Das Erste", "ProSieben", "Arte", "RÚV", "Antena 3", "Telecinco", "Canale 5", "VTM", "tvN", "OCN", "ENA", "NHK", "TV Asahi",
+        "WOWOW", "yes", "DreamWorks Animation", "Aardman", "Amblin", "Hammer", "Gaumont", "Zentropa", "Kadokawa", "Mosfilm", "DreamWorks", "CITV",
+        "Mattel", "Nelvana", "ITV", "RTÉ", "Foxtel", "TVE",
+    ).map(Networks::fold).toSet()
+
+    /** Marks with pale letters inside coloured blocks. White for white would hide the letters: these turn the blocks dark. */
+    private val blocks: Set<String> = listOf("UKTV", "TLC", "CTV", "ZDF", "RTL", "RTL+", "TF1", "DR", "TV 2", "Rai", "NPO", "KBS").map(Networks::fold).toSet()
 
     /** Tests and previews put their own picture in a brand's place: a name in, an address out. */
     @kotlin.concurrent.Volatile var standIn: ((String) -> String?)? = null
@@ -273,6 +316,7 @@ object BrandArt {
     /** Where the logo of [name] loads from, or null when the brand keeps its name in type. */
     fun logo(name: String): String? {
         standIn?.let { return it(name) }
-        return paths[Networks.fold(name)]?.let { HOST + LOOK + it }
+        val key = Networks.fold(name)
+        return paths[key]?.let { HOST + (if (key in blocks) LETTERS else if (key in flat) PLAIN else LOOK) + it }
     }
 }
