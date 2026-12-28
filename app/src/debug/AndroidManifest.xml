@@ -7,5 +7,11 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:screenOrientation="landscape" />
+        <!-- Plays a title of a named server, for .github/scripts/tv-play.sh. -->
+        <activity
+            android:name="app.aurora.tv.PlayProbe"
+            android:exported="true"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize"
+            android:screenOrientation="landscape" />
     </application>
 </manifest>

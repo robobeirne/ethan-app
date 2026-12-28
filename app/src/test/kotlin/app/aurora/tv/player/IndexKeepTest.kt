@@ -149,6 +149,19 @@ class IndexKeepTest {
         val back = Net(other.bytes); open(back, kept(shelf)); assertEquals(1, back.asked.size)
     }
 
+    /** 0.57: the index of the next episode, read while this one's credits run. No player and no decoder takes part. */
+    @Test fun theNextFilmFindsItsIndexOnTheDevice() {
+        val f = film(); val shelf = IndexShelf(tmp.newFolder()); val ahead = Net(f.bytes); val said = ArrayList<String>()
+        val warm = app.aurora.stream.WarmIndex(org.robolectric.RuntimeEnvironment.getApplication(), shelf, ahead) { said += it }
+        assertTrue("$said", kotlinx.coroutines.runBlocking { warm.read(uri, "one") })
+        assertTrue("the film itself stays on the server: ${ahead.bytes} of ${f.bytes.size}", ahead.bytes < f.bytes.size / 4)
+        val net = Net(f.bytes); val seen = open(net, kept(shelf), startMs = 0)
+        assertEquals(points(open(Net(f.bytes), null)), points(seen)); assertTrue("the index is not asked for again: ${net.asked}", net.asked.none { it >= f.index })
+        val before = ahead.asked.size; assertTrue(kotlinx.coroutines.runBlocking { warm.read(uri, "one") }); assertEquals("read once", before, ahead.asked.size)
+        assertFalse("what does not read is no fault", kotlinx.coroutines.runBlocking { app.aurora.stream.WarmIndex(org.robolectric.RuntimeEnvironment.getApplication(), shelf, Net(ByteArray(5_000))) { said += it }.read(uri, "two") })
+        assertNull(shelf.read("two"))
+    }
+
     @Test fun incognitoLeavesNothing() {
         val dir = tmp.newFolder(); val shelf = IndexShelf(dir); open(Net(film().bytes), kept(shelf), key = null)
         assertEquals(0, dir.list()!!.size)

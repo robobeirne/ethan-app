@@ -526,19 +526,24 @@ internal class PlayerModel(
     // With the bar up it waits above the time line.
     val rootFocus = FocusRequester()
 
+    /** The night it is and the hour, on the wall clock, as the Lounge keeps it: one question a night at bedtime. */
+    private fun tonight(): Pair<Long, Int> {
+        val at = java.time.Instant.ofEpochSecond(graph.lounge.clock()).atZone(java.time.ZoneId.systemDefault())
+        return StillWatching.nightOf(at.toLocalDate().toEpochDay(), at.hour) to at.hour
+    }
+    /** True when the next one would not start by itself: the page asks "Still watching?" first. */
+    private fun asksFirst(): Boolean {
+        val (night, hour) = tonight()
+        return StillWatching.ask(autoplays, System.currentTimeMillis() - lastInput, settings.stillWatchingHours, settings.stillWatchingEpisodes, settings.stillWatchingBedtime, hour, graph.lounge.askedNight == night)
+    }
     fun playNext(auto: Boolean) {
         val n = next ?: return
         // A sleep timer set to the end of this episode stops here.
         if (auto && sleepChoice == -1) { nav.back(); return }
-        if (auto) {
-            // The wall clock, as the Lounge keeps it: by the hour, and one question a night at bedtime.
-            val at = java.time.Instant.ofEpochSecond(graph.lounge.clock()).atZone(java.time.ZoneId.systemDefault())
-            val night = StillWatching.nightOf(at.toLocalDate().toEpochDay(), at.hour)
-            val bedtime = settings.stillWatchingBedtime
-            if (StillWatching.ask(autoplays, System.currentTimeMillis() - lastInput, settings.stillWatchingHours, settings.stillWatchingEpisodes, bedtime, at.hour, graph.lounge.askedNight == night)) {
-                if (StillWatching.inNight(bedtime, at.hour)) graph.lounge.askedNight = night
-                engine?.pause(); phase = Phase.StillWatching; return
-            }
+        if (auto && asksFirst()) {
+            val (night, hour) = tonight()
+            if (StillWatching.inNight(settings.stillWatchingBedtime, hour)) graph.lounge.askedNight = night
+            engine?.pause(); phase = Phase.StillWatching; return
         }
         if (auto) autoplays++ else touch()
         val sid = req.shuffleId
@@ -707,9 +712,163 @@ internal class PlayerModel(
     }
     val hasTracks get() = (started?.playing?.audioTracks?.size ?: 0) > 1 || started?.plan?.subtitle?.inventory?.isNotEmpty() == true || subsOnline || graph.demo
 
+    // ---------------------------------------------------------------- the ask for a stream
+    /** The choices a stream is asked for with. A stream opened ahead is used only while all of them still hold. */
+    internal data class Wanted(val req: PlayRequest, val with: List<Any?>)
+    private fun wanting(r: PlayRequest) = Wanted(r, listOf(profile?.id, carryAudio, carrySubSet, carrySub?.trackId, ownSoundBroken, settings.ownSound, settings.versionDefault, settings.thinLine,
+        graph.features.preferredQuality, graph.features.maxBitrateKbps, graph.device.capabilities.audioPassthrough))
+    /** A stream Silo has opened, and what it was asked for. */
+    internal class Opened(val session: PlaybackSession, val started: StartedPlayback, val asked: PlayRequest, val profile: app.aurora.silo.Profile)
+    /** Lives on after the page: a stream still opening when the page goes has to be closed. */
+    private val ahead = app.aurora.silo.lounge.Ahead<Wanted, Opened>(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)) { r ->
+        graph.streams.close { r.session.stop(r.started.playerStartSeconds, true) }
+        Trace.say("ahead: the next stream was not needed and is given back")
+    }
+    fun dropAhead() = ahead.drop()
+
+    /** True while the card counts down to an episode which starts by itself, from its beginning, on a stream of its own. */
+    val aheadDue: Boolean get() = postPlay && !noCount && sleepChoice != -1 && !graph.demo && channelId == null && req.shuffleId == null &&
+        next?.let { it.isEpisode && app.aurora.silo.lounge.Ahead.fresh(it.resumeSeconds) } == true && AutoNext.seconds(settings, graph.features) > 0 &&
+        // A server which makes the stream has its hands full with one.
+        started?.let(::ownFile) == true
+
+    /** Opens the next episode beside the end of this one, for as long as the card counts. */
+    suspend fun openAhead() {
+        val n = next ?: return
+        val e = engine ?: return
+        while (e.waiting || !app.aurora.silo.lounge.Ahead.calm(e.bufferedAheadMs, ((srcDuration() - srcPos()) * 1000).toLong())) delay(250)
+        if (asksFirst()) return
+        // The account's streams are few. With another screen playing, the second one is not for this.
+        val playing = graph.catalog.activeStreams().size
+        if (playing > 1) { Trace.say("ahead: $playing streams run on the account, so the next one waits its turn"); return }
+        val r = PlayRequest(n.id, incognito = incognito)
+        ahead.open(wanting(r)) {
+            val from = System.currentTimeMillis()
+            val o = open(r, quietly = true) ?: return@open null
+            Trace.say("ahead: Silo opened the next stream in ${System.currentTimeMillis() - from} ms, delivery=${o.started.plan.delivery}")
+            // The index is read beside it. Who presses Play now does not wait for the end of that.
+            val key = if (ownFile(o.started) && !r.leavesNoTrace) app.aurora.silo.lounge.CueTrim.key(graph.store.server, o.started.playing) else null
+            if (key != null) graph.scope.launch {
+                val there = app.aurora.stream.WarmIndex(context.applicationContext, app.aurora.stream.IndexShelf.of(context), androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(graph.http), Trace::say)
+                    .read(android.net.Uri.parse(o.started.url), key)
+                Trace.say("ahead: the index of the next one is ${if (there) "here" else "not here"} after ${System.currentTimeMillis() - from} ms")
+            }
+            o
+        }
+        delay(app.aurora.silo.lounge.Ahead.KEEP_MS)
+        ahead.drop()
+    }
+
+    /**
+     * Asks Silo for the stream of [here]. Null when the viewer has jumped on since. [quietly]: ahead of time, with a film
+     * on screen, so nothing of the page changes and no question is asked.
+     */
+    private suspend fun open(here: PlayRequest, quietly: Boolean = false): Opened? {
+        val p = profile ?: throw IllegalStateException("Pick a profile first.")
+        val feat = graph.features
+        // Silo's Preferred quality and Maximum bitrate, as the profile set them in Settings or on the web.
+        val asProfile = p.copy(qualityPreference = feat.preferredQuality.takeIf { it != "auto" } ?: p.qualityPreference)
+        // Resume a few seconds early, as the profile asks.
+        val wantAudio = carryAudio?.takeIf { here.audioTrackIndex == null }
+        val preAt = System.currentTimeMillis()
+        // Read here and handed on, so the curtain has its picture and its name while the server gets the stream ready.
+        val pre = try { graph.catalog.watch(here.contentId) } catch (c: CancellationException) { throw c } catch (e: Exception) { null }
+        if (pre != null && !quietly) early = pre
+        if (pre != null) Trace.say("opening: title details in ${System.currentTimeMillis() - preAt} ms")
+        // The best file needs more than the line brings, and a lighter one stands beside it. Asked once, on a film the
+        // viewer has started: an episode which follows by itself has nobody to ask, and takes the lighter one.
+        val thin = pre?.takeIf { here.fileId == null }?.let { i -> ThinLine.of(i, graph.device, asProfile.qualityPreference, settings.versionDefault, graph.lineKbps()) }
+        if (thin != null && settings.thinLine == app.aurora.silo.lounge.VersionPick.ASK && !graph.kids && channelId == null && here.contentId == initial.contentId && !resumePaused && !quietly) {
+            val answer = kotlinx.coroutines.CompletableDeferred<String>()
+            Trace.say("version: asking, the line brings ${thin.lineKbps} kbps and the best file needs ${thin.bestKbps}")
+            phase = Phase.Thin(thin, answer)
+            settings.thinLine = answer.await()
+            phase = Phase.Loading
+        }
+        val line = if (thin != null && settings.thinLine != app.aurora.silo.lounge.VersionPick.ANYWAY) thin.lineKbps else null
+        if (thin != null) Trace.say("version: the line brings ${thin.lineKbps} kbps, the best file needs ${thin.bestKbps}: ${if (line != null) "a lighter one plays" else "it plays anyway"}")
+        var s = PlaybackSession(graph.catalog, graph.playback, deviceNow(), asProfile, settings.versionDefault, line) { cappedKbps(graph.recentKbps(), feat.maxBitrateKbps) }
+        val resumeAt = pre?.takeIf { here.startAt == null && settings.resumeRewind > 0 && it.resumeSeconds > settings.resumeRewind }?.let { it.resumeSeconds - settings.resumeRewind }
+        val carriedAudio = wantAudio?.let { a -> pre?.versionToPlay(here.fileId, graph.device, asProfile.qualityPreference, settings.versionDefault, line)?.audioTracks?.let { list -> matchAudio(list, a) } }
+        val asking = if (carriedAudio != null) here.copy(audioTrackIndex = carriedAudio) else here
+        val first = if (resumeAt != null) asking.copy(startAt = resumeAt) else asking
+        // One stream from this app at a time: this opening waits for the one before it and for the stream being closed.
+        // Let the start finish even if the viewer backs out, so the session it opens is stopped, not left open.
+        val asked = System.currentTimeMillis()
+        val free = if (quietly) kotlinx.coroutines.CompletableDeferred() else letGo
+        suspend fun ask(with: PlaybackSession) = graph.streams.open {
+            with.say = Trace::say
+            // Time spent before this line went to the title's details and to the stream before this one closing.
+            Trace.say("opening: ${System.currentTimeMillis() - asked} ms waiting for the stream before")
+            val answer = graph.scope.async { runCatching { with.start(first, pre) } }
+            try {
+                // A viewer who gives up on a long wait frees the way at once. What the server still opens is closed when it comes.
+                withContext(NonCancellable) {
+                    kotlinx.coroutines.selects.select<Result<StartedPlayback>> {
+                        answer.onAwait { it }
+                        free.onAwait { Result.failure(CancellationException("the viewer gave up on this opening")) }
+                    }
+                }.getOrThrow()
+            } finally {
+                if (!answer.isCompleted) graph.streams.close { answer.await(); if (with.isStarted) with.stop(with.started.playerStartSeconds, true) }
+                else if (!currentCoroutineContext().isActive && with.isStarted) graph.streams.close { with.stop(with.started.playerStartSeconds, true) }
+            }
+        }
+        val st = try { ask(s) } catch (e: PlaybackUnavailable) {
+            // Silo says the same ask could pass in a moment: a stream just closed still in its count, or a busy
+            // moment at the start. One quiet second try, then the viewer is told.
+            // Opened ahead there is no hurry and nobody waits: the usual opening comes in some seconds.
+            if (!e.retryable || quietly) throw e
+            Trace.say("start refused (${e.reason}), one more try in ${StartRefusal.WAIT_MS} ms")
+            delay(StartRefusal.WAIT_MS)
+            s = PlaybackSession(graph.catalog, graph.playback, deviceNow(), asProfile, settings.versionDefault, line) { cappedKbps(graph.recentKbps(), feat.maxBitrateKbps) }
+            ask(s)
+        }
+        currentCoroutineContext().ensureActive()
+        // More presses came while this stream opened and the jump has moved on: this stream is not the
+        // one wanted. It is closed here and the next opening, at the place the presses reached, waits for that.
+        val heading = seekingTo
+        if (!quietly && heading != null && here.startAt != null && heading != here.startAt) {
+            Trace.say("the jump moved on to ${heading.toInt()} s while ${here.startAt?.toInt()} s opened: closing this one")
+            graph.streams.close { s.stop(st.playerStartSeconds, true) }
+            return null
+        }
+        return Opened(s, st, asking, p)
+    }
+
+    /** The subtitle a stream opens with, and what to say when nobody chose it. */
+    private class SubtitlePick(val track: SubtitleTrack?, val said: String? = null)
+    private fun subtitleFor(st: StartedPlayback, ask: PlayRequest, p: app.aurora.silo.Profile): SubtitlePick {
+        val inv = st.plan.subtitle?.inventory.orEmpty()
+        val chosen = st.plan.subtitle?.takeIf { it.mode != "off" && it.mode != "burn_in" }?.trackId?.let { id -> inv.firstOrNull { it.trackId == id } }
+        // A subtitle just fetched from a provider: pick the newest track in its language.
+        val fetched = wantSubLanguage?.let { lang -> inv.lastOrNull { it.language?.startsWith(lang.take(2), ignoreCase = true) == true } }
+        val carried = if (carrySubSet && req.subtitleTrackIndex == null) carrySub?.let { c -> matchSubtitle(inv, c) } else null
+        val pick = when {
+            req.subtitleTrackIndex == -1 -> null
+            fetched != null -> fetched
+            carrySubSet && req.subtitleTrackIndex == null && carrySub == null -> null // Off stays off
+            carried != null -> carried
+            else -> chosen ?: subtitle?.let { old -> inv.firstOrNull { it.trackId == old.trackId } }
+        }
+        // Sound in another language and no subtitles chosen: show them in the profile's language.
+        // Off picked by hand, for this title or earlier in the series, stays off.
+        if (pick == null && settings.subsForForeignAudio && req.subtitleTrackIndex != -1 && !carrySubSet && !settings.subsKeptOff(st.watch.seriesId ?: st.watch.id)) {
+            val tracks = st.playing.audioTracks
+            val playing = tracks.getOrNull(ask.audioTrackIndex ?: st.plan.selectedTracks?.audio?.index ?: st.playing.effectiveAudioTrackIndex ?: -1) ?: tracks.firstOrNull { it.default } ?: tracks.firstOrNull()
+            val mine = p.subtitleLanguage.takeIf { it.isNotBlank() } ?: "en"
+            SubtitleRules.forForeignAudio(playing?.language, mine, inv)?.let { t ->
+                return SubtitlePick(t, "Subtitles on: the sound is in ${app.aurora.tv.ui.screens.languageName(SubtitleRules.code(playing?.language) ?: "")}")
+            }
+        }
+        return SubtitlePick(pick)
+    }
+
     // ---------------------------------------------------------------- start or restart
     /** Opens [req]: the stream before it is closed, the server asked, the player built. */
     suspend fun start() {
+        // Taken before anything else happens. What was opened ahead for another episode, or with other choices, is given back.
+        val coming = ahead.claim(wanting(req))
         finishSession()
         phase = Phase.Loading
         postPlayDismissed = false; lastFrame = false; noCount = false
@@ -734,101 +893,21 @@ internal class PlayerModel(
                 }
                 subtitle?.let { engine?.showSubtitle(it) }
             } else {
-                val p = profile ?: throw IllegalStateException("Pick a profile first.")
-                val feat = graph.features
-                // Silo's Preferred quality and Maximum bitrate, as the profile set them in Settings or on the web.
-                val asProfile = p.copy(qualityPreference = feat.preferredQuality.takeIf { it != "auto" } ?: p.qualityPreference)
-                // Resume a few seconds early, as the profile asks.
-                val wantAudio = carryAudio?.takeIf { req.audioTrackIndex == null }
-                val preAt = System.currentTimeMillis()
-                // Read here and handed on, so the curtain has its picture and its name while the server gets the stream ready.
-                val pre = try { graph.catalog.watch(req.contentId) } catch (c: CancellationException) { throw c } catch (e: Exception) { null }
-                if (pre != null) early = pre
-                if (pre != null) Trace.say("opening: title details in ${System.currentTimeMillis() - preAt} ms")
-                // The best file needs more than the line brings, and a lighter one stands beside it. Asked once, on a film the
-                // viewer has started: an episode which follows by itself has nobody to ask, and takes the lighter one.
-                val thin = pre?.takeIf { req.fileId == null }?.let { i -> ThinLine.of(i, graph.device, asProfile.qualityPreference, settings.versionDefault, graph.lineKbps()) }
-                if (thin != null && settings.thinLine == app.aurora.silo.lounge.VersionPick.ASK && !graph.kids && channelId == null && here == initial.contentId && !resumePaused) {
-                    val answer = kotlinx.coroutines.CompletableDeferred<String>()
-                    Trace.say("version: asking, the line brings ${thin.lineKbps} kbps and the best file needs ${thin.bestKbps}")
-                    phase = Phase.Thin(thin, answer)
-                    settings.thinLine = answer.await()
-                    phase = Phase.Loading
-                }
-                val line = if (thin != null && settings.thinLine != app.aurora.silo.lounge.VersionPick.ANYWAY) thin.lineKbps else null
-                if (thin != null) Trace.say("version: the line brings ${thin.lineKbps} kbps, the best file needs ${thin.bestKbps}: ${if (line != null) "a lighter one plays" else "it plays anyway"}")
-                var s = PlaybackSession(graph.catalog, graph.playback, deviceNow(), asProfile, settings.versionDefault, line) { cappedKbps(graph.recentKbps(), feat.maxBitrateKbps) }
-                val resumeAt = pre?.takeIf { req.startAt == null && settings.resumeRewind > 0 && it.resumeSeconds > settings.resumeRewind }?.let { it.resumeSeconds - settings.resumeRewind }
-                val carriedAudio = wantAudio?.let { a -> pre?.versionToPlay(req.fileId, graph.device, asProfile.qualityPreference, settings.versionDefault, line)?.audioTracks?.let { list -> matchAudio(list, a) } }
-                val ask = if (carriedAudio != null) req.copy(audioTrackIndex = carriedAudio) else req
-                val first = if (resumeAt != null) ask.copy(startAt = resumeAt) else ask
-                // One stream from this app at a time: this opening waits for the one before it and for the stream being closed.
-                // Let the start finish even if the viewer backs out, so the session it opens is stopped, not left open.
-                val asked = System.currentTimeMillis()
-                val free = letGo
-                suspend fun open(with: PlaybackSession) = graph.streams.open {
-                    with.say = Trace::say
-                    // Time spent before this line went to the title's details and to the stream before this one closing.
-                    Trace.say("opening: ${System.currentTimeMillis() - asked} ms waiting for the stream before")
-                    val asking = graph.scope.async { runCatching { with.start(first, pre) } }
-                    try {
-                        // A viewer who gives up on a long wait frees the way at once. What the server still opens is closed when it comes.
-                        withContext(NonCancellable) {
-                            kotlinx.coroutines.selects.select<Result<StartedPlayback>> {
-                                asking.onAwait { it }
-                                free.onAwait { Result.failure(CancellationException("the viewer gave up on this opening")) }
-                            }
-                        }.getOrThrow()
-                    } finally {
-                        if (!asking.isCompleted) graph.streams.close { asking.await(); if (with.isStarted) with.stop(with.started.playerStartSeconds, true) }
-                        else if (!currentCoroutineContext().isActive && with.isStarted) graph.streams.close { with.stop(with.started.playerStartSeconds, true) }
-                    }
-                }
-                val st = try { open(s) } catch (e: PlaybackUnavailable) {
-                    // Silo says the same ask could pass in a moment: a stream just closed still in its count, or a busy
-                    // moment at the start. One quiet second try, then the viewer is told.
-                    if (!e.retryable) throw e
-                    Trace.say("start refused (${e.reason}), one more try in ${StartRefusal.WAIT_MS} ms")
-                    delay(StartRefusal.WAIT_MS)
-                    s = PlaybackSession(graph.catalog, graph.playback, deviceNow(), asProfile, settings.versionDefault, line) { cappedKbps(graph.recentKbps(), feat.maxBitrateKbps) }
-                    open(s)
-                }
-                currentCoroutineContext().ensureActive()
-                // More presses came while this stream opened and the jump has moved on: this stream is not the
-                // one wanted. It is closed here and the next opening, at the place the presses reached, waits for that.
-                val heading = seekingTo
-                if (heading != null && req.startAt != null && heading != req.startAt) {
-                    Trace.say("the jump moved on to ${heading.toInt()} s while ${req.startAt?.toInt()} s opened: closing this one")
-                    graph.streams.close { s.stop(st.playerStartSeconds, true) }
-                    return
-                }
+                val ready = coming?.let { ahead.await(it) }
+                val o = ready ?: open(req) ?: return
+                val st = o.started
+                val s = o.session
+                val ask = o.asked
+                val p = o.profile
+                if (ready != null) { s.pressed(); early = st.watch; Trace.say("opening: this stream was opened during the credits before it") }
                 session = s; started = st; watch = st.watch; audioPick = null
                 val inv = st.plan.subtitle?.inventory.orEmpty()
                 val sidecars = inv.filter { it.delivery == "sidecar" && it.url != null }.map { it to graph.playback.streamUrl(it.url!!) }
                 val embedded = inv.filter { it.delivery == "embedded" }
-                val chosen = st.plan.subtitle?.takeIf { it.mode != "off" && it.mode != "burn_in" }?.trackId?.let { id -> inv.firstOrNull { it.trackId == id } }
-                // A subtitle just fetched from a provider: pick the newest track in its language.
-                val fetched = wantSubLanguage?.let { lang -> inv.lastOrNull { it.language?.startsWith(lang.take(2), ignoreCase = true) == true } }
+                val pick = subtitleFor(st, ask, p)
                 wantSubLanguage = null
-                val carried = if (carrySubSet && req.subtitleTrackIndex == null) carrySub?.let { c -> matchSubtitle(inv, c) } else null
-                subtitle = when {
-                    req.subtitleTrackIndex == -1 -> null
-                    fetched != null -> fetched
-                    carrySubSet && req.subtitleTrackIndex == null && carrySub == null -> null // Off stays off
-                    carried != null -> carried
-                    else -> chosen ?: subtitle?.let { old -> inv.firstOrNull { it.trackId == old.trackId } }
-                }
-                // Sound in another language and no subtitles chosen: show them in the profile's language.
-                // Off picked by hand, for this title or earlier in the series, stays off.
-                if (subtitle == null && settings.subsForForeignAudio && req.subtitleTrackIndex != -1 && !carrySubSet && !settings.subsKeptOff(st.watch.seriesId ?: st.watch.id)) {
-                    val tracks = st.playing.audioTracks
-                    val playing = tracks.getOrNull(ask.audioTrackIndex ?: st.plan.selectedTracks?.audio?.index ?: st.playing.effectiveAudioTrackIndex ?: -1) ?: tracks.firstOrNull { it.default } ?: tracks.firstOrNull()
-                    val mine = p.subtitleLanguage.takeIf { it.isNotBlank() } ?: "en"
-                    SubtitleRules.forForeignAudio(playing?.language, mine, inv)?.let { t ->
-                        subtitle = t
-                        Toast.show("Subtitles on: the sound is in ${app.aurora.tv.ui.screens.languageName(SubtitleRules.code(playing?.language) ?: "")}")
-                    }
-                }
+                subtitle = pick.track
+                pick.said?.let { Toast.show(it) }
                 val hls = st.plan.stream.protocol.contains("hls") || st.url.contains(".m3u8"); hlsNow = hls
                 // Switch the TV's mode first, from what Silo knows of the file, so it resyncs before the picture starts.
                 val fps = st.plan.source?.frameRate?.toFloat()

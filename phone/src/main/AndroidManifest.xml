@@ -4,6 +4,8 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Wi-Fi stays awake while a film plays. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <!-- Downloads: the progress notification, and a transfer that goes on with the app out of sight. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />

@@ -4,7 +4,7 @@
 Android's compiler skips a method of more than 10,000 code units and runs it line by line for good. On Android 9 the
 player's page was one of them. This reads the code straight from the APK's dex files: no SDK needed.
 
-  tools/big-methods.py app.apk [--limit 10000] [--only app/aurora] [--allow NAME ...] [--top N]
+  tools/big-methods.py app.apk [--limit 10000] [--only app/aurora] [--skip PREFIX ...] [--allow NAME ...] [--top N]
 
 Ends with 1 when a method over the limit is not allowed by name.
 """
@@ -55,12 +55,13 @@ def main():
     p.add_argument("apk")
     p.add_argument("--limit", type=int, default=10_000)
     p.add_argument("--only", default="", help="look at classes whose name begins so")
+    p.add_argument("--skip", action="append", default=[], help="leave out classes whose name begins so: a library's tables, run once")
     p.add_argument("--allow", action="append", default=[], help="Class.method that is known and left as it is")
     p.add_argument("--top", type=int, default=0, help="also list the N largest")
     a = p.parse_args()
     with zipfile.ZipFile(a.apk) as z:
         found = [m for n in z.namelist() if n.startswith("classes") and n.endswith(".dex") for m in methods(z.read(n))]
-    found = sorted((m for m in found if m[0].startswith(a.only)), key=lambda m: -m[2])
+    found = sorted((m for m in found if m[0].startswith(a.only) and not m[0].startswith(tuple(a.skip))), key=lambda m: -m[2])
     if not found:
         sys.exit("No method found: is this the right file, or the right --only?")
     for owner, name, size in found[:a.top]:

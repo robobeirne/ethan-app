@@ -334,6 +334,8 @@ class ExoEngine(
         val held = running() && now - movedAt >= Stuck.AFTER_MS
         playing = player.isPlaying && !held
         buffering = player.playbackState == Player.STATE_BUFFERING || held
+        // Posters and previews leave a film which has run dry the whole line.
+        app.aurora.stream.FilmFirst.waiting = begun && running() && buffering
         if (held && now - stuckSaid >= 5_000) {
             stuckSaid = now
             val v = player.videoDecoderCounters?.let { it.ensureUpdated(); "${it.queuedInputBufferCount}/${it.renderedOutputBufferCount}" }
@@ -406,6 +408,8 @@ class ExoEngine(
             })
             .setAudioAttributes(soundAttributes, true)
             .setHandleAudioBecomingNoisy(false)
+            // Without this Wi-Fi may doze between two readings, with the film running.
+            .setWakeMode(C.WAKE_MODE_NETWORK)
             .setSeekBackIncrementMs(10_000).setSeekForwardIncrementMs(10_000)
             .build()
         ass?.init(player)
@@ -587,6 +591,7 @@ class ExoEngine(
         }
     }
     override fun release() {
+        app.aurora.stream.FilmFirst.waiting = false
         index.begin(null, null, 0)
         text.release()
         main.removeCallbacks(tvCheck)

@@ -55,11 +55,18 @@ interface TouchEnv {
     /** More scores, from MDBList with the viewer's own key. Null where the app cannot ask for them. */
     val mdblist: app.aurora.silo.MdbList? get() = null
 
+    /** The app measures how fast it runs on this device. [speed] then says what it found. */
+    val measures: Boolean get() = false
+    fun speed(): List<SpeedLine> = emptyList()
+
     /** The titles kept on this device. Null where the app has no downloads. */
     val offline: OfflineLibrary? get() = null
     /** A tab asked for from outside the screens, as a tapped notification does. The library takes it and clears it. */
     val asked: MutableStateFlow<Tab?> get() = Nobody
 }
+
+/** One line of Settings, Speed: what was timed, what it means, and the number with its verdict. */
+class SpeedLine(val title: String, val help: String, val value: String)
 
 private val Nobody = MutableStateFlow<Tab?>(null)
 

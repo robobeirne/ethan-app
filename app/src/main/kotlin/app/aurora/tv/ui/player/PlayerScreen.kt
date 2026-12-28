@@ -202,6 +202,9 @@ private fun PageEffects(m: PlayerModel) {
 private fun OpeningEffects(m: PlayerModel) {
     with(m) {
         LaunchedEffect(req, reopen) { start() }
+        // While the card counts down, the next episode opens beside this one. The start above has taken it before this gives it back.
+        val due by remember { derivedStateOf { aheadDue } }
+        LaunchedEffect(due, next?.id) { if (due) openAhead() else dropAhead() }
 
         // How long the server has been asked for this stream: the curtain says so, and later offers a way out.
         LaunchedEffect(req, reopen, phase == Phase.Loading) {
@@ -280,7 +283,7 @@ private fun ClockEffects(m: PlayerModel) {
                 delay(10_000); controls = false; pausedInfo = true
             }
         }
-        DisposableEffect(Unit) { onDispose { letGo.complete(Unit); finishSession() } }
+        DisposableEffect(Unit) { onDispose { letGo.complete(Unit); dropAhead(); finishSession() } }
         // Leaving the app ends the session cleanly; Fire TV may reclaim memory while away.
         // Leaving the app (Home, or the Fire OS screensaver after a long pause) ends the stream and frees the decoder,
         // but keeps this page. Coming back reopens the stream paused at the same second, as Netflix does.
@@ -289,6 +292,7 @@ private fun ClockEffects(m: PlayerModel) {
         var stoppedWhen by rememberSaveable { mutableLongStateOf(0L) }
         var stoppedPlaying by rememberSaveable { mutableStateOf(false) }
         LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+            dropAhead()
             // The film is over and its session closed: nothing to stop, and nothing to reopen on the way back.
             if (phase == Phase.FilmEnd || phase == Phase.SeriesEnd || phase == Phase.NextMissing) return@LifecycleEventEffect
             // Parked: the stream is closed already and the place is kept on this page.

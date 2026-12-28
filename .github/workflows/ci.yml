@@ -76,6 +76,13 @@ jobs:
         run: bash .github/scripts/brand.sh
       - name: Debug build of every brand
         run: ./gradlew :app:assembleDebug :phone:assembleDebug
+      - name: Every method small enough for the system to compile
+        # Fire OS 7 leaves a method over 10,000 code units uncompiled. Read from the shrunk builds, as they are released.
+        run: |
+          ./gradlew ":app:assemble${VARIANT}Release" ":phone:assemble${VARIANT}Release"
+          for apk in app/build/outputs/apk/"$BRAND"/release/*.apk phone/build/outputs/apk/"$BRAND"/release/*.apk; do
+            python3 tools/big-methods.py "$apk" --top 5 --skip 'j$/'
+          done
       - name: Lint
         run: ./gradlew ":app:lint${VARIANT}Debug" ":phone:lint${VARIANT}Debug"
       - uses: actions/upload-artifact@v4
@@ -175,7 +182,7 @@ jobs:
           cp app/build/outputs/apk/"$BRAND"/debug/*.apk "$RUNNER_TEMP/old.apk"
           ./gradlew ":app:assemble${VARIANT}Debug" -Pemulator -PasShipped -PnewerBy=1 --stacktrace
           cp app/build/outputs/apk/"$BRAND"/debug/*.apk "$RUNNER_TEMP/new.apk"
-      - name: The app updates itself
+      - name: The app updates itself, then plays one episode after the other
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
@@ -184,12 +191,16 @@ jobs:
           profile: tv_1080p
           emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim -camera-back none -camera-front none
           disable-animations: true
-          script: bash .github/scripts/tv-update.sh "$RUNNER_TEMP/old.apk" "$RUNNER_TEMP/new.apk"
+          script: |
+            bash .github/scripts/tv-update.sh "$RUNNER_TEMP/old.apk" "$RUNNER_TEMP/new.apk"
+            bash .github/scripts/tv-play.sh "$RUNNER_TEMP/new.apk"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: tv-update-${{ matrix.api }}
-          path: tv-update
+          path: |
+            tv-update
+            tv-play
           if-no-files-found: ignore
 
   ios:

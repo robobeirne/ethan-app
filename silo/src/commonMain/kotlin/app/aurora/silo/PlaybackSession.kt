@@ -352,6 +352,9 @@ class PlaybackSession(
     }
 
     /** The first picture is on screen. Silo times start-up from the viewer's press to here. */
+    /** A stream opened ahead has its turn now: the wait for its first picture is counted from here. */
+    fun pressed() { requestedAt = nowMillis() }
+
     suspend fun firstFrame(decoder: String?) {
         if (!isStarted || firstFrameSent) return
         firstFrameSent = true

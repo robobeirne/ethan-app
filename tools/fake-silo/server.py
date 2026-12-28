@@ -450,7 +450,7 @@ def answer(method, path, query, body, headers):
             sid = f"S{len(sessions) + 1}"
             sessions[sid] = {"file": file_id, "started": time.time()}
             record["starts"].append({"session": sid, "file": file_id, "start_position": b.get("start_position"),
-                                     "progress_persistence": b.get("progress_persistence")})
+                                     "progress_persistence": b.get("progress_persistence"), "at": time.time()})
         return 201, plan(sid, file_id, start)
     m = re.fullmatch(r"/playback/(S\d+)/progress", path)
     if m:
@@ -462,7 +462,7 @@ def answer(method, path, query, body, headers):
     m = re.fullmatch(r"/playback/(S\d+)", path)
     if m and method == "DELETE":
         with lock:
-            record["stops"].append({"session": m.group(1), "position": (body or {}).get("position")})
+            record["stops"].append({"session": m.group(1), "position": (body or {}).get("position"), "at": time.time()})
         return 200, {"outcome": "accepted"}
     return 204, None
 

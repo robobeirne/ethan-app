@@ -96,6 +96,8 @@ private const val PLACE = "Place"
 private const val PLAYS_ON = "Where this profile plays"
 private const val SIGNED_IN = "Where this account is signed in"
 private const val DELETE_ALL = "Delete all downloads"
+private const val MOVEMENT = "Movement"
+private const val TO_PICTURE = "Play to picture"
 private const val PASSWORD = "Password and sign-in methods"
 
 object SettingsPages {
@@ -113,6 +115,7 @@ object SettingsPages {
         SettingsPage("notifications", SettingsSection.Account, "Notifications", "Alerts for this profile."),
         SettingsPage("account", SettingsSection.Account, "Account", "Server, profile and sign-in."),
         SettingsPage("devices", SettingsSection.Account, "Devices", "Where this profile plays, and where this account is signed in."),
+        SettingsPage("speed", SettingsSection.App, "Speed", "How fast the app runs on this device."),
         SettingsPage("app", SettingsSection.App, "About", "This app's version."),
     )
     /** Pages that joined a neighbour: a page kept open from before still finds its rows. */
@@ -147,6 +150,7 @@ object SettingsPages {
         SettingFind("Request titles saved to My List", "home-screen", "auto request"), SettingFind("Notifications", "notifications", "alerts new episodes"),
         SettingFind("Sign out", "account", "log out leave"), SettingFind("Server", "account", "address host silo url"), SettingFind(PASSWORD, "account", "change login link"), SettingFind("Switch profile", "account", "who is watching change"),
         SettingFind(SIGNED_IN, "devices", "sessions devices sign out"), SettingFind("Version", "app", "about update"),
+        SettingFind(MOVEMENT, "speed", "speed slow smooth frames performance lag"), SettingFind(TO_PICTURE, "speed", "speed start slow loading seconds"),
     )
 
     /** What the typed words find: every word must begin a word of the name, its page or its other words. */
@@ -261,7 +265,7 @@ fun SettingsScreen(width: Int) {
     var chosenAt by remember { mutableStateOf<String?>(null) }
     var q by rememberSaveable { mutableStateOf("") }
     val o = rememberOffline()
-    val finds = remember(q, o?.mine?.isEmpty()) { SettingsPages.search(q).filter { (it.page != "downloads" || env.offline != null) && (it.title != DELETE_ALL || o?.mine?.isNotEmpty() == true) && (it.title != SMALL_WINDOW || env.smallWindow) && (it.title != LOUDER || env.louderVoices) && (it.title != STILL || env.asksStill) } }
+    val finds = remember(q, o?.mine?.isEmpty()) { SettingsPages.search(q).filter { shows(it.page, env) && (it.title != DELETE_ALL || o?.mine?.isNotEmpty() == true) && (it.title != SMALL_WINDOW || env.smallWindow) && (it.title != LOUDER || env.louderVoices) && (it.title != STILL || env.asksStill) } }
     fun go(id: String, at: String? = null) { if (wide) { chosen = id; chosenAt = at } else nav.open(Page.Settings(id, at)) }
     // On a tablet the page at the right follows the first find.
     LaunchedEffect(finds.firstOrNull(), wide, q.isBlank()) { if (wide && q.isNotBlank()) finds.firstOrNull()?.let { kotlinx.coroutines.delay(300); chosen = it.page; chosenAt = it.title } }
@@ -287,7 +291,7 @@ fun SettingsScreen(width: Int) {
                 } else {
                     item(key = "quick") { QuickSettings { go("look") } }
                     SettingsSection.entries.forEach { sec ->
-                        val pages = SettingsPages.all.filter { it.section == sec && (it.id != "downloads" || env.offline != null) }
+                        val pages = SettingsPages.all.filter { it.section == sec && shows(it.id, env) }
                         item(key = "sec:" + sec.name) { T(sec.title, Type.title, Modifier.padding(top = 24.dp, bottom = 8.dp).semantics { heading() }) }
                         itemsIndexed(pages, key = { _, p -> p.id }) { i, p ->
                             Line(p.title, p.blurb, "", first = i == 0, last = i == pages.lastIndex, opens = !wide, on = wide && p.id == chosen) { go(p.id) }
@@ -299,6 +303,9 @@ fun SettingsScreen(width: Int) {
         }
     } }
 }
+
+/** A page this app has something for. */
+private fun shows(page: String, env: TouchEnv) = when (page) { "downloads" -> env.offline != null; "speed" -> env.measures; else -> true }
 
 /** The widest a page of settings stands: past it a value is too far from its name. */
 private const val COLUMN = 720
@@ -389,6 +396,7 @@ private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null,
     var remote by remember(id) { mutableStateOf<Map<String, JsonElement>>(emptyMap()) }
     var data by remember(id) { mutableStateOf(PageData()) }
     var loading by remember(id) { mutableStateOf(true) }
+    var measured by remember(id) { mutableStateOf(0) }
     var lost by remember(id) { mutableStateOf(false) }
     var reload by remember { mutableStateOf(0) }
     var open by remember { mutableStateOf<SRow.Pick?>(null) }
@@ -699,6 +707,12 @@ private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null,
                     signOut()
                 })
                 add(web(PASSWORD, "Change your password or link a sign-in method.", "account"))
+            }
+            "speed" -> {
+                // Measured by the app as it is used. Nothing is sent anywhere.
+                val now = remember(measured) { env.speed() }
+                now.forEach { add(SRow.Go(it.title, it.help, it.value)) }
+                add(SRow.Go("Measure again", "Use the app for a minute first. The numbers stay on this device.") { measured++ })
             }
             "app" -> {
                 add(SRow.Go("Version", "${env.brandName} ${env.version}"))

@@ -90,6 +90,7 @@ import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.upstream.DefaultAllocator
+import app.aurora.silo.lounge.Ahead
 import app.aurora.silo.lounge.BufferBudget
 import app.aurora.silo.lounge.DeadLine
 import app.aurora.silo.lounge.CueTrim
@@ -426,6 +427,8 @@ class PlayerActivity : ComponentActivity() {
             .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(DefaultDataSource.Factory(this, ChunkedSource.Factory(KeptSource.Factory(OkHttpDataSource.Factory(graph.http).setTransferListener(meter), index)))))
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             .setHandleAudioBecomingNoisy(true) // headphones out: pause, as every phone player does
+            // Without this Wi-Fi may doze between two readings, with the screen on and a film running.
+            .setWakeMode(C.WAKE_MODE_NETWORK)
             // The profile's own intervals, as Silo keeps them for every device.
             .setSeekBackIncrementMs(Roaming.skipBack * 1000L).setSeekForwardIncrementMs(Roaming.skipForward * 1000L)
             .build()
@@ -434,9 +437,10 @@ class PlayerActivity : ComponentActivity() {
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_READY) { loading = false; lineTries = 0 }
                 buffering = state == Player.STATE_BUFFERING
+                pictures()
                 if (state == Player.STATE_ENDED) ended()
             }
-            override fun onRenderedFirstFrame() { shown = true; index.shown() }
+            override fun onRenderedFirstFrame() { shown = true; index.shown(); PhonePulse.picture(); meter.kbps()?.let { PhonePulse.lineKbps = it } }
             override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
                 if (reason == Player.DISCONTINUITY_REASON_SEEK) jumpedAt = android.os.SystemClock.elapsedRealtime()
             }
@@ -457,7 +461,7 @@ class PlayerActivity : ComponentActivity() {
                 else if (!anotherWay(error)) { problem = PlayerWords.stopped(error.errorCode, device, watching?.isEpisode == true); loading = false }
             }
             // Paused by hand, by headphones or by a call while it waits: then it does not start by itself.
-            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { if (!playWhenReady) letLineGo() }
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { if (!playWhenReady) letLineGo(); pictures() }
         })
 
         if (Prefs.louderVoices) voicesOffered = voices.set(player.audioSessionId, true)
@@ -531,20 +535,19 @@ class PlayerActivity : ComponentActivity() {
         if (finale != null) { finale = null; surface?.keepScreenOn = true; window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
         skip = null; undo = null; marks = null; request = req; bufferingSince = 0L; slept = false; wondering = null
         hideSide(); side = emptyList(); chosenInside = null; trick = null; fileId = null; streaming = null; dropWayBack(); cameFrom = null
+        // The tap on Play, or the end of the episode before. A stream opened again in the middle is neither.
+        val anew = req.contentId != loaded?.contentId
+        if (anew) PhonePulse.asked(next = loaded != null) else PhonePulse.nothing()
+        // Taken before anything else happens. What was opened ahead for another episode, or with other choices, is given back.
+        val coming = ahead.claim(wanting(req))
         lifecycleScope.launch {
             closeSession()
             val profile = graph.store.profile
-            if (profile == null) { problem = "Choose a profile first."; loading = false; return@launch }
-            if (openLocal(req, play)) return@launch
+            if (profile == null) { coming?.let(ahead::giveBack); problem = "Choose a profile first."; loading = false; return@launch }
+            if (openLocal(req, play)) { coming?.let(ahead::giveBack); return@launch }
             try {
-                val i = graph.silo.watch(req.contentId)
-                if (!app.aurora.touch.KidsMode.allows(graph, i)) throw PlaybackUnavailable(app.aurora.touch.KidsMode.NOT_HERE)
-                // The version picked for this title before is played again, from wherever it is started.
-                val asked = if (req.fileId == null) versions().of(i)?.let { req.copy(fileId = it) } ?: req else req
-                val size = sizeFor(i)?.let { profile.copy(qualityPreference = it) } ?: profile
-                val s = PlaybackSession(graph.silo, graph.silo, PhoneCapabilities.measure(this@PlayerActivity, BuildConfig.VERSION_NAME), size)
-                session = s
-                val st = s.start(wishFor(i)?.ask(asked, i, s.device, size.qualityPreference) ?: asked, i)
+                val ready = coming?.let { ahead.await(it) }?.also { it.pressed(); session = it }
+                val st = ready?.started ?: ask(req, profile) { session = it }
                 title = heading(st.watch, title)
                 watching = st.watch
                 if (art == null) art = graph.catalog.imageUrl(st.watch.seriesBackdropUrl ?: st.watch.backdropUrl)
@@ -558,6 +561,61 @@ class PlayerActivity : ComponentActivity() {
             }
         }
     }
+
+    /** Asks Silo for the stream of [req]. [opening] gets the session before the server is asked, so it is closed whatever happens. */
+    private suspend fun ask(req: PlayRequest, profile: app.aurora.silo.Profile, opening: (PlaybackSession) -> Unit): StartedPlayback {
+        val i = graph.silo.watch(req.contentId)
+        if (!app.aurora.touch.KidsMode.allows(graph, i)) throw PlaybackUnavailable(app.aurora.touch.KidsMode.NOT_HERE)
+        // The version picked for this title before is played again, from wherever it is started.
+        val asked = if (req.fileId == null) versions().of(i)?.let { req.copy(fileId = it) } ?: req else req
+        val size = sizeFor(i)?.let { profile.copy(qualityPreference = it) } ?: profile
+        val s = PlaybackSession(graph.silo, graph.silo, PhoneCapabilities.measure(this@PlayerActivity, BuildConfig.VERSION_NAME), size)
+        opening(s)
+        return s.start(wishFor(i)?.ask(asked, i, s.device, size.qualityPreference) ?: asked, i)
+    }
+
+    /** The choices a stream is asked for with. One opened ahead is used only while all of them still hold. */
+    private data class Wanted(val req: PlayRequest, val with: List<Any?>)
+    private fun wanting(r: PlayRequest) = Wanted(r, listOf(graph.store.profile, sizeWish, soundWish, app.aurora.touch.KidsMode.on))
+    /** The next episode's stream, opened while this one's credits run. It lives on after the screen: a stream still opening then has to be closed. */
+    private val ahead = Ahead<Wanted, PlaybackSession>(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Main.immediate)) { s ->
+        graph.scope.launch { withTimeoutOrNull(5_000) { runCatching { s.stop(s.started.playerStartSeconds, true) } } }
+    }
+    private var aheadJob: Job? = null
+
+    /**
+     * The card counts down to [n]: its stream is opened now and its index read, beside the last minute of this one. Only
+     * for an episode which starts by itself, from its beginning, with film enough in hand and no other screen playing.
+     */
+    private fun openAhead(n: Item) {
+        aheadJob?.cancel()
+        aheadJob = lifecycleScope.launch {
+            val profile = graph.store.profile ?: return@launch
+            val r = nextRequest(n)
+            fun due() = nextUp === n && !nextDismissed && sleep != END && !away && !leaving && !over
+            fun calm() = player.playbackState == Player.STATE_READY && Ahead.calm(player.totalBufferedDuration, (player.duration - player.currentPosition).coerceAtLeast(0))
+            if (local != null || streaming?.plan?.delivery != SoundPick.ORIGINAL || request.channelId != null || request.shuffleId != null || graph.demo || !Ahead.fresh(n.resumeSeconds)) return@launch
+            if (graph.offline.find(n.id) != null) return@launch
+            while (due() && !calm()) delay(250)
+            if (!due() || asksFirst() || graph.silo.activeStreams().size > 1 || !due()) return@launch
+            ahead.open(wanting(r)) {
+                var s: PlaybackSession? = null
+                val st = try { ask(r, profile) { s = it } } catch (e: Throwable) { s?.takeIf { it.isStarted }?.let { o -> graph.scope.launch { runCatching { o.stop(o.started.playerStartSeconds, true) } } }; throw e }
+                if (st.plan.delivery == SoundPick.ORIGINAL && !r.leavesNoTrace) CueTrim.key(graph.store.server, st.playing)?.let { key ->
+                    graph.scope.launch { app.aurora.stream.WarmIndex(applicationContext, IndexShelf.of(applicationContext), OkHttpDataSource.Factory(graph.http)).read(Uri.parse(st.url), key) }
+                }
+                s
+            }
+            val until = android.os.SystemClock.elapsedRealtime() + Ahead.KEEP_MS
+            while (due() && android.os.SystemClock.elapsedRealtime() < until) delay(250)
+            // At the end of the file the next one starts in the same moment, or the player asks whether to go on.
+            if (over && nextUp === n && !nextDismissed && !away) delay(1_500)
+            ahead.drop()
+        }
+    }
+
+    /** True while the film has run dry. Posters and previews then leave it the whole line. */
+    private fun pictures() { app.aurora.stream.FilmFirst.waiting = shown && local == null && player.playWhenReady && player.playbackState == Player.STATE_BUFFERING }
 
     /** Plays the copy on this phone when there is one: it needs no server and takes none of the account's streams. */
     private suspend fun openLocal(req: PlayRequest, play: Boolean): Boolean {
@@ -770,6 +828,7 @@ class PlayerActivity : ComponentActivity() {
         nextUp = n
         val seconds = PlayMarks.countdown() ?: return
         countLeft = seconds
+        openAhead(n)
         lifecycleScope.launch {
             while (nextUp === n && !nextDismissed) {
                 val left = countLeft ?: break
@@ -785,11 +844,14 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onUserInteraction() { super.onUserInteraction(); hand() }
 
+    /** True when the next one would not start by itself: the player asks "Still watching?" first. */
+    private fun asksFirst() = touched == touchedThen &&
+        app.aurora.silo.lounge.StillWatching.ask(autoplays, android.os.SystemClock.elapsedRealtime() - handAt, app.aurora.touch.STILL_HOURS, Prefs.stillEpisodes)
+
     /** The next one by itself. After some that nobody touched it asks first, by the TV's own rule: a series does not play on for an empty room. */
     private fun onward(n: Item) {
         if (touched != touchedThen) hand()
-        val idle = android.os.SystemClock.elapsedRealtime() - handAt
-        if (!app.aurora.silo.lounge.StillWatching.ask(autoplays, idle, app.aurora.touch.STILL_HOURS, Prefs.stillEpisodes)) { autoplays++; goOn(nextRequest(n)); return }
+        if (!asksFirst()) { autoplays++; goOn(nextRequest(n)); return }
         wondering = nextRequest(n); chrome = false; panel = null; nextUp = null; countLeft = null
         player.pause()
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -912,7 +974,7 @@ class PlayerActivity : ComponentActivity() {
      */
     override fun onStop() {
         super.onStop()
-        away = true
+        away = true; PhonePulse.nothing()
         // Asked to play and not at its end. Playing in the small window counts, a sleep timer that ran out does not.
         playedAway = !over && (line != null || player.playWhenReady && problem == null)
         leftAt = android.os.SystemClock.elapsedRealtime()
@@ -971,6 +1033,8 @@ class PlayerActivity : ComponentActivity() {
         if (inFront?.get() === this) inFront = null
         turning?.disable()
         voices.release()
+        ahead.drop()
+        app.aurora.stream.FilmFirst.waiting = false
         mediaSession?.release()
         player.release()
         super.onDestroy()
