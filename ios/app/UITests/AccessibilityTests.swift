@@ -46,14 +46,22 @@ final class AccessibilityTests: FakeSiloCase {
         // are gone, and hears nothing. So the names come first, while the page stands still.
         let moving: XCUIAccessibilityAuditType = [.dynamicType, .textClipped]
         for kinds in [XCUIAccessibilityAuditType.all.subtracting(moving), .textClipped, .dynamicType] {
-            do {
-                try app.performAccessibilityAudit(for: kinds) { issue in
-                    self.findings.append("\(screen): \(issue.compactDescription) [\(self.describe(issue.element))] \(issue.detailedDescription)")
-                    if issue.auditType == .hitRegion && issue.element == nil { unnamedHitArea = true }
-                    return true // collected: the test fails once, at the end, with all of them
+            // Right after a cold start on a slow Mac the audit can run out of its own time. Then it has said nothing about
+            // the app: it is asked once more, and has to finish.
+            for turn in 1...2 {
+                var heard: [String] = []
+                do {
+                    try app.performAccessibilityAudit(for: kinds) { issue in
+                        heard.append("\(screen): \(issue.compactDescription) [\(self.describe(issue.element))] \(issue.detailedDescription)")
+                        if issue.auditType == .hitRegion && issue.element == nil { unnamedHitArea = true }
+                        return true // collected: the test fails once, at the end, with all of them
+                    }
+                } catch {
+                    if turn == 1 && (error as NSError).code == -56 { print("\(screen): the audit ran out of time, once more"); findings += heard; sleep(5); continue }
+                    heard.append("\(screen): the audit did not run: \(error)")
                 }
-            } catch {
-                findings.append("\(screen): the audit did not run: \(error)")
+                findings += heard
+                break
             }
         }
         if unnamedHitArea { findings += smallOrCut(screen) }
