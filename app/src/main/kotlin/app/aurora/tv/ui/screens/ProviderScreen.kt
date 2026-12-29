@@ -55,9 +55,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** The providers as a row of logo tiles under what is being watched. */
-fun providerStrip(after: Int, all: List<Provider>, onOpen: (Provider) -> Unit) = MidStrip(after, "providers", leads = { name -> all.firstOrNull { it.name == name }?.let { StripLead(null, it.name, it.line()) } }) { restore, onTile ->
+fun providerStrip(after: Int, all: List<Provider>, names: List<String> = all.map { it.name }, onOpen: (Provider) -> Unit) = MidStrip(after, "providers", leads = { name -> all.firstOrNull { it.name == name }?.let { StripLead(null, it.name, it.line()) } }) { restore, onTile ->
     TileStrip("Providers", all, { it.name }, restore, onTile, null, onAll = null) { p, fr, onFocus ->
-        BrandCard(p.name, p.tint, "", Icons.play, Modifier.size(190.dp, 106.dp), fr, nameSize = 28, spoken = "${p.name}. ${p.line()}", among = all.map { it.name }, onFocus = onFocus) { onOpen(p) }
+        BrandCard(p.name, p.tint, "", Icons.play, Modifier.size(190.dp, 106.dp), fr, nameSize = 28, spoken = "${p.name}. ${p.line()}", among = names, onFocus = onFocus) { onOpen(p) }
     }
 }
 

@@ -1,5 +1,6 @@
 package app.aurora.tv.ui.screens
 
+import app.aurora.tv.ui.components.turned
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -136,7 +137,7 @@ internal fun CodePad(
                             Modifier.size(88.dp, 48.dp).semantics { contentDescription = label },
                             RoundedCornerShape(G.rSmall), scale = 1f, ring = false, focusRequester = if (k == "1") first else null,
                         ) { f ->
-                            Box(Modifier.fillMaxSize().background(app.aurora.tv.ui.components.turning(if (f) G.focus else G.fill(0.12f)).value), contentAlignment = Alignment.Center) {
+                            Box(Modifier.fillMaxSize().turned(if (f) G.focus else G.fill(0.12f)), contentAlignment = Alignment.Center) {
                                 val c = if (f) G.onFocus else G.ink
                                 when {
                                     k == "⌫" -> Icon(Icons.backspace, 20.dp, c)

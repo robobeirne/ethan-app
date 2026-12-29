@@ -517,10 +517,10 @@ fun PillButton(
             val rest = if (G.accent == G.focus) androidx.compose.ui.graphics.lerp(G.accent, G.ground, 0.22f) else G.accent
             // In Classic the button that starts the film is red the moment you stand on it. Everything else you stand on is white there.
             val red = lead && Look.now.spec.scope && !Look.film
-            val bg by turning(if (f) (if (red) G.accent else G.focus) else if (only && one) Color.Transparent else if (only) rest else if (LocalPaper.current && !active && !lead) G.surface else fillHere(if (active || lead) 0.42f else 0.16f))
-            val fg by turning(if (f) (if (red) G.onAccent else G.onFocus) else if (only && !one) G.onAccent else inkHere())
+            val bg = turning(if (f) (if (red) G.accent else G.focus) else if (only && one) Color.Transparent else if (only) rest else if (LocalPaper.current && !active && !lead) G.surface else fillHere(if (active || lead) 0.42f else 0.16f))
+            val fg = turning(if (f) (if (red) G.onAccent else G.onFocus) else if (only && !one) G.onAccent else inkHere())
             // In a child's place it waits as a quiet outline: a dulled fill looks switched off.
-            Column(Modifier.background(bg).then(if (only && one && !f) Modifier.border(2.dp, inkHere().copy(alpha = 0.6f), G.pill) else if (LocalPaper.current && !f && !lead && !active) Modifier.border(1.dp, G.ink.copy(alpha = 0.10f), G.pill) else Modifier)) {
+            Column(Modifier.drawBehind { drawRect(bg.value) }.then(if (only && one && !f) Modifier.border(2.dp, inkHere().copy(alpha = 0.6f), G.pill) else if (LocalPaper.current && !f && !lead && !active) Modifier.border(1.dp, G.ink.copy(alpha = 0.10f), G.pill) else Modifier)) {
                 Row(
                     (if (text == null) Modifier.size(h) else Modifier.height(h).padding(horizontal = if (lead) 24.dp else 16.dp)),
                     verticalAlignment = Alignment.CenterVertically,
@@ -528,7 +528,7 @@ fun PillButton(
                 ) {
                     if (icon != null) Icon(icon, 20.dp, fg)
                     else if (active) Icon(Icons.check, 16.dp, fg)
-                    if (text != null) T(text, Type.label, color = fg, maxLines = 1)
+                    if (text != null) T(text, Type.label, maxLines = 1, ink = fg)
                 }
                 if (progress != null) ProgressLine(progress, Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 8.dp), track = if (f) G.onFocus.copy(alpha = 0.2f) else fillHere(0.2f), color = if (f) G.onFocus else inkHere())
             }
@@ -541,6 +541,13 @@ fun PillButton(
 @Composable
 fun turning(to: Color): androidx.compose.runtime.State<Color> = androidx.compose.animation.animateColorAsState(to, tween(Motion.ms(TURN_MS)), label = "turn")
 private const val TURN_MS = 90
+
+/**
+ * The ground of a control, on its way to [to]. The colour is read as the control is drawn: read while the page was built, it
+ * built the control again, words and all, on every frame between two colours.
+ */
+@Composable
+fun Modifier.turned(to: Color): Modifier { val c = turning(to); return drawBehind { drawRect(c.value) } }
 
 /** A word under a round button, laid over whatever is below: it takes no room, so nothing moves when it comes. */
 @Composable

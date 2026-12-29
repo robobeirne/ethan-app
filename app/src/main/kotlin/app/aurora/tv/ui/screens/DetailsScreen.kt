@@ -1,5 +1,6 @@
 package app.aurora.tv.ui.screens
 
+import app.aurora.tv.ui.components.turned
 import app.aurora.tv.ui.components.CardRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.focusGroup
@@ -968,7 +969,7 @@ private fun askSeasonMark(scope: kotlinx.coroutines.CoroutineScope, catalog: app
 @Composable
 private fun SeasonRow(s: Season, selected: Boolean, fr: FocusRequester?, onMark: (() -> Unit)? = null, onClick: () -> Unit) {
     Focusable(onClick, Modifier.fillMaxWidth(), shape = RoundedCornerShape(G.rSmall), scale = 1f, ring = false, focusRequester = fr, onLongClick = onMark) { f ->
-        Row(Modifier.fillMaxWidth().background(app.aurora.tv.ui.components.turning(if (f) G.focus else Color.Transparent).value).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().turned(if (f) G.focus else Color.Transparent).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             T(seasonName(s), Type.label,
                 color = when { f -> G.onFocus; selected -> G.ink; else -> G.muted }, maxLines = 1, modifier = Modifier.weight(1f))
             if (s.episodeCount > 0) T("${s.episodeCount}", Type.caption, color = if (f) G.onFocusDim else G.muted)
@@ -1058,7 +1059,7 @@ private fun AlsoInPanel(item: Item, onMenu: (Item) -> Unit) {
                                     if (mine.isEmpty()) Toast.show("No collections of your own yet. Make one in Silo, then add titles here.") else own = mine
                                 }
                             }, spot.here(ADD_TO).size(G.cardW, G.cardH), label = "Add to a collection") { f ->
-                                Column(Modifier.fillMaxSize().background(app.aurora.tv.ui.components.turning(if (f) G.focus else G.fill(0.08f)).value), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                                Column(Modifier.fillMaxSize().turned(if (f) G.focus else G.fill(0.08f)), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                                     Icon(Icons.plus, 28.dp, if (f) G.onFocus else G.ink)
                                     Gap(h = 8.dp)
                                     T("Add to a collection", Type.label, color = if (f) G.onFocus else G.ink, maxLines = 2)
@@ -1447,7 +1448,7 @@ private fun Synopsis(text: String, lines: Int, onOpen: () -> Unit) {
 @Composable
 private fun HiddenPlot(onShow: () -> Unit) {
     Focusable(onShow, shape = RoundedCornerShape(G.rCard), scale = 1f, ring = false, label = "Plot hidden until you have watched this. Press OK to read it.") { f ->
-        Row(Modifier.background(app.aurora.tv.ui.components.turning(if (f) G.focus else fillHere(0.08f)).value).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.turned(if (f) G.focus else fillHere(0.08f)).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.eyeOff, 16.dp, if (f) G.onFocus else inkDimHere())
             Gap(w = 12.dp)
             T("Plot hidden until you have watched this. Press OK to read it.", Type.meta, color = if (f) G.onFocus else inkDimHere())
