@@ -4,8 +4,11 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
 import androidx.test.core.app.ApplicationProvider
 import app.aurora.silo.Profile
@@ -75,12 +78,31 @@ class GuideScreensTest {
 
     private fun snap(name: String) = rule.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
 
+    private fun node(label: String) = rule.onNodeWithContentDescription(label, useUnmergedTree = false)
+    private fun light(label: String) { node(label).performSemanticsAction(SemanticsActions.RequestFocus); settle(800) }
+    private fun type(text: String) = text.forEach { node(it.toString()).performSemanticsAction(SemanticsActions.OnClick); rule.waitForIdle() }
+
+    /** The address as a new viewer types it: the page before, the letters, the hyphen on the second page of keys, and the end. */
     @Test fun address() {
         graph.enterDemo(false)
-        graph.store.server = "https://$shown"
+        graph.store.server = null
         show(Route.Connect)
+        snap("guide-1-connect")
         rule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
         settle(2000)
+        snap("guide-1-empty")
+        val parts = shown.split("-", limit = 2)
+        type(parts[0]); light(parts[0].last().toString())
+        snap("guide-1-first")
+        if (parts.size == 2) {
+            light("#+="); snap("guide-1-symbols")
+            node("#+=").performSemanticsAction(SemanticsActions.OnClick); settle(500)
+            type("-"); light("-"); snap("guide-1-hyphen")
+            light("abc"); snap("guide-1-letters")
+            node("abc").performSemanticsAction(SemanticsActions.OnClick); settle(500)
+            type(parts[1])
+        }
+        light("Connect")
         snap("guide-1-address")
     }
 
