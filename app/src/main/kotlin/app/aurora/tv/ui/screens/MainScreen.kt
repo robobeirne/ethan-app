@@ -80,7 +80,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -526,12 +525,19 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, gate: RailGa
     }
     val open = held || naming
     val width by animateDpAsState(if (open) 236.dp else G.railW, app.aurora.tv.ui.theme.Motion.soft(), label = "rail")
-    val labels by animateFloatAsState(if (open) 1f else 0f, app.aurora.tv.ui.theme.Motion.soft(), label = "rail-labels")
+    val names = animateFloatAsState(if (open) 1f else 0f, app.aurora.tv.ui.theme.Motion.soft(), label = "rail-labels")
+    // Width and names are read as the menu is measured and drawn: read here, opening the menu built all of it again on every frame.
+    val labels = remember { { names.value } }
+    val folded by remember { derivedStateOf { names.value < 0.5f } }
     val shade by animateFloatAsState(if (open) 1f else 0f, app.aurora.tv.ui.theme.Motion.soft(), label = "rail-shade")
 
     RailShade { shade }
     Column(
-        Modifier.fillMaxHeight().width(width)
+        Modifier.layout { m, c ->
+            val w = width.roundToPx()
+            val p = m.measure(androidx.compose.ui.unit.Constraints.fixed(w, c.maxHeight))
+            layout(w, p.height) { p.placeRelative(0, 0) }
+        }
             .padding(start = 12.dp, top = G.safeTop, bottom = G.safeBottom)
             // It stays open under the panel its own Menu key opens, and Back from there finds it.
             .onFocusChanged { inside = it.hasFocus; if (inside || !SwitchProfile.up) { held = inside; onOpen(inside) } }
@@ -577,12 +583,12 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, gate: RailGa
                     app.aurora.tv.ui.components.Avatar(p, 28.dp)
                     // Unread notifications show on the face, where the bell used to stand.
                     // With the menu open the number stands after the name, clear of its letters.
-                    if (unread > 0 && labels < 0.5f) Box(Modifier.align(Alignment.TopEnd).offset(x = 12.dp, y = (-8).dp).defaultMinSize(minWidth = 20.dp).height(20.dp).background(G.ground, CircleShape).padding(2.dp).background(G.ink, CircleShape).padding(horizontal = 2.dp), contentAlignment = Alignment.Center) {
+                    if (unread > 0 && folded) Box(Modifier.align(Alignment.TopEnd).offset(x = 12.dp, y = (-8).dp).defaultMinSize(minWidth = 20.dp).height(20.dp).background(G.ground, CircleShape).padding(2.dp).background(G.ink, CircleShape).padding(horizontal = 2.dp), contentAlignment = Alignment.Center) {
                         T(if (unread > 9) "9+" else "$unread", Type.caption, Modifier.wrapContentSize(unbounded = true), color = G.ground, weight = FontWeight.Bold, maxLines = 1)
                     }
                 }
                 Gap(w = 12.dp)
-                Column(Modifier.alpha(labels)) {
+                Column(Modifier.graphicsLayer { alpha = labels() }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         T(p?.name ?: "Profile", Type.label, Modifier.weight(1f, fill = false), color = if (f) G.onFocus else G.ink, weight = if (onYou) FontWeight.Bold else null, maxLines = 1)
                         if (unread > 0) Box(Modifier.padding(start = 8.dp).defaultMinSize(minWidth = 16.dp).height(16.dp).background(if (f) G.onFocus else G.ink, CircleShape).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
@@ -610,7 +616,7 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, gate: RailGa
 }
 
 @Composable
-private fun RailItem(t: Tab, icon: androidx.compose.ui.graphics.vector.ImageVector, selected: Boolean, labels: Float, fr: FocusRequester, badge: Int = 0, name: String = t.label, onClick: () -> Unit) {
+private fun RailItem(t: Tab, icon: androidx.compose.ui.graphics.vector.ImageVector, selected: Boolean, labels: () -> Float, fr: FocusRequester, badge: Int = 0, name: String = t.label, onClick: () -> Unit) {
     val spoken = (if (badge > 0) "$name, $badge unread" else name) + if (selected) ", selected" else ""
     Focusable(onClick, Modifier.fillMaxWidth(), shape = RoundedCornerShape(G.rCard), scale = 1f, ring = false, focusRequester = fr, label = spoken) { f ->
         Row(Modifier.fillMaxWidth().height(40.dp).turned(if (f) G.focus else Color.Transparent).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -622,7 +628,7 @@ private fun RailItem(t: Tab, icon: androidx.compose.ui.graphics.vector.ImageVect
                 }
             }
             Gap(w = 16.dp)
-            T(name, Type.label, color = c, weight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1, modifier = Modifier.alpha(labels))
+            T(name, Type.label, color = c, weight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1, modifier = Modifier.graphicsLayer { alpha = labels() })
         }
         // The marker wears the colour of the artwork in focus, when the profile lets it.
         if (selected && !f) RailMark(Modifier.align(Alignment.BottomStart).offset(x = 19.dp, y = (-2).dp).size(6.dp))
