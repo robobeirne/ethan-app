@@ -9,6 +9,7 @@ Aurora grew out of a private family build. Versions up to 0.31.0 were released u
 Television
 - The remote answers faster. Each press on Home made the app build the whole side menu again on every frame while the colours changed, and the next press waited for that. Buttons and rows had a smaller version of the same fault. A step along a row now builds about a quarter of what it did, opening the side menu a small part of it. Nothing looks different.
 - A test counts what one press builds, so this cannot come back unseen.
+- Signing in with a code: when a code led nowhere, the reason stands on the page while the next code is on its way. Before, it showed only once that code had come.
 
 ## 0.57.0
 
