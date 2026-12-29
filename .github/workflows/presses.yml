@@ -1,0 +1,94 @@
+name: Presses
+
+# How soon the Fire TV app answers the remote, one version against another, on one Android TV emulator (Android 9, the
+# version under Fire OS 7). The same presses go to every version in turn, twice round. An emulator is no Fire TV:
+# read the versions against each other, never the numbers alone.
+on:
+  workflow_dispatch:
+    inputs:
+      refs:
+        description: Commits, tags or branches to compare, with spaces between
+        required: true
+  push:
+    branches: ['claude/quick-press*']
+    paths: ['.github/workflows/presses.yml', '.github/scripts/tv-press*', '.github/presses.txt']
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      refs: ${{ steps.read.outputs.refs }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: read
+        env:
+          ASKED: ${{ inputs.refs }}
+        run: |
+          list="${ASKED:-$(cat .github/presses.txt)}"
+          echo "refs=$(printf '%s' "$list" | tr -s ' \n' '\n\n' | sed '/^$/d' | jq -Rnc '[inputs]')" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: ${{ fromJSON(needs.plan.outputs.refs) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build
+        env:
+          REF: ${{ matrix.ref }}
+        run: |
+          ./gradlew :app:assembleAuroraDebug -Pemulator -PasShipped --stacktrace
+          name="$(printf '%s' "$REF" | tr -c 'A-Za-z0-9.\n' '-')"
+          mkdir -p out && cp app/build/outputs/apk/aurora/debug/*.apk "out/$name.apk"
+          echo "NAME=$name" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk-${{ env.NAME }}
+          path: out
+          retention-days: 3
+
+  measure:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: apk-*
+          path: apks
+          merge-multiple: true
+      - name: Let the emulator use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 28
+          arch: x86
+          target: android-tv
+          profile: tv_1080p
+          emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim -camera-back none -camera-front none
+          disable-animations: false
+          script: bash .github/scripts/tv-press.sh apks/*.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: presses
+          path: tv-press
+          if-no-files-found: ignore
