@@ -21,21 +21,33 @@ done
 S
 adb push "$out/run.sh" /data/local/tmp/run.sh >/dev/null
 UP=19 DOWN=20 LEFT=21 RIGHT=22 OK=23
+# The emulator has no graphics chip: a full HD frame takes it 180 ms, so nothing which happens on every frame shows. A
+# third of the size in each direction, the same page in dp, draws fast enough for the app's own work to count.
+adb shell wm size 640x360; adb shell wm density 107
+# No network: an older build must not open its update panel over the page.
+adb shell svc wifi disable; adb shell svc data disable
+sleep 5
+
 along="$RIGHT $RIGHT $RIGHT $RIGHT $RIGHT $LEFT $LEFT $LEFT $LEFT $LEFT"
 
-for round in 1 2; do
-  for apk in "$@"; do
-    name="$(basename "$apk" .apk)"; pkg="$("$aapt2" dump packagename "$apk")"
+for round in 1 2 3; do
+  # The second version once more as it stands right after an install, before the system has compiled any of it.
+  for apk in "$@" "fresh:$2"; do
+    fresh=; case "$apk" in fresh:*) fresh=-fresh; apk="${apk#fresh:}";; esac
+    name="$(basename "$apk" .apk)$fresh"; pkg="$("$aapt2" dump packagename "$apk")"
     echo "== $name, round $round"
     adb uninstall "$pkg" >/dev/null 2>&1
-    adb install "$apk" >/dev/null || { echo "FAILED: install $name"; exit 1; }
+    # An install which hangs is tried again: one of them once held this job up until its time was over.
+    for try in 1 2 3; do timeout 120 adb install -r "$apk" >/dev/null && break; [ $try = 3 ] && { echo "FAILED: install $name"; exit 1; }; adb reconnect; adb wait-for-device; done
     # Every version compiled in full: this compares the code, not how far the system got with it.
-    adb shell cmd package compile -m speed -f "$pkg"
+    if [ -n "$fresh" ]; then adb shell cmd package compile --reset "$pkg"; else adb shell cmd package compile -m speed -f "$pkg"; fi
+    adb shell dumpsys package dexopt | grep -F -A2 "[$pkg]" | tail -1
     open() { adb shell am force-stop "$pkg"; adb shell am start -W -n "$pkg/app.aurora.tv.PlayProbe" "$@" | grep -E "Error|TotalTime"; sleep 12; }
     open; shot "$name-$round-1-home"
     run() { local part="$1"; shift; adb shell sh /data/local/tmp/run.sh "$pkg" /data/local/tmp/f.txt "$@"; adb pull /data/local/tmp/f.txt "$out/$name.$round.$part.txt" >/dev/null; shot "$name-$round-$part"; }
     # shellcheck disable=SC2086
-    { run buttons $RIGHT $RIGHT $LEFT $LEFT $RIGHT $RIGHT $LEFT $LEFT
+    { run menu $LEFT $RIGHT $LEFT $RIGHT $LEFT $RIGHT $LEFT $RIGHT
+      run buttons $RIGHT $RIGHT $LEFT $LEFT $RIGHT $RIGHT $LEFT $LEFT
       run down $DOWN $DOWN $DOWN $UP $UP $DOWN $DOWN $UP $UP
       run row $along $along; }
     open -e title m0; shot "$name-$round-2-film"
