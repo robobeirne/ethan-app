@@ -1,5 +1,6 @@
 package app.aurora.tv.ui.screens
 
+import app.aurora.tv.ui.components.turned
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -108,7 +109,7 @@ fun CollectionsGrid(state: CollectionsState, onChanged: () -> Unit) {
         if (canAdd) item {
             Focusable({ picking = true }, spot.here(ADD).size(TILE_W, TILE_H), scale = 1.04f,
                 label = "Add a list from MDBList") { f ->
-                Box(Modifier.fillMaxSize().background(app.aurora.tv.ui.components.turning(if (f) G.focus else G.surface).value))
+                Box(Modifier.fillMaxSize().turned(if (f) G.focus else G.surface))
                 Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                     if (busy != null) Spinner(24.dp, if (f) G.onFocus else G.ink) else Icon(Icons.plus, 28.dp, if (f) G.onFocus else G.ink)
                     Gap(h = 8.dp)

@@ -1,5 +1,6 @@
 package app.aurora.tv.ui.screens
 
+import app.aurora.tv.ui.components.turned
 import kotlinx.datetime.toKotlinLocalTime
 
 import androidx.compose.foundation.background
@@ -132,7 +133,7 @@ private fun ChannelRow(ch: Channel, t: Tuned?, fr: FocusRequester?, onFocus: (Bo
     val line = t?.let { "On now: ${it.now.item.title}, ${leftText(it.leftSeconds)}. Next: ${it.next.item.title}" }.orEmpty()
     Focusable(onClick, Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(G.rCard), scale = 1.03f, focusRequester = fr, onFocus = onFocus, label = "Channel ${ch.number}, ${ch.name}. $line") { f ->
         val ink = if (f) G.onFocus else G.ink
-        Box(Modifier.fillMaxSize().background(app.aurora.tv.ui.components.turning(if (f) G.focus else G.fill(0.12f)).value))
+        Box(Modifier.fillMaxSize().turned(if (f) G.focus else G.fill(0.12f)))
         Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             T(ch.number.toString(), Type.title, Modifier.width(28.dp), color = if (f) G.onFocus else G.inkDim)
             Column(Modifier.weight(1f)) {

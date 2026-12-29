@@ -95,3 +95,10 @@ object Icons {
 fun Icon(v: ImageVector, size: Dp = 20.dp, tint: Color = Color.White, modifier: Modifier = Modifier) {
     Image(v, contentDescription = null, modifier = modifier.size(size), colorFilter = ColorFilter.tint(tint))
 }
+
+/** The same in a colour on its way to another one, read only as the icon is drawn. */
+@Composable
+fun Icon(v: ImageVector, size: Dp, tint: androidx.compose.runtime.State<Color>, modifier: Modifier = Modifier) {
+    val p = androidx.compose.ui.graphics.vector.rememberVectorPainter(v)
+    androidx.compose.foundation.Canvas(modifier.size(size)) { with(p) { draw(this@Canvas.size, colorFilter = ColorFilter.tint(tint.value)) } }
+}

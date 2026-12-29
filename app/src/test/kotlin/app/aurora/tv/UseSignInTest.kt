@@ -22,12 +22,15 @@ class UseSignInTest : UseBase() {
     private val server = MockWebServer()
     private var who = "7"
     private var approved = true
+    /** How long the server takes over every code after the first. */
+    private var slow = 0L
+    private var asked = 0
     private val url get() = server.url("/").toString().trimEnd('/')
 
     @Before fun serve() {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse = when (request.url.encodedPath) {
-                "/api/v2/auth/device/start" -> json("""{"device_code":"dc","user_code":"48217730","verification_uri":"https://silo.example.com/activate","verification_uri_complete":"https://silo.example.com/activate?code=48217730","expires_in":900,"interval":2}""", 201)
+                "/api/v2/auth/device/start" -> { if (asked++ > 0) Thread.sleep(slow); json("""{"device_code":"dc","user_code":"48217730","verification_uri":"https://silo.example.com/activate","verification_uri_complete":"https://silo.example.com/activate?code=48217730","expires_in":900,"interval":2}""", 201) }
                 "/api/v2/auth/device/poll" -> if (!approved) json("""{"status":"pending","opened":false,"poll_after":2}""") else json("""{"status":"approved","opened":true,"poll_after":2,"profile_id":"","profile_token":"","tokens":{"access_token":"new","refresh_token":"new-r","user":{"id":"$who","username":"alex"}}}""")
                 else -> json("""{"title":"Not found","status":404}""", 404)
             }
@@ -72,6 +75,15 @@ class UseSignInTest : UseBase() {
         assertEquals("this TV stays signed in as it was", "old", graph.store.accessToken)
         assertEquals("p1", graph.store.profile?.id)
         assertFalse(graph.store.account?.id == "9")
+    }
+
+    /** The next code takes a while to come: why the last one opened nothing stands there meanwhile. */
+    @Test fun theReasonStaysWhileTheNextCodeIsOnItsWay() {
+        who = "9"; slow = 3000; signedIn(); check()
+        repeat(40) { if (asked < 2) settle(300) }; settle(300)
+        snap("use-pin-again")
+        assertTrue("${all()}", has("Asking for a code"))
+        assertTrue("${all()}", has("That is another account"))
     }
 
     @Test fun thePasswordGoesOnThePhoneToo() {

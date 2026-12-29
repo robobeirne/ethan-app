@@ -397,7 +397,7 @@ fun Keyboard(
 private fun KeyCap(label: String?, icon: ImageVector?, width: Dp, fr: FocusRequester? = null, onLong: (() -> Unit)? = null, onClick: () -> Unit) {
     Focusable(onClick, Modifier.width(width).height(36.dp), shape = RoundedCornerShape(G.rSmall), scale = 1f, ring = false, focusRequester = fr, onLongClick = onLong,
         label = label ?: if (icon == Icons.space) "Space" else "Delete") { f ->
-        Box(Modifier.fillMaxSize().background(turning(if (f) G.focus else G.fill(0.12f)).value), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().turned(if (f) G.focus else G.fill(0.12f)), contentAlignment = Alignment.Center) {
             val c = if (f) G.onFocus else G.ink
             if (label != null) T(label, Type.label, color = c, size = 16.sp, weight = FontWeight.SemiBold)
             if (icon != null) Icon(icon, 18.dp, c)

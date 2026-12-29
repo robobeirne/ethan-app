@@ -1,5 +1,6 @@
 package app.aurora.tv.ui.screens
 
+import app.aurora.tv.ui.components.turned
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.fadeIn
@@ -28,6 +29,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.focusGroup
@@ -78,7 +80,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -524,16 +525,19 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, gate: RailGa
     }
     val open = held || naming
     val width by animateDpAsState(if (open) 236.dp else G.railW, app.aurora.tv.ui.theme.Motion.soft(), label = "rail")
-    val labels by animateFloatAsState(if (open) 1f else 0f, app.aurora.tv.ui.theme.Motion.soft(), label = "rail-labels")
+    val names = animateFloatAsState(if (open) 1f else 0f, app.aurora.tv.ui.theme.Motion.soft(), label = "rail-labels")
+    // Width and names are read as the menu is measured and drawn: read here, opening the menu built all of it again on every frame.
+    val labels = remember { { names.value } }
+    val folded by remember { derivedStateOf { names.value < 0.5f } }
     val shade by animateFloatAsState(if (open) 1f else 0f, app.aurora.tv.ui.theme.Motion.soft(), label = "rail-shade")
 
-    // The menu stands in the dark side of the page's own picture: the page has stepped aside (see MainScreen), and this
-    // takes the rest of its light away under the names and lets go just past them.
-    val dark by androidx.compose.animation.animateColorAsState(G.markOf(app.aurora.tv.ui.theme.Aura.accent), app.aurora.tv.ui.theme.Motion.soft(), label = "rail-dark")
-    val under = androidx.compose.ui.graphics.lerp(G.ground, dark, 0.07f)
-    Box(Modifier.fillMaxHeight().width(320.dp).graphicsLayer { alpha = shade }.background(Brush.horizontalGradient(0f to under.copy(alpha = 0.94f), 0.5f to under.copy(alpha = 0.88f), 0.72f to under.copy(alpha = 0.5f), 0.88f to under.copy(alpha = 0.14f), 1f to Color.Transparent)))
+    RailShade { shade }
     Column(
-        Modifier.fillMaxHeight().width(width)
+        Modifier.layout { m, c ->
+            val w = width.roundToPx()
+            val p = m.measure(androidx.compose.ui.unit.Constraints.fixed(w, c.maxHeight))
+            layout(w, p.height) { p.placeRelative(0, 0) }
+        }
             .padding(start = 12.dp, top = G.safeTop, bottom = G.safeBottom)
             // It stays open under the panel its own Menu key opens, and Back from there finds it.
             .onFocusChanged { inside = it.hasFocus; if (inside || !SwitchProfile.up) { held = inside; onOpen(inside) } }
@@ -572,20 +576,19 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, gate: RailGa
         asking?.let { to -> GrownUpDoor({ asking = null }) { asking = null; nav.go(to) } }
         Focusable({ if (you) onSelect(Tab.You) else asking = Route.Profiles }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(G.rCard), scale = 1f, ring = false,
             focusRequester = focus[Tab.You]!!, label = listOfNotNull(p?.name ?: "Profile", behind, "Menu switches profile".takeIf { you }).joinToString(". ")) { f ->
-            val mark by androidx.compose.animation.animateColorAsState(G.markOf(app.aurora.tv.ui.theme.Aura.accent), tween(G.slow), label = "rail-you")
             // The face wears a ring where the other destinations carry a dot.
-            if (onYou && !f) Box(Modifier.align(Alignment.CenterStart).offset(x = 4.dp).size(36.dp).border(2.dp, mark, CircleShape))
-            Row(Modifier.fillMaxWidth().height(44.dp).background(app.aurora.tv.ui.components.turning(if (f) G.focus else Color.Transparent).value).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (onYou && !f) RailMark(Modifier.align(Alignment.CenterStart).offset(x = 4.dp).size(36.dp), ring = true)
+            Row(Modifier.fillMaxWidth().height(44.dp).turned(if (f) G.focus else Color.Transparent).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box {
                     app.aurora.tv.ui.components.Avatar(p, 28.dp)
                     // Unread notifications show on the face, where the bell used to stand.
                     // With the menu open the number stands after the name, clear of its letters.
-                    if (unread > 0 && labels < 0.5f) Box(Modifier.align(Alignment.TopEnd).offset(x = 12.dp, y = (-8).dp).defaultMinSize(minWidth = 20.dp).height(20.dp).background(G.ground, CircleShape).padding(2.dp).background(G.ink, CircleShape).padding(horizontal = 2.dp), contentAlignment = Alignment.Center) {
+                    if (unread > 0 && folded) Box(Modifier.align(Alignment.TopEnd).offset(x = 12.dp, y = (-8).dp).defaultMinSize(minWidth = 20.dp).height(20.dp).background(G.ground, CircleShape).padding(2.dp).background(G.ink, CircleShape).padding(horizontal = 2.dp), contentAlignment = Alignment.Center) {
                         T(if (unread > 9) "9+" else "$unread", Type.caption, Modifier.wrapContentSize(unbounded = true), color = G.ground, weight = FontWeight.Bold, maxLines = 1)
                     }
                 }
                 Gap(w = 12.dp)
-                Column(Modifier.alpha(labels)) {
+                Column(Modifier.graphicsLayer { alpha = labels() }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         T(p?.name ?: "Profile", Type.label, Modifier.weight(1f, fill = false), color = if (f) G.onFocus else G.ink, weight = if (onYou) FontWeight.Bold else null, maxLines = 1)
                         if (unread > 0) Box(Modifier.padding(start = 8.dp).defaultMinSize(minWidth = 16.dp).height(16.dp).background(if (f) G.onFocus else G.ink, CircleShape).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
@@ -613,10 +616,10 @@ private fun SideRail(current: Tab, focus: Map<Tab, FocusRequester>, gate: RailGa
 }
 
 @Composable
-private fun RailItem(t: Tab, icon: androidx.compose.ui.graphics.vector.ImageVector, selected: Boolean, labels: Float, fr: FocusRequester, badge: Int = 0, name: String = t.label, onClick: () -> Unit) {
+private fun RailItem(t: Tab, icon: androidx.compose.ui.graphics.vector.ImageVector, selected: Boolean, labels: () -> Float, fr: FocusRequester, badge: Int = 0, name: String = t.label, onClick: () -> Unit) {
     val spoken = (if (badge > 0) "$name, $badge unread" else name) + if (selected) ", selected" else ""
     Focusable(onClick, Modifier.fillMaxWidth(), shape = RoundedCornerShape(G.rCard), scale = 1f, ring = false, focusRequester = fr, label = spoken) { f ->
-        Row(Modifier.fillMaxWidth().height(40.dp).background(app.aurora.tv.ui.components.turning(if (f) G.focus else Color.Transparent).value).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().height(40.dp).turned(if (f) G.focus else Color.Transparent).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             val c = when { f -> G.onFocus; selected -> G.ink; else -> G.ink.copy(alpha = if (app.aurora.tv.ui.theme.Look.now.spec.light) 0.78f else 0.66f) }
             Box {
                 Icon(icon, 20.dp, c)
@@ -625,12 +628,38 @@ private fun RailItem(t: Tab, icon: androidx.compose.ui.graphics.vector.ImageVect
                 }
             }
             Gap(w = 16.dp)
-            T(name, Type.label, color = c, weight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1, modifier = Modifier.alpha(labels))
+            T(name, Type.label, color = c, weight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1, modifier = Modifier.graphicsLayer { alpha = labels() })
         }
         // The marker wears the colour of the artwork in focus, when the profile lets it.
-        val mark by androidx.compose.animation.animateColorAsState(G.markOf(app.aurora.tv.ui.theme.Aura.accent), tween(G.slow), label = "rail-mark")
-        if (selected && !f) Box(Modifier.align(Alignment.BottomStart).offset(x = 19.dp, y = (-2).dp).size(6.dp).background(mark, CircleShape))
+        if (selected && !f) RailMark(Modifier.align(Alignment.BottomStart).offset(x = 19.dp, y = (-2).dp).size(6.dp))
     }
+}
+
+/**
+ * The menu's marker in the colour of the picture in focus. It reads that colour here and only as it draws: read by the menu
+ * itself, each new picture built the whole menu again on every frame of the change, and the next press waited for it.
+ */
+@Composable
+private fun RailMark(modifier: Modifier, ring: Boolean = false) {
+    val mark = androidx.compose.animation.animateColorAsState(G.markOf(app.aurora.tv.ui.theme.Aura.accent), tween(G.slow), label = "rail-mark")
+    Box(modifier.drawBehind {
+        if (ring) { val w = 2.dp.toPx(); drawCircle(mark.value, (size.minDimension - w) / 2, style = androidx.compose.ui.graphics.drawscope.Stroke(w)) }
+        else drawCircle(mark.value)
+    })
+}
+
+/**
+ * The menu stands in the dark side of the page's own picture: the page has stepped aside (see MainScreen), and this takes the
+ * rest of its light away under the names and lets go just past them. Its colour is read as it draws, for the reason [RailMark] gives.
+ */
+@Composable
+private fun RailShade(shown: () -> Float) {
+    val dark = androidx.compose.animation.animateColorAsState(G.markOf(app.aurora.tv.ui.theme.Aura.accent), app.aurora.tv.ui.theme.Motion.soft(), label = "rail-dark")
+    Box(Modifier.fillMaxHeight().width(320.dp).graphicsLayer { alpha = shown() }.drawBehind {
+        if (shown() <= 0f) return@drawBehind
+        val under = androidx.compose.ui.graphics.lerp(G.ground, dark.value, 0.07f)
+        drawRect(Brush.horizontalGradient(0f to under.copy(alpha = 0.94f), 0.5f to under.copy(alpha = 0.88f), 0.72f to under.copy(alpha = 0.5f), 0.88f to under.copy(alpha = 0.14f), 1f to Color.Transparent))
+    })
 }
 
 /**
@@ -793,7 +822,16 @@ fun RowsPage(
         androidx.compose.runtime.withFrameNanos { }
         cardFocus[next]?.focusSoon() ?: playFocus.focusSoon()
     }
-    val deepInRow = (focusAt?.second ?: 0) > 0 && focusKey != null
+    // Which card has focus changes with every press. What the page as a whole asks of it changes seldom, so it is worked out
+    // aside: read here, each press built the page and every tile in view anew before the next card lit up.
+    val deepInRow by remember(pageKey) { derivedStateOf { (focusAt?.second ?: 0) > 0 && focusKey != null } }
+    val stripRestore by remember(pageKey) { derivedStateOf { focusKey?.takeIf { restorePending && it.startsWith(STRIP_KEY) }?.removePrefix(STRIP_KEY) } }
+    val stripsNow by androidx.compose.runtime.rememberUpdatedState(midStrips)
+    // One listener for each strip, the same from press to press: a new one each time would draw all its tiles again.
+    val stripCalls = remember(pageKey) { HashMap<String, (String) -> Unit>() }
+    fun stripCall(m: MidStrip): (String) -> Unit = stripCalls.getOrPut(m.key) {
+        { name -> restorePending = false; focused = null; tile = stripsNow.firstOrNull { it.key == m.key }?.leads?.invoke(name); focusKey = STRIP_KEY + name; focusAt = null }
+    }
     BackHandler(enabled = !nav.settling && (!atTop || deepInRow) && menu == null && FocusTrail.panels == 0) {
         val at = focusAt
         val row = at?.let { a -> rows.firstOrNull { it.id == a.first } }
@@ -858,20 +896,18 @@ fun RowsPage(
                     // A strip's tiles pin to the left edge as cards do: under the rows' own rule a long strip slides its first tile under the rail.
                     if (strip != null) item(key = "strip") {
                         CompositionLocalProvider(LocalBringIntoViewSpec provides pivotCards) {
-                            strip(focusKey?.takeIf { restorePending && it.startsWith(STRIP_KEY) }?.removePrefix(STRIP_KEY)) { name ->
+                            strip(stripRestore) { name ->
                                 restorePending = false; focused = null; tile = null; focusKey = STRIP_KEY + name; focusAt = null
                             }
                         }
                     }
-                    fun stripCall(m: MidStrip): (String) -> Unit = { name -> restorePending = false; focused = null; tile = m.leads(name); focusKey = STRIP_KEY + name; focusAt = null }
-                    val stripRestore = focusKey?.takeIf { restorePending && it.startsWith(STRIP_KEY) }?.removePrefix(STRIP_KEY)
                     rows.forEachIndexed { rowAt, s ->
                         // A strip set after more rows than the page has closes the page.
                         midStrips.filter { it.after.coerceAtMost(rows.size) == rowAt && rowAt > 0 }.forEach { m -> item(key = "strip:${m.key}") { CompositionLocalProvider(LocalBringIntoViewSpec provides pivotCards) { m.content(stripRestore, stripCall(m)) } } }
                         item(key = "row:${s.id}") {
                             val top = isTopTen(s)
                             Column(Modifier.padding(bottom = if (top) 12.dp else 16.dp)) {
-                                val here = focusKey?.takeIf { it.startsWith("${s.id}|") }?.let { k -> s.items.indexOfFirst { "${s.id}|${it.id}" == k } }?.takeIf { it >= 0 }
+                                val here by remember(s, pageKey) { derivedStateOf { focusKey?.takeIf { it.startsWith("${s.id}|") }?.let { k -> s.items.indexOfFirst { "${s.id}|${it.id}" == k } }?.takeIf { it >= 0 } } }
                                 val all = more[s.id]
                                 RowHeading(s.title, position = here, count = all?.first?.count ?: s.items.size.takeIf { it > 0 } ?: s.collections.size)
                                 if (s.items.isEmpty()) CompositionLocalProvider(LocalBringIntoViewSpec provides pivotCards) {
@@ -1185,7 +1221,7 @@ private fun HomeTab() {
 @Composable
 fun WordDoor(text: String, modifier: Modifier = Modifier, on: Boolean = false, fr: FocusRequester? = null, spoken: String? = null, trail: (@Composable (Color) -> Unit)? = null, onClick: () -> Unit) {
     Focusable(onClick, modifier, shape = CircleShape, scale = 1.04f, ring = false, focusRequester = fr, label = spoken ?: text) { f ->
-        Row(Modifier.background(app.aurora.tv.ui.components.turning(if (f) G.focus else Color.Transparent).value).height(34.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.turned(if (f) G.focus else Color.Transparent).height(34.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             val c = when { f -> G.onFocus; on -> inkHere(); else -> inkDimHere() }
             T(text, if (on) Type.label else Type.meta, color = c, maxLines = 1, shadow = !f && (LocalOnArt.current || !app.aurora.tv.ui.theme.Look.now.spec.light))
             trail?.invoke(c)
@@ -1601,7 +1637,7 @@ internal fun LetterRail(letters: List<Letter>, current: String?, enter: FocusReq
             val on = l.letter == current
             Focusable({ onPick(l) }, Modifier.size(32.dp, 26.dp), shape = RoundedCornerShape(G.rSmall), scale = 1.15f, ring = false,
                 label = "Jump to ${if (l.letter == "#") "numbers and symbols" else l.letter}, ${titlesLabel(l.count)}") { f ->
-                Box(Modifier.fillMaxSize().background(app.aurora.tv.ui.components.turning(if (f) G.focus else Color.Transparent).value), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxSize().turned(if (f) G.focus else Color.Transparent), contentAlignment = Alignment.Center) {
                     T(l.letter, Type.label, color = when { f -> G.onFocus; on -> G.ink; else -> G.inkDim }, weight = if (on) FontWeight.Bold else null)
                 }
             }

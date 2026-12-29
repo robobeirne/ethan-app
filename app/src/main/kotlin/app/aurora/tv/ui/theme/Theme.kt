@@ -263,6 +263,8 @@ fun T(
     size: TextUnit = TextUnit.Unspecified,
     weight: FontWeight? = null,
     shadow: Boolean = false,
+    /** A colour on its way to another one, in place of [color]: read only as the words are drawn. */
+    ink: androidx.compose.runtime.State<Color>? = null,
 ) {
     BasicText(
         text = text,
@@ -279,5 +281,6 @@ fun T(
         ),
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
+        color = ink?.let { i -> androidx.compose.ui.graphics.ColorProducer { i.value } },
     )
 }

@@ -379,7 +379,11 @@ internal fun CodeSteps(way: CodeWay, others: @Composable (first: FocusRequester)
                     PillButton("Try again", Icons.restart, onClick = way::again, focusRequester = again)
                 }
                 // The place of the code is kept, so the buttons under it never move.
-                c == null -> Box(Modifier.height(168.dp), contentAlignment = Alignment.CenterStart) { Row(verticalAlignment = Alignment.CenterVertically) { Spinner(24.dp); Gap(w = 12.dp); T("Asking for a code…", Type.meta) } }
+                c == null -> Column(Modifier.height(168.dp), verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) { Spinner(24.dp); Gap(w = 12.dp); T("Asking for a code…", Type.meta) }
+                    // Why the last code led nowhere stands here from the start, not only once the next one has come.
+                    if (way.status != WAITING) T(way.status, Type.meta, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = G.inkDim, maxLines = 3)
+                }
                 else -> {
                     T("1. Go to", Type.meta)
                     T(c.verificationUri.removePrefix("http://").removePrefix("https://"), Type.title, maxLines = 2)
