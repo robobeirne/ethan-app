@@ -1,7 +1,7 @@
 name: Presses
 
 # How soon the Fire TV app answers the remote, one version against another, on one Android TV emulator (Android 9, the
-# version under Fire OS 7). The same presses go to every version in turn, twice round. An emulator is no Fire TV:
+# version under Fire OS 7). The same presses go to every version in turn, three times round. An emulator is no Fire TV:
 # read the versions against each other, never the numbers alone.
 on:
   workflow_dispatch:
@@ -74,7 +74,7 @@ jobs:
   measure:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

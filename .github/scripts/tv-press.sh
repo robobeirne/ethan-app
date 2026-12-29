@@ -21,9 +21,16 @@ done
 S
 adb push "$out/run.sh" /data/local/tmp/run.sh >/dev/null
 UP=19 DOWN=20 LEFT=21 RIGHT=22 OK=23
+# The emulator has no graphics chip: a full HD frame takes it 180 ms, so nothing which happens on every frame shows. A
+# third of the size in each direction, the same page in dp, draws fast enough for the app's own work to count.
+adb shell wm size 640x360; adb shell wm density 107
+# No network: an older build must not open its update panel over the page.
+adb shell svc wifi disable; adb shell svc data disable
+sleep 5
+
 along="$RIGHT $RIGHT $RIGHT $RIGHT $RIGHT $LEFT $LEFT $LEFT $LEFT $LEFT"
 
-for round in 1 2; do
+for round in 1 2 3; do
   for apk in "$@"; do
     name="$(basename "$apk" .apk)"; pkg="$("$aapt2" dump packagename "$apk")"
     echo "== $name, round $round"
@@ -35,7 +42,8 @@ for round in 1 2; do
     open; shot "$name-$round-1-home"
     run() { local part="$1"; shift; adb shell sh /data/local/tmp/run.sh "$pkg" /data/local/tmp/f.txt "$@"; adb pull /data/local/tmp/f.txt "$out/$name.$round.$part.txt" >/dev/null; shot "$name-$round-$part"; }
     # shellcheck disable=SC2086
-    { run buttons $RIGHT $RIGHT $LEFT $LEFT $RIGHT $RIGHT $LEFT $LEFT
+    { run menu $LEFT $RIGHT $LEFT $RIGHT $LEFT $RIGHT $LEFT $RIGHT
+      run buttons $RIGHT $RIGHT $LEFT $LEFT $RIGHT $RIGHT $LEFT $LEFT
       run down $DOWN $DOWN $DOWN $UP $UP $DOWN $DOWN $UP $UP
       run row $along $along; }
     open -e title m0; shot "$name-$round-2-film"
