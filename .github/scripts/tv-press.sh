@@ -31,13 +31,17 @@ sleep 5
 along="$RIGHT $RIGHT $RIGHT $RIGHT $RIGHT $LEFT $LEFT $LEFT $LEFT $LEFT"
 
 for round in 1 2 3; do
-  for apk in "$@"; do
-    name="$(basename "$apk" .apk)"; pkg="$("$aapt2" dump packagename "$apk")"
+  # The second version once more as it stands right after an install, before the system has compiled any of it.
+  for apk in "$@" "fresh:$2"; do
+    fresh=; case "$apk" in fresh:*) fresh=-fresh; apk="${apk#fresh:}";; esac
+    name="$(basename "$apk" .apk)$fresh"; pkg="$("$aapt2" dump packagename "$apk")"
     echo "== $name, round $round"
     adb uninstall "$pkg" >/dev/null 2>&1
-    adb install "$apk" >/dev/null || { echo "FAILED: install $name"; exit 1; }
+    # An install which hangs is tried again: one of them once held this job up until its time was over.
+    for try in 1 2 3; do timeout 120 adb install -r "$apk" >/dev/null && break; [ $try = 3 ] && { echo "FAILED: install $name"; exit 1; }; adb reconnect; adb wait-for-device; done
     # Every version compiled in full: this compares the code, not how far the system got with it.
-    adb shell cmd package compile -m speed -f "$pkg"
+    if [ -n "$fresh" ]; then adb shell cmd package compile --reset "$pkg"; else adb shell cmd package compile -m speed -f "$pkg"; fi
+    adb shell dumpsys package dexopt | grep -F -A2 "[$pkg]" | tail -1
     open() { adb shell am force-stop "$pkg"; adb shell am start -W -n "$pkg/app.aurora.tv.PlayProbe" "$@" | grep -E "Error|TotalTime"; sleep 12; }
     open; shot "$name-$round-1-home"
     run() { local part="$1"; shift; adb shell sh /data/local/tmp/run.sh "$pkg" /data/local/tmp/f.txt "$@"; adb pull /data/local/tmp/f.txt "$out/$name.$round.$part.txt" >/dev/null; shot "$name-$round-$part"; }
