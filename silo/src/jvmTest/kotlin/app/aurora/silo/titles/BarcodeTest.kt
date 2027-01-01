@@ -67,7 +67,7 @@ class BarcodeTest {
         assertEquals(8, BarcodeMaker.shrink(trick(100, width = 480, height = 270)))
     }
 
-    @Test fun aSheetReadAtAnotherSizeThanAskedStillFindsItsTiles() = runBlocking {
+    @Test fun aSheetReadAtADifferentSizeStillFindsItsTiles() = runBlocking {
         val t = trick(300)
         // The decoder was asked for an eighth and gave a quarter: tiles are found by proportion.
         val code = BarcodeMaker.make(t) { s, _ -> sheet(t, s.index, 4) }!!
