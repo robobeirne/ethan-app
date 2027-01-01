@@ -237,7 +237,7 @@ class MdbList(private val transport: SiloTransport, private val shelf: ScoreShel
                 val at = parts.getOrNull(1)?.toLongOrNull() ?: return@forEach
                 lines++
                 m.remove(parts[0])
-                m[parts[0]] = Kept(at, parts.drop(2).mapNotNull { p -> ScoreSource.of(p.substringBefore('='))?.rating(p.substringAfter('=').toDoubleOrNull() ?: 0.0) })
+                m[parts[0]] = Kept(at, parts.drop(2).mapNotNull { p -> ScoreSource.of(p.substringBefore('='))?.rating(p.substringAfter('=').substringBefore(':').toDoubleOrNull() ?: 0.0)?.copy(votes = p.substringAfter(':', "").toLongOrNull()) })
             }
             val now = nowMs()
             m.entries.filter { !it.value.good(now) }.map { it.key }.forEach(m::remove)
@@ -250,7 +250,7 @@ class MdbList(private val transport: SiloTransport, private val shelf: ScoreShel
     private fun Kept.good(now: Long) = now - at in 0 until if (ratings.isEmpty()) DAY_S * 1000 else KEEP_MS
     private suspend fun fresh(at: String): Kept? = open()[at]?.takeIf { it.good(nowMs()) }
 
-    private fun Map<String, Kept>.lines() = entries.joinToString("") { (key, v) -> (listOf(key, v.at.toString()) + v.ratings.map { "${it.source}=${it.score}" }).joinToString("|", postfix = "\n") }
+    private fun Map<String, Kept>.lines() = entries.joinToString("") { (key, v) -> (listOf(key, v.at.toString()) + v.ratings.map { "${it.source}=${it.score}" + (it.votes?.let { n -> ":$n" } ?: "") }).joinToString("|", postfix = "\n") }
 
     private suspend fun keep(new: Map<String, Kept>) = lock.withLock {
         val m = open()
@@ -290,7 +290,7 @@ class MdbList(private val transport: SiloTransport, private val shelf: ScoreShel
             // The source's own figure is the exact one. Where the two disagree it was on another scale, and "score" is right.
             val own = value?.let { it / s.top * 100 }?.takeIf { it <= 100 }
             val hundred = if (own != null && (score == null || abs(own - score) <= NEAR)) own else score ?: value?.let { if (it <= 10) it * 10 else it }
-            hundred?.let(s::rating)
+            hundred?.let(s::rating)?.copy(votes = r.number("votes")?.toLong()?.takeIf { it > 0 })
         }.distinctBy { it.source }
 
         private const val NEAR = 3.0
