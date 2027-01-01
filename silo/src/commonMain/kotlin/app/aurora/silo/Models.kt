@@ -300,6 +300,8 @@ data class HistoryWatch(
     @SerialName("watched_at") val watchedAt: String,
     @SerialName("duration_seconds") val durationSeconds: Double = 0.0,
     val completed: Boolean = false,
+    /** How Silo came by it: playback, manual (marked as watched by hand), import or legacy. */
+    val source: String? = null,
 )
 
 /** One marked range in a file: a cold-open recap, one of two intros, the end credits. */
