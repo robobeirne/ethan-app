@@ -126,8 +126,12 @@ abstract class WalkBase {
         rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Details"))
         waitFor("Genres")
         rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("Cast and crew"))
-        rule.waitUntilAtLeastOneExists(hasClickAction() and hasContentDescription(" as ", substring = true), 10_000)
-        rule.onAllNodes(hasClickAction() and hasContentDescription(" as ", substring = true)).onFirst().performClick()
+        // A cast face on the page. The list also prepares the top of the page above the screen, which holds the same people
+        // and "Mark as watched": neither is laid out, and a finger cannot reach them.
+        val face = hasClickAction() and hasContentDescription(" as ", substring = true) and
+            androidx.compose.ui.test.SemanticsMatcher("is laid out") { it.boundsInRoot.width > 0f && it.boundsInRoot.height > 0f }
+        rule.waitUntilAtLeastOneExists(face, 10_000)
+        rule.onAllNodes(face).onFirst().performClick()
         waitFor("On your server")
         waitFor("Born")
     }

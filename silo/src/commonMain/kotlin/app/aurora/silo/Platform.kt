@@ -72,8 +72,11 @@ class SharedMap<K, V>(private val limit: Int = Int.MAX_VALUE) {
     }
 }
 
+/** The day a test wants it to be. Nothing in the app sets it: pages that follow the calendar read [today]. */
+object Day { var set: kotlinx.datetime.LocalDate? = null }
+
 /** Today's date on this device's clock and time zone. */
-fun today(): kotlinx.datetime.LocalDate =
+fun today(): kotlinx.datetime.LocalDate = Day.set ?:
     Clock.System.now().toLocalDateTime(kotlinx.datetime.TimeZoneContext.System.currentTimeZone()).date
 
 /** Short English month names, January first. */

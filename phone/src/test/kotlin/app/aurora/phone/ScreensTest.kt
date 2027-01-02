@@ -29,6 +29,9 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 abstract class ScreensBase(private val device: String) {
+    // The demo library's history is written in December 2026: the year's pages are pictured on a day of that month.
+    @org.junit.Before fun day() { app.aurora.silo.Day.set = kotlinx.datetime.LocalDate(2026, 12, 9) }
+    @org.junit.After fun realDay() { app.aurora.silo.Day.set = null }
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
     // The Lounge keeps tonight's knockout while the app runs: each test starts a fresh night.
@@ -159,7 +162,9 @@ abstract class ScreensBase(private val device: String) {
         further()
         snap("19-title-details")
         scrollTo("Cast and crew")
-        rule.onAllNodes(androidx.compose.ui.test.hasClickAction() and androidx.compose.ui.test.hasContentDescription(" as ", substring = true)).onFirst().performClick()
+        // A cast face on the page. The list also prepares the top of the page above the screen, which holds the same people: that strip is not laid out.
+        val onThePage = androidx.compose.ui.test.SemanticsMatcher("is laid out") { it.boundsInRoot.width > 0f && it.boundsInRoot.height > 0f }
+        rule.onAllNodes(androidx.compose.ui.test.hasClickAction() and androidx.compose.ui.test.hasContentDescription(" as Jonah", substring = true) and onThePage).onFirst().performClick()
         waitFor("On your server")
         rule.mainClock.advanceTimeBy(1_000)
         snap("20-person")
@@ -179,7 +184,7 @@ abstract class ScreensBase(private val device: String) {
         rule.mainClock.advanceTimeBy(1_000)
         snap("23-badges")
         rule.onNode(androidx.compose.ui.test.hasContentDescription("Back")).performClick()
-        rule.onNode(androidx.compose.ui.test.hasContentDescription("Your " + java.time.LocalDate.now().year + ".", substring = true)).reach().performClick()
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("Your " + app.aurora.silo.today().year + ".", substring = true)).reach().performClick()
         rule.waitUntilAtLeastOneExists(androidx.compose.ui.test.hasText("Next"), 10_000)
         rule.mainClock.advanceTimeBy(1_000)
         snap("24-your-year")

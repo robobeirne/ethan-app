@@ -41,8 +41,9 @@ import org.robolectric.annotation.GraphicsMode
 abstract class RoundFiveBase(protected val device: String) {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
-    @Before fun fresh() = clearTheTable()
-    @After fun away() = clearTheTable()
+    // The demo library's history is written in December 2026: the year's pages are read on a day of that month.
+    @Before fun fresh() { app.aurora.silo.Day.set = kotlinx.datetime.LocalDate(2026, 12, 9); clearTheTable() }
+    @After fun away() { clearTheTable(); app.aurora.silo.Day.set = null }
 
     protected fun words(t: String) = hasText(t, substring = true) or hasContentDescription(t, substring = true)
     protected fun shows(m: SemanticsMatcher) = rule.onAllNodes(m).fetchSemanticsNodes().isNotEmpty()
@@ -107,7 +108,7 @@ abstract class RoundFiveBase(protected val device: String) {
 
     @Test fun theYearOpensOnItsFilms() {
         into(); lounge("Your 20"); waitFor("so far"); snap("year")
-        val year = java.time.LocalDate.now().year.toString()
+        val year = app.aurora.silo.today().year.toString()
         assertTrue("the year stands once", rule.onAllNodes(hasText(year)).fetchSemanticsNodes().size <= 1)
         tap("Next"); waitFor("watched"); snap("year-numbers")
     }
