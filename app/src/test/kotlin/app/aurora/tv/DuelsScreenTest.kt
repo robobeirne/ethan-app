@@ -14,6 +14,9 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performSemanticsAction
 
 /** Poster Duels and "Your top 50", driven with the remote against the demo library. */
 class DuelsScreenTest : ScreensBase() {
@@ -130,5 +133,19 @@ class DuelsScreenTest : ScreensBase() {
         assertTrue(focusedLabel(), focusedLabel().contains("Series in Poster Duels"))
         assertFalse(graph.settings.duelSeries)
         snap("058-duels-setting")
+    }
+
+    /** "Find a setting" finds the switch by the words a person types for it. */
+    @Test fun findASettingFindsTheSwitch() {
+        show(Route.SettingsPage(app.aurora.tv.ui.screens.FIND_SETTING)); settle(1500)
+        "duels".forEach { c ->
+            val k = androidx.compose.ui.test.SemanticsMatcher("the key $c") { n ->
+                (n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription) ?: n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.map { it.text })?.any { it.equals(c.toString(), true) } == true
+            }
+            rule.onAllNodes(k and androidx.compose.ui.test.hasClickAction()).onFirst().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); rule.waitForIdle()
+        }
+        settle(900)
+        assertTrue(has("Series in Poster Duels"))
+        snap("058-duels-setting-found")
     }
 }

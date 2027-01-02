@@ -105,7 +105,7 @@ class CinemaNightTest {
 
     // ---- The Lounge
 
-    @Test fun theLoungeHoldsTwelveTilesInDecember() {
+    @Test fun theLoungeHoldsFifteenTilesInDecember() {
         show(Route.Main(Tab.Lounge)); settle(2000)
         val first = read { graph.lounge.channels() }.first()
         assertTrue("the channels door says what is on", has("On now: ${graph.lounge.tune(first)!!.now.item.title}"))
@@ -116,9 +116,9 @@ class CinemaNightTest {
         assertEquals("and under that today’s door", "Advent Calendar", step(Key.DirectionDown))
         step(Key.DirectionDown); keys(List(4) { Key.DirectionLeft })
         met += focusedLabel().substringBefore('.')
-        repeat(9) { step(Key.DirectionRight) }
-        listOf("Directors", "Actors", "Movie Night", "Quiz Night", "Blind Ticket", "Time Machine", "Your 2026", "Badges", "Can’t Decide?").forEach { assertTrue("no $it door: $met", it in met) }
-        assertEquals("twelve doors in December: $met", 12, met.size)
+        repeat(12) { step(Key.DirectionRight) }
+        listOf("Directors", "Actors", "Movie Night", "Quiz Night", "Blind Ticket", "Time Machine", "Your 2026", "Badges", "Can’t Decide?", "Cinema Passport", "Seen It?", "Poster Duels").forEach { assertTrue("no $it door: $met", it in met) }
+        assertEquals("fifteen doors in December: $met", 15, met.size)
     }
 
     // ---- Channels

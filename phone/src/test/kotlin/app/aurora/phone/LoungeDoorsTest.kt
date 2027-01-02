@@ -2,6 +2,8 @@ package app.aurora.phone
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.click
@@ -76,6 +78,25 @@ abstract class LoungeDoorsBase(protected val device: String) {
     protected fun into() { waitFor("Try the demo library"); tap("Try the demo library"); waitFor("Alex"); tap("Alex"); waitFor("Continue watching") }
     /** Opens a page as a link does. */
     protected fun open(p: Page) { val put = TitleAsked::class.java.methods.first { it.name.startsWith("setPage") }; rule.runOnUiThread { put.invoke(TitleAsked, p) }; rule.waitForIdle() }
+    /** Every thing to tap on the screen has words for a screen reader and is 48 dp each way, as TouchLabelsTest asks of the main pages. */
+    protected fun labelled(screen: String) {
+        settle(1_000)
+        val density = rule.density.density
+        val window = rule.onAllNodes(isRoot()).onFirst().fetchSemanticsNode().boundsInWindow
+        val findings = ArrayList<String>(); var looked = 0
+        rule.onAllNodes(hasClickAction()).fetchSemanticsNodes().forEach { n ->
+            val box = n.boundsInWindow
+            if (box.width <= 0f || box.height <= 0f || !box.overlaps(window)) return@forEach
+            looked++
+            val name = listOfNotNull(n.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" "), n.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }).filter { it.isNotBlank() }.joinToString(" ").ifBlank { null }
+            if (name == null) findings += "$screen: nothing to read out at ${box.left.toInt()},${box.top.toInt()}"
+            val touch = n.touchBoundsInRoot
+            val whole = box.left >= 0 && box.top >= 0 && box.right <= window.right && box.bottom <= window.bottom
+            if (whole && (touch.width / density < 47.5f || touch.height / density < 47.5f)) findings += "$screen: \"${name ?: "?"}\" is ${(touch.width / density).toInt()}x${(touch.height / density).toInt()} dp, under 48"
+        }
+        assertTrue("$screen: only $looked things to tap", looked >= 3)
+        assertEquals(emptyList<String>(), findings)
+    }
     protected fun until(what: String, test: () -> Boolean) = rule.orPicture(this) { try { rule.waitUntil(10_000) { rule.waitForIdle(); test() } } catch (e: Throwable) { throw AssertionError(what, e) } }
 }
 
@@ -98,7 +119,7 @@ abstract class PassportPageBase(device: String) : LoungeDoorsBase(device) {
         into(); open(Page.Lounge("passport")); waitFor(book.headline)
         assertTrue(shows("Map of the world with your countries lit"))
         for (c in listOf("The world", "Europe", "Asia", "South America")) assertTrue("no chip for $c", shows(hasText(c) and hasClickAction()))
-        snap("passport-world")
+        snap("passport-world"); labelled("passport")
         tap(hasText("Europe")); settle(900)
         snap("passport-europe")
         // The stamps, continent by continent, each with what earned it.
@@ -168,7 +189,7 @@ abstract class SeenItPageBase(device: String) : LoungeDoorsBase(device) {
         val second = top(); assertNotEquals(first.id, second.id)
         assertTrue(shows("Undo: Seen it, ${first.title}"))
         assertFalse("the last answer waits, so it can be taken back", item(first.id).played)
-        snap("seen-undo")
+        snap("seen-undo"); labelled("seen it")
         tap("Save to My List"); waitFor("Card 3 of ")
         val third = top()
         until("the answer before the last reaches Silo") { item(first.id).played }
@@ -275,7 +296,7 @@ abstract class DuelsPageBase(device: String) : LoungeDoorsBase(device) {
         tap(pick); waitFor("20 duels so far.")
         waitFor("Number 1. ")
         assertTrue(shows(hasText("Your top 50")))
-        snap("duels-twenty")
+        snap("duels-twenty"); labelled("duels")
         val first = hasContentDescription("Number 1. ", substring = true)
         rule.reach(rule.onAllNodes(first).onFirst()); snap("duels-top")
         val best = ladder().top(runBlocking { Ladder.pool(demo, false) }).first()
