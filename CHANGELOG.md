@@ -43,6 +43,8 @@ The Lounge
 
 Changed
 - The Year review, the badges and the count on the Lounge door no longer count titles marked as watched by hand. They count what was played.
+- Television: the Lounge's row of doors is long now. The door in focus stands whole inside the page's margins, and the doors gone by fade out before the side rail.
+- Television: the Home rows page says that On this day keeps its place on the TV, since the server does not store this row.
 
 Not in this release
 - iPhone and iPad: no Listen, no Find a line, no ticks for moments on the time bar, no way-back chip, no film barcode.
