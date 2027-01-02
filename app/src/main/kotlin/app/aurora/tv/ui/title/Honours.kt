@@ -137,10 +137,7 @@ internal fun HonourFacts(item: Item, more: MoreScores) {
     val verdict = remember(item, more.ratings, graph.settings.titleVerdict, graph.settings.showScores, graph.kids) { verdictOf(graph, item, more.ratings) }
     val laurel = rememberLaurel(item)
     if (verdict != null) Said("Verdict", "${verdict.label}. ${verdict.why}")
-    if (laurel != null) Said("Academy Awards", buildString {
-        if (laurel.wins > 0) append("Won ${laurel.wins}: " + laurel.wonNames.joinToString(", ").ifEmpty { "a prize of its year" } + ".")
-        if (laurel.lost.isNotEmpty()) { if (isNotEmpty()) append('\n'); append("Nominated${if (laurel.wins > 0) " as well" else ""} for ${laurel.lost.length}: " + laurel.lostNames.joinToString(", ").ifEmpty { "a prize of its year" } + ".") }
-    })
+    if (laurel != null) Said("Academy Awards", Laurels.told(laurel))
 }
 
 @Composable

@@ -96,6 +96,27 @@ object Laurels {
     /** Reads the table now. Call it off the main thread, before the first title page asks. */
     fun warm() { lines.size }
 
+    /** The year of the newest ceremony. Since the sixth, in 1934, there has been one each year. */
+    val newestYear: Int get() = 1928 + newest
+
+    /** Under a poster on one of the two rows: what the film did. */
+    fun caption(row: String, item: Item): String? = of(item)?.let { l ->
+        when {
+            row == NOMINEES -> if (l.bestPicture) "Won Best Picture" else "Nominated"
+            l.wins == l.nominations -> "Won ${l.wins}"
+            else -> "Won ${l.wins} of ${l.nominations}"
+        }
+    }
+
+    /** A film's prizes in full, for the facts of its page: what it won, then what it was only nominated for. */
+    fun told(l: Laurel): String = buildString {
+        if (l.wins > 0) append("Won ${l.wins}: " + l.wonNames.joinToString(", ").ifEmpty { "a prize of its year" } + ".")
+        if (l.lost.isNotEmpty()) {
+            if (isNotEmpty()) append('\n')
+            append("Nominated${if (l.wins > 0) " as well" else ""} for ${l.lost.length}: " + l.lostNames.joinToString(", ").ifEmpty { "a prize of its year" } + ".")
+        }
+    }
+
     /** The page name of one of the two rows. */
     fun title(row: String): String = if (row == NOMINEES) NOMINEES_TITLE else WINNERS_TITLE
 

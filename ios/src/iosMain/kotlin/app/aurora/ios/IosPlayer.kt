@@ -831,8 +831,14 @@ class IosPlayer(private val env: IosEnv) {
     }
 
     private fun people() {
-        val cast = started?.watch?.cast?.take(12) ?: return
-        sheet("Who is in it", cast.joinToString("\n") { if (it.character.isBlank()) it.name else "${it.name} as ${it.character}" }, emptyList())
+        val st = started ?: return
+        val cast = st.watch.cast.take(12)
+        fun list(seen: Map<String, String>) = sheet("Who is in it", cast.joinToString("\n") { (if (it.character.isBlank()) it.name else "${it.name} as ${it.character}") + (seen[it.personId]?.let { s -> ". $s" } ?: "") }, emptyList())
+        // A title kept on this device may play with no server in reach: its people are listed at once.
+        if (local != null) { list(emptyMap()); return }
+        env.scope.launch {
+            list(app.aurora.touch.title.seenLines(cast, st.watch) { id -> env.catalog.query(app.aurora.silo.CatalogQuery(personId = id, sort = "release_date", limit = 60, skipTotal = true)).items })
+        }
     }
 
     private fun sleepLeft(): String? = sleepTick?.let { if (it == END) "at the end" else SleepTimer.label((it - ticks) * TICK_MS) }

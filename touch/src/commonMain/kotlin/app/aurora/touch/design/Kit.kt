@@ -304,6 +304,7 @@ fun spokenTitle(item: Item, rank: Int?): String = buildList {
     item.year?.let { add(it.toString()) }
     if (rank != null) add("Number $rank in the Top 10")
     if (!app.aurora.touch.KidsMode.on) calloutOf(item)?.let { add(it.short) }
+    app.aurora.touch.title.ribbonSaid(item)?.let { if (it !in this) add(it) }
     app.aurora.touch.Changed.left(item)?.let { add(if (it == 1) "1 episode left" else "$it episodes left") }
     val p = app.aurora.touch.Changed.progress(item)
     if (p != null) add("${(p * 100).toInt()}% watched") else if (done) add("Watched")

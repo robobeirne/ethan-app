@@ -173,6 +173,7 @@ private fun roadSize(width: Int, count: Int): RoadSize {
  */
 @Composable
 fun SagaScreen(id: String, width: Int) {
+    if (app.aurora.touch.title.isLaurels(id)) { app.aurora.touch.title.LaurelsScreen(id, width); return }
     val env = LocalEnv.current
     val nav = LocalNav.current
     val saga = remember(id, env.demo) { env.catalog.roadOf(id) }

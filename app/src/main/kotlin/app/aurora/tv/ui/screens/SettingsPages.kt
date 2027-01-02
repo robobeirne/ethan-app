@@ -685,7 +685,7 @@ internal fun SettingsPageContent(
                 })
                 add(local("ages", "Ages in the cast", "Under each name in Cast & Crew: how old they were here, and now. Paused, the cast also says what else of theirs you have watched.", onOff, b(s.castAges)) { s.castAges = it == "on" })
                 add(local("verdict", "Verdict on title pages", "One word a title has earned from its scores, such as Acclaimed or Cult classic. Most titles have none.", onOff, b(s.titleVerdict)) { s.titleVerdict = it == "on" })
-                add(local("awards", "Awards on title pages", "Oscar wins and nominations of a film, and a laurel on the people who won for it. From a list kept in the app, up to the ceremony of March 2026.", onOff, b(s.titleAwards)) { s.titleAwards = it == "on" })
+                add(local("awards", "Awards on title pages", "Oscar wins and nominations of a film, and a laurel on the people who won for it. From a list kept in the app, up to the ceremony of ${app.aurora.silo.discover.Laurels.newestYear}.", onOff, b(s.titleAwards)) { s.titleAwards = it == "on" })
                 add(local("plots", "Hide film plots until watched", "Keeps the plot of a film you have not seen off its page and the billboard. Press OK on the hidden plot to read it.", onOff, b(s.hideFilmPlots)) { s.hideFilmPlots = it == "on" })
                 add(SRow.Pick(Choice("advice", "Show age advice", "Common Sense Media’s age, or MDBList’s, next to the rating. Advice from parents and critics, not a certificate.",
                     onOff, b(f.showAdvisoryAge)) { graph.setAdvisory(it == "on") }))

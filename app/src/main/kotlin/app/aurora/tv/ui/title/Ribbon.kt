@@ -29,11 +29,11 @@ import app.aurora.tv.ui.theme.G
 import app.aurora.tv.ui.theme.Type
 
 /**
- * The ribbon of a series card: "New episode", "Returns 12 Jan", "Ended". Null for a film, and with Ribbons on posters off.
+ * The ribbon of a series card: "New episode", "Returns 12 Jan", "Ended". Null for a film, with Ribbons on posters off, and in Kids mode: for a child nothing is news.
  * The answer is kept by the card's id, so a card built again for a press of the remote only looks it up.
  */
 internal fun ribbonOf(graph: Graph, item: Item): Ribbon? {
-    if (!item.isSeries || !graph.settings.posterRibbons) return null
+    if (!item.isSeries || !graph.settings.posterRibbons || graph.kids) return null
     TitleBook.wake(graph)
     TitleBook.turn.intValue
     return TitleBook.ribbons.of(item, TitleBook.day())
@@ -80,7 +80,7 @@ private class RibbonNode(private var ribbon: Ribbon, private var top: Boolean, p
         if (room < 24.dp.toPx()) return
         val key = listOf(ribbon.text, style, density, fontScale, room)
         val laid = words?.takeIf { wordsFor == key } ?: run {
-            val m = measurer ?: TextMeasurer(currentValueOf(LocalFontFamilyResolver), this, layoutDirection).also { measurer = it }
+            val m = measurer ?: TextMeasurer(currentValueOf(LocalFontFamilyResolver), androidx.compose.ui.text.intl.LocaleList.current, this, layoutDirection).also { measurer = it }
             m.measure(ribbon.text, style.copy(color = Color.White, fontWeight = FontWeight.SemiBold), overflow = TextOverflow.Ellipsis, maxLines = 1, constraints = Constraints(maxWidth = room))
                 .also { words = it; wordsFor = key }
         }

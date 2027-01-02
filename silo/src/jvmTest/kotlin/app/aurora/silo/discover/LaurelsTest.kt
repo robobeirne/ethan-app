@@ -121,6 +121,19 @@ class LaurelsTest {
         assertTrue(Laurels.rows(demo).first().items.isEmpty())
     }
 
+    @Test fun aPosterSaysWhatTheFilmDidAndThePageSaysItInFull() {
+        val titanic = Item("2", "movie", "Titanic", year = 1997, imdbId = "tt0120338")
+        assertEquals("Won 11 of 14", Laurels.caption(Laurels.WINNERS, titanic))
+        assertEquals("Won Best Picture", Laurels.caption(Laurels.NOMINEES, titanic))
+        assertEquals("Won 11", Laurels.caption(Laurels.WINNERS, Item("3", "movie", "The Return of the King", year = 2003, imdbId = "tt0167260")))
+        assertEquals("Nominated", Laurels.caption(Laurels.NOMINEES, Item("4", "movie", "The Shawshank Redemption", year = 1994, imdbId = "tt0111161")))
+        assertNull(Laurels.caption(Laurels.WINNERS, Item("5", "movie", "Nobody Knows This One", year = 2001, imdbId = "tt0000001")))
+        assertEquals("Won 1: Best Actress.\nNominated as well for 2: " + Laurels.names("Pw").joinToString(", ") + ".", Laurels.told(Laurel("tt1", "A", "Pw", emptyMap())))
+        assertEquals("Nominated for 1: Best Cinematography.", Laurels.told(Laurel("tt1", "", "C", emptyMap())))
+        assertEquals("Won 1: a prize of its year.", Laurels.told(Laurel("tt1", "x", "", emptyMap())))
+        assertEquals(2026, Laurels.newestYear)
+    }
+
     @Test fun aServerThatAnswersNothingIsNotAnEmptyShelf() = runBlocking {
         val deaf = object : app.aurora.silo.Catalog by DemoCatalog(0) {
             var asked = 0
