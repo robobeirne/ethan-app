@@ -68,7 +68,7 @@ internal fun PlayerModel.key(ev: androidx.compose.ui.input.key.KeyEvent): Boolea
     }
     val clear = phase == Phase.Playing && panel == Panel.None
     // A sheet gives way to a key which means something else. Work in hand (a search, a timing, a report) keeps the screen.
-    val yields = phase == Phase.Playing && panel != Panel.FindSubs && panel != Panel.SubTiming && panel != Panel.Report
+    val yields = phase == Phase.Playing && panel != Panel.FindSubs && panel != Panel.SubTiming && panel != Panel.Report && panel != Panel.Quotes
     fun sheet(p: Panel) { if (panel == p) closePanel() else { if (panel == Panel.None) overPicture = !controls && !postPlay; lookList = null; quiet = false; panel = p } }
     // On the way back to where a jump left from, the arrows go on jumping, and Down goes to the line.
     if (clear && controls && waitHeld && jumpedFrom != null) when (code) {

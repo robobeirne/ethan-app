@@ -91,7 +91,7 @@ class MomentsTest {
         assertEquals("a moment with no title is dropped", 0, Moments.decode("""[{"id":"@1","item":"","title":"A","at":1.0,"name":"n","saved":5}]""").size)
     }
 
-    @Test fun onlyAJumpOfMoreThanThirtySecondsOffersTheWayBack() {
+    @Test fun onlyAJumpPastThirtySecondsOffersTheWayBack() {
         assertNull(JumpUndo.home(null, 100.0, 130.0))
         assertEquals(100.0, JumpUndo.home(null, 100.0, 130.5)!!, 0.0)
         assertEquals(100.0, JumpUndo.home(null, 100.0, 20.0)!!, 0.0)

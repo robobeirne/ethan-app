@@ -595,13 +595,12 @@ internal class PlayerModel(
             else { seekSource(0.0); showControls() }
         }
     }
-    fun skipNow() { val m = skip?.first ?: return; skipped["${m.kind}@${m.start}"] = true; seekSource(m.end); touch() }
+    fun skipNow() { val m = skip?.first ?: return; skipped["${m.kind}@${m.start}"] = true; jumped(srcPos(), m.end); seekSource(m.end); touch() }
 
     /** The film went from [from] to [to] by hand. */
     fun jumped(from: Double, to: Double, strip: Boolean = false) {
         jumpedInStrip = strip
-        val home = jumpedFrom ?: from
-        jumpedFrom = home.takeIf { kotlin.math.abs(to - home) >= JumpBack.FAR_S }
+        jumpedFrom = app.aurora.silo.lounge.JumpUndo.home(jumpedFrom, from, to)
         jumpedAt = System.currentTimeMillis()
     }
 

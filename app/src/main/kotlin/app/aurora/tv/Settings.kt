@@ -123,6 +123,17 @@ class Settings(private val prefs: SharedPreferences) {
     var movieNights by Pref(0)
     /** A ten-minute break offered halfway through films of two and a half hours or more. */
     var intermission by Pref(false)
+    /** Moments: a place in a film saved to find again, from the player's bar. */
+    var moments by Pref(true)
+    /** Find a line: a search through what was said, in the player. */
+    var findLines by Pref(true)
+    /** This profile's saved moments, as [app.aurora.silo.lounge.Moments] writes them. They stay on this television. */
+    var momentsSaved by Pref("")
+    /** How this television reaches the lamps of its room, as [app.aurora.silo.lights.LightsSetup] writes it. One for everyone who watches here. */
+    private val lightsText = mutableStateOf(prefs.getString("house_lights", "").orEmpty())
+    var lights: String
+        get() = lightsText.value
+        set(v) { lightsText.value = v; prefs.edit().putString("house_lights", v).apply() }
     /** A note at the credits when the film holds a scene during or after them. */
     var stingerNotes by Pref(true)
     /** Subtitles for the lines just missed, after a jump back with subtitles off. */

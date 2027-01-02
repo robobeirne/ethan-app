@@ -108,7 +108,7 @@ object Quotes {
 object DemoLines {
     private val TALK = listOf(
         "We were never meant to find this place.", "Then why is the door open?", "Keep your voice down.", "I counted the steps. Forty-one.",
-        "You said that last time.", "Last time I was wrong.", "Café first. Then the harbour.", "Don't look at the window.",
+        "You said that last time.", "Last time I was wrong.", "Café first. Then the harbour.", "Don’t look at the window.",
         "Who gave you this map?", "Nobody gave it to me.", "The tide turns at nine.", "Then we have an hour.", "I have heard that song before.",
         "My mother sang it.", "Is the boat still there?", "It was there this morning.", "You should have told me.", "I am telling you now.",
         "Wait. Listen.", "It is only the wind.", "The wind does not knock.", "Hand me the lamp.", "There is a name on the wall.",

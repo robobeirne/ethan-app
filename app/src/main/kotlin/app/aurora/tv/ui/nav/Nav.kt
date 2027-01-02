@@ -106,6 +106,8 @@ sealed interface Route {
     data object Quiz : Route { override val key = "quiz" }
     data object BlindTicket : Route { override val key = "blind-ticket" }
     data object TimeMachine : Route { override val key = "time-machine" }
+    /** Every place this profile saved in a film. */
+    data object Moments : Route { override val key = "moments" }
     /** A YouTube trailer, played inside Aurora so Back comes straight back here. */
     data class Trailer(val video: String, val title: String) : Route { override val key = "trailer:$video" }
     /** Every title of one Home row, as a grid: where a row's "See all" tile goes. */
@@ -392,6 +394,7 @@ fun paneName(route: Route): String? = when (route) {
     Route.Quiz -> "Quiz"
     Route.BlindTicket -> "Blind ticket"
     Route.TimeMachine -> "Time Machine"
+    Route.Moments -> "Moments"
     is Route.Trailer -> "Trailer, " + route.title
     is Route.RowGrid -> route.title
     is Route.RowMaker -> "Make a row"

@@ -99,7 +99,7 @@ object LightRules {
     const val HUE_HELP = "Lamps go down when a film starts, come up halfway on pause and return at the credits or when you stop. " +
         "The app talks to the bridge on your home network only."
     const val PRESS = "Press the round button on your Hue bridge, then choose Pair within 30 seconds."
-    const val FIND_LEAVES = "Asks discovery.meethue.com, Philips Hue's own service, which bridges are in your home. It sees your internet address."
+    const val FIND_LEAVES = "Asks discovery.meethue.com, Philips Hue’s own service, which bridges are in your home. It sees your internet address."
 
     /** The times a picker offers, every half hour. */
     val TIMES: List<String> = List(48) { i -> "${(i / 2).toString().padStart(2, '0')}:${if (i % 2 == 0) "00" else "30"}" }

@@ -121,6 +121,7 @@ object SettingsPages {
     val all = listOf(
         SettingsPage("playback", SettingsSection.Playback, "Playback", "Quality, skipping, autoplay and the link to your server."),
         SettingsPage("language", SettingsSection.Playback, "Language and subtitles", "Audio and subtitle languages, subtitle style.", "subtitle-appearance"),
+        SettingsPage(LightsAsk.PAGE, SettingsSection.App, LightsAsk.TITLE, LightsAsk.BLURB),
         SettingsPage("devices", SettingsSection.Playback, "Your devices", "Where this profile plays, and settings kept per device."),
         SettingsPage("interface", SettingsSection.Appearance, "Cards and menus", "Posters, scores and what OK does."),
         SettingsPage("mdblist", SettingsSection.Appearance, MORE_SCORES, "Letterboxd, Trakt, AniList and eight more, from MDBList."),
@@ -156,7 +157,7 @@ object SettingsPages {
                 "#Skipping", "playback/${ServerFeatures.SKIP_MODE}", "playback/intro", "playback/${ServerFeatures.SKIP_RECAP}", "playback/recap", "playback/${ServerFeatures.SKIP_CREDITS}",
                 "playback/${SettingKeys.SKIP_BACK}", "playback/${SettingKeys.SKIP_FORWARD}", "playback/rewind",
                 "#Fallen asleep?", "playback/still", "playback/still-count", "playback/still-bed",
-                "#Film nights", "playback/intermission", "playback/house")),
+                "#Film nights", "playback/intermission", "playback/house", LightsAsk.PAGE, "#In the player", "playback/moments", "playback/lines")),
         SettingsHub("quality", "Picture and quality", Icons.tv, "How sharp films play, and what your connection carries.",
             listOf("playback/${SettingKeys.QUALITY}", "playback/${SettingKeys.MAX_BITRATE}", "playback/buffer", "playback/version", "playback/rate",
                 "#Connection", "playback/Test connection speed", "playback/Limit learned from buffering")),
@@ -194,6 +195,7 @@ object SettingsPages {
         "text" to "font letters zoom big bigger large larger small", "contrast" to "bold bright dim faint high colours see", "Screen magnifier" to "zoom enlarge bigger",
         SettingKeys.SUB_LANG to "captions", "still" to "sleep asleep", "rate" to "hz judder 24", "cardscore" to "rating imdb tomatoes", "scores" to "rating imdb tomatoes", "mdblist" to "rating letterboxd trakt anilist myanimelist metacritic roger ebert rotten tomatoes tmdb imdb critics", "own-sound" to "truehd dts atmos audio",
         "Kids mode" to "child children parental age", "kidspin" to "child children parental lock code kids password", "Simple mode" to "easy child grandparent", "Switch profile" to "user account", "askwho" to "who’s watching start open launch pin user", "Add or change profiles" to "new child pin user", "Check for updates" to "version upgrade install", "spoil" to "blur", "account" to "sign out log out logout password server", SIGN_OUT to "log out logout signout leave change server disconnect", "Password" to "login pin", "Server" to "address url silo host", "Screen reader" to "voiceview talkback blind speak voice accessibility",
+        LightsAsk.PAGE to "lamps lamp dim hue philips home assistant webhook smart bridge", "moments" to "bookmark bookmarks save place scene", "lines" to "quote quotes subtitle search said dialogue",
         "sessions" to "log out devices", "remote" to "button buttons shortcut gesture hold menu key", "Sleep timer" to "bedtime asleep", "notifications" to "alerts email", "your-data" to "export backup", "watch-providers" to "trakt", "Home rows" to "order sections hide", "version" to "file 4k 1080p",
     )
 
@@ -555,6 +557,8 @@ internal fun SettingsPageContent(
                 add(local("credits", "Keep credits full screen", "Credits keep playing at full size, with Next Episode in the corner. For post-credit scenes and the music.", onOff, b(s.keepCredits)) { s.keepCredits = it == "on" })
                 add(local("stinger", "Credit scene notes", "At the credits, a note says when the film holds a scene during or after them.", onOff, b(s.stingerNotes)) { s.stingerNotes = it == "on" })
                 add(local("intermission", "Intermission", "Films of two and a half hours or more offer a ten-minute break at the halfway point.", onOff, b(s.intermission)) { s.intermission = it == "on" })
+                add(local("moments", "Moments", "A Moments button in the player saves the place you are at, to find again from the time line, the title’s page and the Lounge. Moments are kept on this Fire TV.", onOff, b(s.moments)) { s.moments = it == "on" })
+                add(local("lines", "Find a line", "Search what was said and jump to it, from the Moments button in the player. It needs subtitles with words, which the app reads from your server.", onOff, b(s.findLines)) { s.findLines = it == "on" })
                 add(local("filmend", "Rating page after a film", "When a film ends: rate it, and see a second feature picked to follow it. When a series runs out: what else you have on the go.", onOff, b(s.filmEndPage)) { s.filmEndPage = it == "on" })
                 add(local("peek", "Subtitles after a jump back", "With subtitles off, a jump back shows them until you reach the point you left. For the line you missed.", onOff, b(s.subsOnSkipBack)) { s.subsOnSkipBack = it == "on" })
                 add(local("foreign-subs", "Subtitles for foreign sound", "Turns subtitles on when a title’s sound is not in your language. Off chosen in the player stays off for that film or series.", onOff, b(s.subsForForeignAudio)) { s.subsForForeignAudio = it == "on" })
@@ -657,6 +661,7 @@ internal fun SettingsPageContent(
                 add(SRow.Go("Simple mode", "Big cards, no menus, and OK plays at once. For small children, or anyone who wants less. A PIN leaves it.", if (s.simpleMode) "On" else "Off", opens = true) { nav.go(Route.SimpleSetup) })
                 add(web("Menu and card buttons", "The web app’s menu order and card buttons. The Fire TV keeps its own side menu."))
             }
+            LightsAsk.PAGE -> addAll(lightsRows(graph) { tick++ })
             "mdblist" -> {
                 val key = s.mdbKey
                 add(SRow.Go("MDBList key", "MDBList gathers scores from eleven sites. It asks for a key of your own: free, at mdblist.com, good for 1,000 requests a day. With it you also sort and filter by any of them. This TV asks for each title page you open, and for a hundred titles at once in a list, and keeps the answers for a week. " +
@@ -967,7 +972,7 @@ internal fun SettingsPageContent(
                 val title = page?.title ?: hub?.title ?: if (query.isBlank()) "Find a setting" else if (rows.isEmpty()) "No setting for \u201c${query.trim()}\u201d" else "Settings for \u201c${query.trim()}\u201d"
                 // A group says what it holds in the help's own place, until a setting takes that over.
                 val said = if (hub != null) "" else (page?.blurb ?: if (query.isBlank()) "Type a word: autoplay, captions, theme." else if (rows.isEmpty()) "Try one shorter word." else "Press one to change it here.") +
-                    if (full) " For ${graph.store.profile?.name ?: "this profile"}." else ""
+                    if (full && id != LightsAsk.PAGE) " For ${graph.store.profile?.name ?: "this profile"}." else ""
                 SettingsHeading(title, said, if (full) Type.page else Type.title, Modifier.padding(start = 16.dp)) { if (data.loading) { Gap(w = 16.dp); Spinner(16.dp, G.muted) } }
                 // Few and weighty, these stand as large choices, each with a picture of what it does.
                 val large = full && id == "accessibility"
@@ -1088,6 +1093,7 @@ internal fun SettingsPageContent(
         if (update) UpdatePanel(PendingUpdate.offer) { update = false }
         GrownUpsPin(kidsPin) { kidsPin = false; tick++ }
         if (scoreKey) ScoreKeyDialog { scoreKey = false; tick++ }
+        LightsDialogs { tick++ }
     }
 }
 
