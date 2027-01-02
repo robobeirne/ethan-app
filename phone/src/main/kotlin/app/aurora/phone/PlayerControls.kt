@@ -155,6 +155,8 @@ data class ChromeState(
     val laid: Boolean = false,
     /** Moments, Find a line and Listen, and the moments along the time bar. Null: none of them. */
     val places: PlaceTools? = null,
+    /** "IMDb 8.3, series average 8.5" for the episode that plays. Shown while it is paused. */
+    val score: String? = null,
 ) {
     /** The chapter playing now, by its place in the list. */
     val chapterNow: Int get() = chapters.indexOfLast { positionMs >= (it.start * 1000).toLong() }
@@ -359,6 +361,7 @@ private fun TopBar(state: ChromeState, actions: ChromeActions, onPanel: (ChromeP
                     scale = ContentScale.Fit, alignment = Alignment.BottomStart, placeholder = Color.Transparent, logo = true,
                 ) else T(state.title, if (reach.big) Type.lead else Type.title, color = G.ink, maxLines = 1)
                 state.detail?.let { T(it, if (reach.big) Type.meta else Type.caption, Modifier.padding(top = if (state.logo != null) 4.dp else 0.dp), color = G.inkDim, maxLines = 1) }
+                state.score?.takeIf { !state.playing && !state.loading }?.let { T(it, Type.caption, color = G.inkDim, maxLines = 1) }
             }
             Corner(state, actions, reach.button, stands = state.laid)
         }

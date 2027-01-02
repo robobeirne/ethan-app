@@ -117,6 +117,7 @@ internal fun UprightPlayer(state: ChromeState, actions: ChromeActions, onPanel: 
                             scale = ContentScale.Fit, alignment = Alignment.BottomStart, placeholder = Color.Transparent, logo = true,
                         ) else T(state.title, if (broad) Type.headline else Type.lead, Modifier.semantics { heading() }, color = G.ink, maxLines = 1)
                         state.detail?.let { T(it, if (broad) Type.title else Type.meta, Modifier.padding(top = if (roomy && state.logo != null) 8.dp else 2.dp), color = G.inkDim, maxLines = 1) }
+                        state.score?.takeIf { !state.playing && !state.loading }?.let { T(it, Type.meta, Modifier.padding(top = 2.dp), color = G.inkDim, maxLines = 1) }
                     }
                 }
                 // One place for all that comes and goes, always as high: the play button never moves under the thumb.

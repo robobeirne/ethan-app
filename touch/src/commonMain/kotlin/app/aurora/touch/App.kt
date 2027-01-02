@@ -131,6 +131,7 @@ fun TouchApp(env: TouchEnv) {
                 }
                 CardMenu.Host()
                 Ask.Host()
+                Previously.Host()
                 GrownUps.Host()
                 GrownUps.Offer()
                 Proof.Host()

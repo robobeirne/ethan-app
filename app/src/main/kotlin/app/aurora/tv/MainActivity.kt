@@ -232,7 +232,7 @@ fun AuroraRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link
                     Route.Profiles -> ProfilesScreen()
                     is Route.Main -> if (graph.settings.simpleMode) app.aurora.tv.ui.screens.SimpleHome() else MainScreen(route.tab)
                     is Route.Details -> RailPage { DetailsScreen(route.id) }
-                    is Route.Player -> PlayerScreen(route.request)
+                    is Route.Player -> app.aurora.tv.ui.screens.PreviouslyGate(route.request) { PlayerScreen(route.request) }
                     is Route.Browse -> RailPage { BrowseScreen(route.filter) }
                     is Route.Brand -> RailPage { app.aurora.tv.ui.screens.BrandScreen(route.filter) }
                     is Route.Provider -> RailPage { app.aurora.tv.ui.screens.ProviderScreen(route.of) }

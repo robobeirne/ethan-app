@@ -62,6 +62,8 @@ interface TouchEnv {
     val mdblist: app.aurora.silo.MdbList? get() = null
     /** Film barcodes, content warnings and crowd skip marks. Null where the app keeps and asks for none of them. */
     val titleData: app.aurora.silo.titles.TitleData? get() = null
+    /** Episode lists from TVmaze, asked only with "Check seasons against TVmaze" on. Null where the app has none. */
+    val tvmaze: app.aurora.silo.discover.TvMaze? get() = null
 
     /** The app measures how fast it runs on this device. [speed] then says what it found. */
     val measures: Boolean get() = false

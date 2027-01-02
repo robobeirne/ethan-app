@@ -80,6 +80,7 @@ class IosEnv(
     override val lights by lazy { app.aurora.silo.lights.HouseLights(app.aurora.silo.DarwinTransport(), scope, { app.aurora.touch.LightsKeep.setup(this) }, { app.aurora.touch.LightsKeep.minutesNow() }) }
     override val mdblist by lazy { app.aurora.silo.MdbList(app.aurora.silo.DarwinTransport(), app.aurora.silo.FileShelf("scores.txt")) }
     override val titleData by lazy { app.aurora.silo.titles.TitleData(app.aurora.silo.DarwinTransport(), { app.aurora.silo.FileShelf(it) }, "$brandName/$version (iOS)", makesBarcodes = false) }
+    override val tvmaze by lazy { app.aurora.silo.discover.TvMaze(app.aurora.silo.DarwinTransport(), app.aurora.silo.FileShelf("tvmaze.txt")) }
 
     private val ended = MutableStateFlow(0)
     override val playbacks: StateFlow<Int> = ended
@@ -123,5 +124,5 @@ class IosEnv(
 
     private val player = IosPlayer(this)
 
-    override fun play(item: Item, request: PlayRequest) = player.open(item.title, request)
+    override fun play(item: Item, request: PlayRequest) { if (!app.aurora.touch.Previously.holds(this, item, request)) player.open(item.title, request) }
 }

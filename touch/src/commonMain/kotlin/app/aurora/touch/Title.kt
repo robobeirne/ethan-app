@@ -166,6 +166,7 @@ private fun ratedWord(t: Thumb?): String = when (t) { Thumb.Down -> "Not for me"
 /** The sections under a title's buttons, as the TV's tabs. */
 private enum class Section(val label: String) {
     Episodes("Episodes"), More("More like this"), Collection("Box set"), Cast("Cast and crew"), AlsoIn("Collections"), Extras("Trailers and more"), Moments("Moments"), About("Details"),
+    Scores("Episode scores"),
 }
 
 private class TitleData(val item: Item, val next: Item?, val box: BoxSet?, val more: List<Item>)
@@ -362,6 +363,7 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
 
     val sections = buildList {
         if (item.isSeries) add(Section.Episodes)
+        if (item.isSeries && seriesScoresOn()) add(Section.Scores)
         if (data.more.isNotEmpty()) add(Section.More)
         if (data.box != null && data.box.items.size > 1) add(Section.Collection)
         if (KidsMode.on) return@buildList
@@ -464,6 +466,7 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
                 RatingsStrip(item, Modifier.padding(top = 16.dp), max = if (extra.isEmpty()) 5 else ScoreSource.entries.size, wrap = true, said = "imdb".takeIf { extra.isEmpty() || item.rating("imdb") != null }, more = extra)
                 moodLine(item, 4).takeIf { it.isNotEmpty() }?.let { T(it, Type.meta, Modifier.padding(top = 8.dp), color = G.muted) }
             }
+            if (item.isSeries && wide) SeriesLeftLine(item)
             app.aurora.touch.title.TitleHonours(item, extra)
             TitleDataLines(item, Modifier.padding(top = 16.dp))
             // Over a series' tabs one step is enough: its next episode belongs on the first screen.
@@ -504,6 +507,7 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
                 Section.Extras -> item(key = "extras") { ExtrasSection(item) { x -> play(item, PlayRequest(x.contentId)) } }
                 Section.Moments -> item(key = "moments") { TitleMoments(item) }
                 Section.About -> item(key = "about") { AboutSection(item, wide, extra) }
+                Section.Scores -> item(key = "scores") { EpisodeScoresSection(item) { e, req -> play(e, req) } }
             }
         } else sections.forEach { s ->
             // A film's page is one page: everything is a scroll away and nothing hides behind a tab.
@@ -799,11 +803,12 @@ private fun LazyListScope.episodes(e: Episodes, series: Item, next: Item?, wide:
     if (s != null) item(key = "seasons") {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
-                if (list.size > 1) ChipRow { list.forEach { s -> Chip(seasonName(s), selected = s.number == e.season) { e.choose(s.number) } } }
+                if (list.size > 1) ChipRow { list.forEach { s -> Chip(seasonName(s), selected = s.number == e.season, note = seasonTail(series, s)) { e.choose(s.number) } } }
                 else T(listOfNotNull(seasonName(s), s.episodeCount.takeIf { it > 0 }?.let { if (it == 1) "1 episode" else "$it episodes" }).joinToString("  ·  "), Type.label, Modifier.padding(start = G.gutter), color = G.inkDim, maxLines = 1)
             }
             SeasonDots(e.env, series, s, shown.orEmpty(), list)
         }
+        SeasonNote(series, s, alone = list.size == 1)
     }
     if (back) item(key = "ahead") { SlimLine("Go to episode ${shown!![here].episodeNumber ?: (here + 1)}", Icons.chevronDown) { scope.launch { page.animateScrollToItem(first + here, -under) } } }
     when (val state = e.list.state) {
@@ -828,6 +833,8 @@ private fun LazyListScope.episodes(e: Episodes, series: Item, next: Item?, wide:
             } }
         }
     }
+    // A phone's first screen is for the next episode, so there the time left closes the list.
+    if (!wide) item(key = "left") { SeriesLeftLine(series, foot = true) }
 }
 
 /** What a list leaves out, in one line of words. */

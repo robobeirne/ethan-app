@@ -140,6 +140,7 @@ fun TitleCard(
         if (shown) CardCorner(item, Modifier.align(Alignment.TopEnd), news = callout != null, tick = item.played && !item.isSeries, word = word, focused = f)
         val p = item.progress
         if (showProgress && p != null) {
+            if (shown) app.aurora.tv.ui.screens.LeftMark(item, Modifier.align(Alignment.TopStart))
             ProgressLine(p, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = G.cardInset, vertical = 8.dp), height = 3.dp, color = filmLine(item))
         }
     }

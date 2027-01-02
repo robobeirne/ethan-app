@@ -1604,6 +1604,7 @@ class PlayerActivity : ComponentActivity() {
             others = local == null && request.channelId == null && request.shuffleId == null,
             logo = watching?.logoUrl?.takeIf { Roaming.titleArt }?.let { graph.catalog.imageUrl(it) },
             quality = desk.quality?.now, laid = laid && maxHeight > maxWidth || laid && !onTablet, places = extras.tools(dur),
+            score = app.aurora.touch.pauseScore(graph, ep.takeIf { local == null }, !playing && !loading && !buffering),
         )
         // A wait that lasts gets words, so nobody wonders whether the app hangs.
         var waited by remember { mutableStateOf(0) }

@@ -149,6 +149,8 @@ object SettingsPages {
         SettingFind("Hide descriptions of unwatched episodes", "title-pages", "spoilers"), SettingFind("Hide film plots until watched", "title-pages", "spoilers synopsis"),
         SettingFind("Ribbons on posters", "title-pages", "new episode returns ended cancelled series label badge"), SettingFind("Ages in the cast", "title-pages", "age born died old actors people you saw them in"),
         SettingFind("Verdict on title pages", "title-pages", "acclaimed crowd-pleaser critics cult classic hidden gem miniseries chip"), SettingFind("Awards on title pages", "title-pages", "oscar oscars academy award laurel winner nominated best picture"),
+        SettingFind(SeriesSet.SCORES, "title-pages", "rating ratings imdb tmdb grid heatmap best season average"), SettingFind(SeriesSet.TIME_LEFT, "title-pages", "remaining pace finish hours binge done"),
+        SettingFind(SeriesSet.PREVIOUSLY, "title-pages", "recap reminder last time catch up"), SettingFind(SeriesSet.TVMAZE, "title-pages", "complete missing gaps episodes count aired"),
         SettingFind("Continue watching and Next Up", "home-screen", "rows home"), SettingFind("New episodes first in Next Up", "home-screen", "order"),
         SettingFind("Hide watched titles in rows", "home-screen", "seen finished"), SettingFind(OTHER_TONGUES, "home-screen", "foreign international french language english only all films series"), SettingFind("Libraries", "libraries", "hide show folders"),
         SettingFind("Request titles saved to My List", "home-screen", "auto request"), SettingFind("Notifications", "notifications", "alerts new episodes"),
@@ -631,6 +633,7 @@ private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null,
                 add(SRow.Pick("Ages in the cast", "Under each name: the age in the film and the age now. In the player's list of people, what you saw them in. The dates come from Silo and are kept on this device.", onOff, b(Prefs.castAges)) { Prefs.chooseCastAges(it == "on") })
                 add(SRow.Pick("Verdict on title pages", "One word a title has earned by its scores, such as Acclaimed, Crowd-pleaser or Cult classic. Most titles earn none.", onOff, b(Prefs.titleVerdict)) { Prefs.chooseTitleVerdict(it == "on") })
                 add(SRow.Pick("Awards on title pages", "Oscar wins and nominations of a film, and a laurel on the people who won for it. From a list kept in the app, up to the ceremony of ${app.aurora.silo.discover.Laurels.newestYear}.", onOff, b(Prefs.titleAwards)) { Prefs.chooseTitleAwards(it == "on") })
+                addAll(SeriesSet.rows())
             }
             LIGHTS_PAGE -> env.lights?.let { addAll(lightRows(env, it, scope)) }
             "mdblist" -> {

@@ -160,6 +160,7 @@ class Graph(context: Context) {
 
     /** Sagas, history and the advent calendar, shared by the Lounge's pages. */
     val lounge by lazy { Lounge(this) }
+    val seriesBook by lazy { SeriesBook(this, java.io.File(app.filesDir, "tvmaze.txt")) }
     val networks by lazy { NetworkBook(this) }
     val studios by lazy { StudioBook(this) }
     val providers by lazy { ProviderBook(this) }
