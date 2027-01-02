@@ -54,6 +54,8 @@ interface TouchEnv {
 
     /** More scores, from MDBList with the viewer's own key. Null where the app cannot ask for them. */
     val mdblist: app.aurora.silo.MdbList? get() = null
+    /** Episode lists from TVmaze, asked only with "Check seasons against TVmaze" on. Null where the app has none. */
+    val tvmaze: app.aurora.silo.discover.TvMaze? get() = null
 
     /** The app measures how fast it runs on this device. [speed] then says what it found. */
     val measures: Boolean get() = false

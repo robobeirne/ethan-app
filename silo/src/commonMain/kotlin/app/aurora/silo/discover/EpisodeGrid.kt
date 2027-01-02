@@ -119,7 +119,7 @@ object EpisodeGrids {
         val rows = series.seasons.filter { it.second.isNotEmpty() }.map { (season, list) ->
             val byDate = list.any { it.episodeLabels == "air_date" }
             val eps = list.sortedBy { it.episodeNumber ?: Int.MAX_VALUE }
-            val held = eps.mapNotNull(::numbersOf).flatMap { it.toList() }.toSortedSet()
+            val held = eps.mapNotNull(::numbersOf).flatMap { it.toList() }.sorted().toSet()
             val numbered = !season.isSpecials && season.number > 0 && !byDate && held.isNotEmpty()
             val told = guide?.takeIf { numbered && today != null && it.fits(season.number, held) }?.aired(season.number, today!!)
             val missing: List<Int> = when {

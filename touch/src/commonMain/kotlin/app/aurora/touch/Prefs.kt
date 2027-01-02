@@ -105,6 +105,7 @@ object Prefs {
         louderVoices = read("louderVoices") == "true"
         skipNever = read("skipNever").orEmpty().split(',').filter { it.isNotEmpty() }.toSet()
         smallWindow = read("smallWindow") != "false"
+        SeriesSet.load(env)
         Look.id = look
     }
 

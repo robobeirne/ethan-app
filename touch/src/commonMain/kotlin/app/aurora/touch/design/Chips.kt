@@ -55,15 +55,16 @@ import androidx.compose.ui.unit.dp
 
 /** A filter: outlined and a little lighter when chosen, a faint fill otherwise, with a chevron when it opens a list. The mark is small, the target is not. */
 @Composable
-fun Chip(label: String, selected: Boolean = false, opens: Boolean = false, leaves: Boolean = false, onClick: () -> Unit) {
+fun Chip(label: String, selected: Boolean = false, opens: Boolean = false, leaves: Boolean = false, /** A few quieter words after the name, such as a season's average. */ note: String? = null, onClick: () -> Unit) {
     val shape = G.pill
-    Box(Modifier.seenWhen(selected).heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick).semantics { this.selected = selected; contentDescription = label }, contentAlignment = Alignment.Center) {
+    Box(Modifier.seenWhen(selected).heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick).semantics { this.selected = selected; contentDescription = label + note.orEmpty() }, contentAlignment = Alignment.Center) {
         Row(
             Modifier.heightIn(min = 36.dp).clip(shape).background(G.fill(if (selected) 0.20f else 0.10f)).border(1.5.dp, if (selected) G.ink else Color.Transparent, shape)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             T(label, Type.meta, color = G.ink, weight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+            if (note != null) T(note, Type.meta, color = G.inkDim, maxLines = 1)
             if (opens) { Gap(w = 4.dp); Icon(Icons.chevronDown, null, Modifier.size(16.dp), tint = G.ink) }
             // An arrow to the right: this one opens another page.
             else if (leaves) { Gap(w = 4.dp); Icon(Icons.chevronRight, null, Modifier.size(16.dp), tint = G.ink) }

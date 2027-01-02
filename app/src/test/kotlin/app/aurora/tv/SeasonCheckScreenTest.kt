@@ -106,7 +106,7 @@ class SeasonCheckScreenTest : UseBase() {
         var n = 0
         while (!focusedLabel().startsWith("Check seasons against TVmaze") && n++ < 12) keys(listOf(D), 300)
         snap("058-complete-setting")
-        assertTrue("in focus it says what leaves the house: ${all()}", has("The series’ IMDb number is sent to TVmaze, and nothing else.") && has("Episode lists from TVmaze."))
+        assertTrue("in focus it says what leaves the house: ${all()}", has("Sends the series’ IMDb number to TVmaze to learn how many episodes each season has. Nothing else leaves this device.") && has("Episode lists from TVmaze."))
         keys(listOf(OK), 600)
         assertTrue("OK turns it on", graph.settings.tvmazeCheck)
     }

@@ -687,7 +687,7 @@ internal fun SettingsPageContent(
                 add(local("epscores", "Episode scores", "On a series page: every episode’s score in a grid, the five best episodes, and each season’s average. From IMDb, and from TMDB where IMDb has none.", onOff, b(s.episodeScores)) { s.episodeScores = it == "on" })
                 add(local("timeleft", "Time left", "A series page says how much is left to watch and, at your pace, the day you would finish. Cards you are part-way through say how long they still run.", onOff, b(s.seriesTimeLeft)) { s.seriesTimeLeft = it == "on" })
                 add(local("previously", "Previously on", "Back to a series after three weeks away, the last three episodes you watched are shown before the next one starts.", onOff, b(s.previouslyOn)) { s.previouslyOn = it == "on" })
-                add(local("tvmaze", "Check seasons against TVmaze", "A season then says how many of its aired episodes you have, such as 11 of 13. The series’ IMDb number is sent to TVmaze, and nothing else. Episode lists from TVmaze.", onOff, b(s.tvmazeCheck)) { s.tvmazeCheck = it == "on" })
+                add(local("tvmaze", "Check seasons against TVmaze", "Sends the series’ IMDb number to TVmaze to learn how many episodes each season has. Nothing else leaves this device. A season then says how many of its aired episodes you have, such as 11 of 13. Episode lists from TVmaze.", onOff, b(s.tvmazeCheck)) { s.tvmazeCheck = it == "on" })
                 add(SRow.Pick(Choice("advice", "Show age advice", "Common Sense Media’s age, or MDBList’s, next to the rating. Advice from parents and critics, not a certificate.",
                     onOff, b(f.showAdvisoryAge)) { graph.setAdvisory(it == "on") }))
             }

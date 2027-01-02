@@ -145,6 +145,8 @@ object SettingsPages {
         SettingFind("Score on cards", "title-pages", "imdb rotten tomatoes rating"), SettingFind(MDB_KEY, "mdblist", "more scores ratings letterboxd trakt anilist myanimelist metacritic roger ebert rotten tomatoes tmdb imdb critics"), SettingFind("Look", "look", "theme colour dark light aurora daylight noir neon classic picture house style"),
         SettingFind("Show title art", "title-pages", "logo"), SettingFind("Hide stills of unwatched episodes", "title-pages", "spoilers blur"),
         SettingFind("Hide descriptions of unwatched episodes", "title-pages", "spoilers"), SettingFind("Hide film plots until watched", "title-pages", "spoilers synopsis"),
+        SettingFind(SeriesSet.SCORES, "title-pages", "rating ratings imdb tmdb grid heatmap best season average"), SettingFind(SeriesSet.TIME_LEFT, "title-pages", "remaining pace finish hours binge done"),
+        SettingFind(SeriesSet.PREVIOUSLY, "title-pages", "recap reminder last time catch up"), SettingFind(SeriesSet.TVMAZE, "title-pages", "complete missing gaps episodes count aired"),
         SettingFind("Continue watching and Next Up", "home-screen", "rows home"), SettingFind("New episodes first in Next Up", "home-screen", "order"),
         SettingFind("Hide watched titles in rows", "home-screen", "seen finished"), SettingFind(OTHER_TONGUES, "home-screen", "foreign international french language english only all films series"), SettingFind("Libraries", "libraries", "hide show folders"),
         SettingFind("Request titles saved to My List", "home-screen", "auto request"), SettingFind("Notifications", "notifications", "alerts new episodes"),
@@ -620,6 +622,7 @@ private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null,
                 remotePick(Roaming.HIDE_IMAGES, "Hide stills of unwatched episodes", "Blurs the pictures of episodes after the one you're on.", listOf(no to "Off", yes to "On"))?.let(::add)
                 remotePick(Roaming.HIDE_TEXT, "Hide descriptions of unwatched episodes", "Keeps what happens in later episodes out of sight.", listOf(no to "Off", yes to "On"))?.let(::add)
                 add(SRow.Pick("Hide film plots until watched", "Keeps the plot of a film you have not seen off its page. Tap the hidden plot to read it.", onOff, b(Prefs.hidePlots)) { Prefs.chooseHidePlots(it == "on") })
+                addAll(SeriesSet.rows())
             }
             "mdblist" -> {
                 val set = Prefs.mdbKey.isNotEmpty()
