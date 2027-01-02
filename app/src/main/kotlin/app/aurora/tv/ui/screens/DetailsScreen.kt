@@ -282,7 +282,7 @@ internal fun rememberLanding(id: String?): androidx.compose.ui.geometry.Rect? {
             val story = next?.overview ?: item?.overview ?: item?.tagline.orEmpty()
             val told = (if (series && next != null) high("Ag", Type.label) + 4.dp else 0.dp) + high(story, Type.body, 2) + if (runsLong(story, 2)) high("Ag", Type.caption) else 0.dp
             val run = (next ?: item)?.progress != null
-            landing(series, screen.height.toDp(), line + TitlePage.LINE + told + if (run) 24.dp + line else 0.dp)
+            landing(series, screen.height.toDp(), line + TitlePage.LINE + told + app.aurora.tv.ui.title.honoursHigh(graph, item) + if (run) 24.dp + line else 0.dp)
         }
     }
 }
@@ -564,6 +564,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
                     if (graph.settings.showScores) { Gap(h = 8.dp); if (moreLine) app.aurora.tv.ui.components.ScoreLines(item, more, if (item.isSeries) 1 else 2) else RatingsStrip(item, full = true, max = 5) }
                     moodLine(item, 5).takeIf { it.isNotEmpty() }?.let { Gap(h = 8.dp); T(it, Type.caption, color = app.aurora.tv.ui.components.billDim()) }
                 }
+                app.aurora.tv.ui.title.TitleHonours(item, more)
                 Gap(h = 12.dp)
                 Column(Modifier.arrives(1).widthIn(max = app.aurora.tv.ui.components.STORY)) {
                 if (item.isSeries && next != null) {
@@ -688,7 +689,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
                 when (section!!) {
                     Section.Episodes -> EpisodesPanel(item, next, changed, onMarked = { changed++; reload() }) { menu = it }
                     Section.Collection -> CollectionPanel(box!!, item) { menu = it }
-                    Section.Cast -> CastPanel(item) { menu = it }
+                    Section.Cast -> app.aurora.tv.ui.title.CastHere(item, next) { CastPanel(item) { menu = it } }
                     Section.More -> MorePanel(item, gone) { menu = it }
                     Section.AlsoIn -> AlsoInPanel(item) { menu = it }
                     Section.Extras -> ExtrasPanel(item)
@@ -1145,6 +1146,7 @@ private fun AboutPanel(item: Item, more: app.aurora.tv.ui.components.MoreScores)
                 val scores = app.aurora.silo.scoresOf(item, more.ratings, app.aurora.tv.ui.components.chosenScores())
                 Fact("Scores", if (more.ratings.isEmpty()) item.allRatings.joinToString("\n") { "${it.name.ifBlank { it.source }}  ${it.display}" }
                     else scores.joinToString("\n") { (s, r) -> "${s.long}  ${r.display}" } + "\nFrom MDBList")
+                app.aurora.tv.ui.title.HonourFacts(item, more)
                 Fact("Moods and themes", item.keywords.take(8).joinToString(", "))
                 Fact("Country", item.countries.joinToString(", ") { countryName(it) })
                 Fact("Original language", item.originalLanguage?.let { languageName(it) }.orEmpty())
@@ -1262,24 +1264,25 @@ private fun CastPanel(item: Item, onMenu: (Item) -> Unit) {
     // The film under a face that opened its page: Back lands on it once the row is there again.
     var film by rememberSaveable { mutableStateOf<String?>(null) }
     var owed by remember { mutableStateOf(film) }
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         CardRow(
             state = rememberLazyListState((place.at - 1).coerceAtLeast(0)),
             contentPadding = PaddingValues(start = G.titleX, end = G.safeX, top = 8.dp, bottom = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(24.dp),
         ) {
             itemsIndexed(people, key = { i, p -> "${p.personId ?: p.name}-$i" }) { i, p ->
-                Column(Modifier.width(FACE)) {
+                Column(app.aurora.tv.ui.title.laurelOn(Modifier.width(FACE), p, FACE)) {
                     val face: @Composable () -> Unit = {
                         Art(p.photoUrl, Modifier.fillMaxSize().clip(CircleShape))
                         if (p.photoUrl == null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { T(p.name.split(' ').mapNotNull { it.firstOrNull()?.toString() }.take(2).joinToString(""), Type.headline, color = G.inkDim) }
                     }
                     if (open && p.personId == null) Box(Modifier.size(FACE)) { face() }
                     else Focusable({ p.personId?.let { nav.go(Route.Person(it, p.name)) } }, place.mark(i).focusRequester(faces[i]).size(FACE), shape = CircleShape,
-                        onFocus = { if (it) { if (on != i) owed = null; on = i; film = null } }, label = listOf(p.name, p.character).filter { it.isNotBlank() }.joinToString(", ")) { face() }
+                        onFocus = { if (it) { if (on != i) owed = null; on = i; film = null } }, label = app.aurora.tv.ui.title.castSpoken(p, listOf(p.name, p.character).filter { it.isNotBlank() }.joinToString(", "))) { face() }
                     Gap(h = 12.dp)
                     T(p.name, Type.label, maxLines = 2, align = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth())
                     if (p.character.isNotBlank()) T(p.character, Type.caption, color = G.inkDim, maxLines = 1, align = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                    app.aurora.tv.ui.title.CastNote(p)
                 }
             }
         }

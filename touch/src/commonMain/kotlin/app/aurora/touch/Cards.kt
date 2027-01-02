@@ -99,7 +99,7 @@ internal fun BoxScope.CardEdge(shape: androidx.compose.ui.graphics.Shape = cardS
 val LocalDots = androidx.compose.runtime.compositionLocalOf { false }
 
 /** True in a row whose titles are nearly all new here: its name says so, and the same words on every card say nothing. */
-private val LocalAllNew = androidx.compose.runtime.compositionLocalOf { false }
+internal val LocalAllNew = androidx.compose.runtime.compositionLocalOf { false }
 
 /**
  * The one mark a card wears at its top left, and only where it changes what one would do: what is new, then the Top 10, then
@@ -157,7 +157,7 @@ fun PosterCard(item: Item, catalog: Catalog, modifier: Modifier = Modifier, onHo
     Column(modifier.lifts(lift).tap(spokenTitle(item, rank), menu, if (plays) "Play" else "Open", onTap)) {
         Box {
             Lifted(lift, Modifier.fillMaxWidth().aspectRatio(2f / 3f), cardShape) {
-                Art(catalog.imageUrl(item.posterUrl ?: item.seriesPosterUrl), item.title, Modifier.fillMaxSize().ink(lift), grey = false)
+                Art(catalog.imageUrl(item.posterUrl ?: item.seriesPosterUrl), item.title, app.aurora.touch.title.ribboned(Modifier.fillMaxSize().ink(lift), item, wide = false), grey = false)
                 item.cardScore(LocalCardScore.current)?.let { ScoreMark(it, Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = if (Changed.progress(item) != null) 20.dp else 8.dp)) }
                 CardMark(item, rank, brief = small)
                 Changed.progress(item)?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp)) }
@@ -203,7 +203,7 @@ fun TitleCard(item: Item, catalog: Catalog, modifier: Modifier = Modifier, onHol
         if (logo != null && seen == null) LaunchedEffect(url) { kotlinx.coroutines.delay(900); late = true }
         val at = remember(seen, logo != null, Changed.progress(item) != null) { if (logo == null) Subject.Letters() else Subject.letters(seen?.map, foot = if (Changed.progress(item) != null) 0.88f else 0.93f) }
         Art(url, name, Modifier.fillMaxSize().then(if (at.zoom == 1f) Modifier else Modifier.graphicsLayer { scaleX = at.zoom; scaleY = at.zoom; translationX = at.shift * size.width }).ink(lift), grey = false, onSeen = if (logo == null) null else ({ seen = it }))
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient((if (G.light) 0.56f else 0.42f) to Color.Transparent, 1f to foot)))
+        Box(app.aurora.touch.title.ribboned(Modifier.fillMaxSize().background(Brush.verticalGradient((if (G.light) 0.56f else 0.42f) to Color.Transparent, 1f to foot)), item, wide = true))
         val side = if (at.end) Alignment.BottomEnd else Alignment.BottomStart
         val other = if (at.end) Alignment.BottomStart else Alignment.BottomEnd
         if (logo != null) {

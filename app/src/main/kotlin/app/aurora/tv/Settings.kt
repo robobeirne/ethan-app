@@ -53,6 +53,14 @@ class Settings(private val prefs: SharedPreferences) {
         set(v) { scoreKey.value = v.trim(); prefs.edit().putString("mdblist_key", v.trim()).apply() }
     /** The score drawn on every poster and card: "off", "imdb", "rt" or "best". */
     var scoreOnCards by Pref("off")
+    /** Under each name of a title page's cast, how old they were in it and are now; on the player's pause card, what else of theirs you have seen. */
+    var castAges by Pref(true)
+    /** On series posters: New episode, Returns 12 Jan, Ended. */
+    var posterRibbons by Pref(true)
+    /** One word a title has earned from its scores, on its page: Acclaimed, Cult classic. */
+    var titleVerdict by Pref(true)
+    /** Academy Award wins and nominations on title pages, from the table that ships with the app. */
+    var titleAwards by Pref(true)
     /** Show "92% match" and the reason for a pick on the billboard and title pages. */
     var showMatch by Pref(true)
     /** Scores, match, moods and faces on Home and title pages. Off, one line of facts, and the rest under Details. */

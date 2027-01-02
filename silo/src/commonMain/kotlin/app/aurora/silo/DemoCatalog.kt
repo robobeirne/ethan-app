@@ -246,7 +246,7 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
                 studios = listOf(studio),
                 releaseDate = recentFilms[i]?.let(::daysAgo) ?: "${f.year}-0${1 + i % 9}-1${i % 9}", addedAt = if (i >= 17) "2026-12-${(5 + i % 18).toString().padStart(2, '0')}" else "2026-${10 + i % 2}-${10 + i % 18}",
                 preview = TimeRange(600.0, 630.0),
-                badges = if (i == 19 || i == 4) listOf("new") else emptyList(),
+                badges = if (i == 19 || i == 4) listOf("new") else emptyList(), imdbId = "ttdemo$i".takeIf { i in app.aurora.silo.discover.Laurels.demoFilms },
             )
         }
         fun show(id: String, i: Int, k: Int, sh: S) {
@@ -1030,7 +1030,7 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
         val n = id.removePrefix("p").toIntOrNull() ?: throw SiloException(404, "Not found")
         val name = people.getOrNull(n) ?: throw SiloException(404, "Not found")
         Person(
-            id, name, birthDate = "19${70 + n}-0${1 + n % 9}-1${n % 9}", birthplace = listOf("Bristol", "Lisbon", "Lagos", "Porto", "Hamburg", "Beirut", "Glasgow", "Lahore", "Malmö", "Bergen", "Busan", "Lyon", "Turin", "Cork", "Utrecht", "Izmir")[n],
+            id, name, birthDate = "19${70 + n}-0${1 + n % 9}-1${n % 9}", deathDate = "2024-09-02".takeIf { n == 3 }, birthplace = listOf("Bristol", "Lisbon", "Lagos", "Porto", "Hamburg", "Beirut", "Glasgow", "Lahore", "Malmö", "Bergen", "Busan", "Lyon", "Turin", "Cork", "Utrecht", "Izmir")[n],
             bio = "$name works across film and television, in English and in translation. Known for patient, close-up performances and long collaborations with the same directors.",
             photoUrl = art("face", n, name),
         )

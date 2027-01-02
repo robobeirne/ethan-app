@@ -464,6 +464,7 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
                 RatingsStrip(item, Modifier.padding(top = 16.dp), max = if (extra.isEmpty()) 5 else ScoreSource.entries.size, wrap = true, said = "imdb".takeIf { extra.isEmpty() || item.rating("imdb") != null }, more = extra)
                 moodLine(item, 4).takeIf { it.isNotEmpty() }?.let { T(it, Type.meta, Modifier.padding(top = 8.dp), color = G.muted) }
             }
+            app.aurora.touch.title.TitleHonours(item, extra)
             // Over a series' tabs one step is enough: its next episode belongs on the first screen.
             if (!item.isSeries) Gap(h = 16.dp)
         }
@@ -497,7 +498,7 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
                     }
                 }
                 Section.Collection -> item(key = "box") { BoxSetSection(data.box!!, item, onOpen) }
-                Section.Cast -> item(key = "cast") { CastSection(item) }
+                Section.Cast -> item(key = "cast") { CastSection(item, next) }
                 Section.AlsoIn -> item(key = "also") { AlsoInSection(item, collectTick, onAdd = { collect() }, onOpen) }
                 Section.Extras -> item(key = "extras") { ExtrasSection(item) { x -> play(item, PlayRequest(x.contentId)) } }
                 Section.Moments -> item(key = "moments") { TitleMoments(item) }
@@ -697,7 +698,7 @@ private fun FaceLine(faces: List<CastMember>) {
 private fun PersonTap(p: CastMember, modifier: Modifier, content: @Composable BoxScope.(app.aurora.touch.design.Lift) -> Unit) {
     val nav = LocalNav.current
     val lift = rememberLift()
-    val said = if (p.character.isNotBlank()) (if (p.character == "Director" || p.character == "Creator" || p.character == "Writer" || p.character == "Screenplay") "${p.character} ${p.name}" else "${p.name} as ${p.character}") else p.name
+    val said = app.aurora.touch.title.castSpoken(p, if (p.character.isNotBlank()) (if (p.character == "Director" || p.character == "Creator" || p.character == "Writer" || p.character == "Screenplay") "${p.character} ${p.name}" else "${p.name} as ${p.character}") else p.name)
     val id = p.personId
     Box(if (id != null) modifier.lifts(lift).tap(said, null) { nav.open(Page.Person(id, p.name)) } else modifier.clearAndSetSemantics { contentDescription = said }, contentAlignment = Alignment.Center) { content(lift) }
 }
@@ -1040,18 +1041,22 @@ private const val BESIDE_FACE = 232
 
 /** Everyone in front of and behind the camera. Each opens their page. */
 @Composable
-private fun CastSection(item: Item) {
+private fun CastSection(item: Item, on: Item? = null) = app.aurora.touch.title.CastHere(item, on) { CastFaces(item) }
+
+@Composable
+private fun CastFaces(item: Item) {
     val env = LocalEnv.current
     val people = item.cast.take(16) + item.crew.filter { it.job in setOf("Director", "Creator", "Writer", "Screenplay") }.map { CastMember(it.name, it.job, it.photoUrl, it.personId) }
     // A small cast on a wide page is set across all of it, each face with its name beside it: in a row of circles half the line would be bare.
     if (people.size in 1..5 && (windowWide() - LocalRail.current.toInt()) / maxOf(people.size, 3) >= BESIDE_FACE && LocalDensity.current.fontScale < PLAIN) {
         Row(Modifier.fillMaxWidth().padding(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            people.forEach { p -> PersonTap(p, Modifier.weight(1f)) { lift -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            people.forEach { p -> PersonTap(p, Modifier.weight(1f)) { lift -> Row(app.aurora.touch.title.laurelOn(Modifier.fillMaxWidth(), p, 112.dp, beside = true), verticalAlignment = Alignment.CenterVertically) {
                 Lifted(lift, Modifier.size(112.dp), CircleShape) { Avatar(p.name, p.photoUrl?.let { env.catalog.imageUrl(it) }, 112) }
                 Gap(w = 16.dp)
                 Column(Modifier.weight(1f)) {
                     T(p.name, Type.title, maxLines = 2)
                     if (p.character.isNotBlank()) T(p.character, Type.meta, Modifier.padding(top = G.leading), maxLines = 2)
+                    app.aurora.touch.title.CastNote(p)
                 }
             } } }
             repeat(3 - people.size) { Spacer(Modifier.weight(1f)) }
@@ -1061,11 +1066,12 @@ private fun CastSection(item: Item) {
     val face = castFace(people.size, windowWide())
     LazyRow(contentPadding = PaddingValues(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         itemsIndexed(people, key = { i, p -> "${p.personId ?: p.name}-$i" }) { _, p ->
-            PersonTap(p, Modifier.width((face + 16).dp)) { lift -> Column(Modifier.fillMaxWidth()) {
+            PersonTap(p, Modifier.width((face + 16).dp)) { lift -> Column(app.aurora.touch.title.laurelOn(Modifier.fillMaxWidth(), p, face.dp)) {
                 Lifted(lift, Modifier.size(face.dp), CircleShape) { Avatar(p.name, p.photoUrl?.let { env.catalog.imageUrl(it) }, face) }
                 Gap(h = 8.dp)
                 T(p.name, Type.caption, color = G.ink, maxLines = 2)
                 if (p.character.isNotBlank()) T(p.character, Type.caption, Modifier.padding(top = G.leading - 2.dp), maxLines = 2)
+                app.aurora.touch.title.CastNote(p)
             } }
         }
     }
@@ -1137,11 +1143,13 @@ private fun AboutSection(item: Item, wide: Boolean, extra: List<app.aurora.silo.
         "Directed by" to item.crew.filter { it.job.equals("Director", true) }.joinToString(", ") { it.name },
         "Written by" to item.crew.filter { it.job.contains("Writ", true) || it.job.contains("Screenplay", true) }.joinToString(", ") { it.name },
     )
+    val honours = app.aurora.touch.title.honourFacts(item, extra)
     val facts = buildList {
         add("Genres" to item.genres.joinToString(", "))
         add((if (item.isSeries) "Network" else "Studio") to (item.networks + item.studios).distinct().take(3).joinToString(", "))
         add("Scores" to if (extra.isEmpty()) item.allRatings.joinToString("\n") { "${it.name.ifBlank { it.source }}  ${it.display}" }
             else app.aurora.silo.scoresOf(item, extra, ScoreSource.chosen(Prefs.scoreSources.takeIf { it != "all" })).joinToString("\n") { (s, r) -> "${s.long}  ${r.display}" } + "\nFrom MDBList")
+        addAll(honours)
         add("Moods and themes" to item.keywords.take(8).joinToString(", "))
         add("Country" to item.countries.joinToString(", ") { app.aurora.silo.countryName(it).ifBlank { it } })
         add("Original language" to (item.originalLanguage?.let { app.aurora.silo.languageName(it).ifBlank { it } }.orEmpty()))

@@ -146,6 +146,8 @@ object SettingsPages {
         SettingFind("Score on cards", "title-pages", "imdb rotten tomatoes rating"), SettingFind(MDB_KEY, "mdblist", "more scores ratings letterboxd trakt anilist myanimelist metacritic roger ebert rotten tomatoes tmdb imdb critics"), SettingFind("Look", "look", "theme colour dark light aurora daylight noir neon classic picture house style"),
         SettingFind("Show title art", "title-pages", "logo"), SettingFind("Hide stills of unwatched episodes", "title-pages", "spoilers blur"),
         SettingFind("Hide descriptions of unwatched episodes", "title-pages", "spoilers"), SettingFind("Hide film plots until watched", "title-pages", "spoilers synopsis"),
+        SettingFind("Ribbons on posters", "title-pages", "new episode returns ended cancelled series label badge"), SettingFind("Ages in the cast", "title-pages", "age born died old actors people you saw them in"),
+        SettingFind("Verdict on title pages", "title-pages", "acclaimed crowd-pleaser critics cult classic hidden gem miniseries chip"), SettingFind("Awards on title pages", "title-pages", "oscar oscars academy award laurel winner nominated best picture"),
         SettingFind("Continue watching and Next Up", "home-screen", "rows home"), SettingFind("New episodes first in Next Up", "home-screen", "order"),
         SettingFind("Hide watched titles in rows", "home-screen", "seen finished"), SettingFind(OTHER_TONGUES, "home-screen", "foreign international french language english only all films series"), SettingFind("Libraries", "libraries", "hide show folders"),
         SettingFind("Request titles saved to My List", "home-screen", "auto request"), SettingFind("Notifications", "notifications", "alerts new episodes"),
@@ -618,11 +620,15 @@ private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null,
                 add(SRow.Head("Cards"))
                 add(SRow.Pick("Score on cards", "Draws one score on every poster and card. Best available takes IMDb, then the Tomatometer, then TMDB. A title your server has no score for shows none.",
                     listOf("off" to "Off", "imdb" to "IMDb", "rt" to "Rotten Tomatoes", "best" to "Best available"), Prefs.cardScore) { Prefs.chooseCardScore(it) })
+                add(SRow.Pick("Ribbons on posters", "A few words on a series: New episode, Returns 12 Jan, Ended or Cancelled. From what Silo knows of the series and its calendar.", onOff, b(Prefs.posterRibbons)) { Prefs.choosePosterRibbons(it == "on") })
                 add(SRow.Head("Title pages"))
                 remotePick(SettingKeys.TITLE_ART, "Show title art", "The title's logo over its artwork. Off sets the name in type.", listOf(yes to "On", no to "Off"))?.let(::add)
                 remotePick(Roaming.HIDE_IMAGES, "Hide stills of unwatched episodes", "Blurs the pictures of episodes after the one you're on.", listOf(no to "Off", yes to "On"))?.let(::add)
                 remotePick(Roaming.HIDE_TEXT, "Hide descriptions of unwatched episodes", "Keeps what happens in later episodes out of sight.", listOf(no to "Off", yes to "On"))?.let(::add)
                 add(SRow.Pick("Hide film plots until watched", "Keeps the plot of a film you have not seen off its page. Tap the hidden plot to read it.", onOff, b(Prefs.hidePlots)) { Prefs.chooseHidePlots(it == "on") })
+                add(SRow.Pick("Ages in the cast", "Under each name: the age in the film and the age now. In the player's list of people, what you saw them in. The dates come from Silo and are kept on this device.", onOff, b(Prefs.castAges)) { Prefs.chooseCastAges(it == "on") })
+                add(SRow.Pick("Verdict on title pages", "One word a title has earned by its scores, such as Acclaimed, Crowd-pleaser or Cult classic. Most titles earn none.", onOff, b(Prefs.titleVerdict)) { Prefs.chooseTitleVerdict(it == "on") })
+                add(SRow.Pick("Awards on title pages", "Oscar wins and nominations of a film, and a laurel on the people who won for it. From a list kept in the app, up to the ceremony of ${app.aurora.silo.discover.Laurels.newestYear}.", onOff, b(Prefs.titleAwards)) { Prefs.chooseTitleAwards(it == "on") })
             }
             LIGHTS_PAGE -> env.lights?.let { addAll(lightRows(env, it, scope)) }
             "mdblist" -> {

@@ -716,7 +716,7 @@ private fun FilmSheets(m: PlayerModel, e: Engine, w: Item) {
             Panel.More -> MoreSheet(moreCast, moreItems,
                 // The place is kept with the page, so Back from a person or another title returns to this minute.
                 onPerson = { p -> p.personId?.let { id -> nav.replace(app.aurora.tv.ui.nav.Route.Player(req.copy(startAt = srcPos()))); nav.go(app.aurora.tv.ui.nav.Route.Person(id, p.name)) } },
-                onItem = { panel = Panel.None; req = PlayRequest(it.playTarget) })
+                onItem = { panel = Panel.None; req = PlayRequest(it.playTarget) }, here = w)
             Panel.Audio -> AudioSubtitlePanel(
                 started, subtitle, style = subStyle ?: app.aurora.silo.SubtitleStyle(),
                 onStyle = ::changeStyle, list = lookList, onList = { lookList = it }, onLook = { lookSample = it },

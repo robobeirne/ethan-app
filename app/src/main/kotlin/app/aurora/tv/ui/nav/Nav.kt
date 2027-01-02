@@ -96,6 +96,8 @@ sealed interface Route {
     data object Studios : Route { override val key = "studios" }
     /** One saga's road map. */
     data class Saga(val id: String) : Route { override val key = "saga:$id" }
+    /** The films on the server that the Academy honoured: the winners, or the Best Picture nominees. */
+    data class Laurels(val id: String) : Route { override val key = "laurels:$id" }
     data object Advent : Route { override val key = "advent" }
     data object YearReview : Route { override val key = "year-review" }
     data object MovieNight : Route { override val key = "movie-night" }
@@ -388,6 +390,7 @@ fun paneName(route: Route): String? = when (route) {
     Route.Actors -> "Actors"
     Route.Studios -> "Studios"
     is Route.Saga -> "Road"
+    is Route.Laurels -> app.aurora.silo.discover.Laurels.title(route.id)
     Route.Advent -> "Advent calendar"
     Route.YearReview -> "Your year"
     Route.MovieNight -> "Movie Night"
