@@ -177,7 +177,7 @@ fun TitleScreen(id: String, width: Int) {
     val nav = LocalNav.current
     val plays by env.playbacks.collectAsState()
     val load = rememberLoad(id, plays, env.demo, memo = "title:$id:${env.demo}") {
-        val item = env.catalog.item(id)
+        val item = env.catalog.item(id).also { LoungeTwo.learn(env, it) }
         // A series plays its next-up episode: fetched for the button's label and resume point.
         val next = item.playContentId?.takeIf { item.isSeries }?.let { runCatching { env.catalog.item(it) }.getOrNull() }
         val box = if (item.isSeries) null else runCatching { env.catalog.boxSet(item.id) }.getOrNull()

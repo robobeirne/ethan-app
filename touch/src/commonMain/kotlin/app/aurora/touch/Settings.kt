@@ -151,6 +151,7 @@ object SettingsPages {
         SettingFind("Sign out", "account", "log out leave"), SettingFind("Server", "account", "address host silo url"), SettingFind(PASSWORD, "account", "change login link"), SettingFind("Switch profile", "account", "who is watching change"),
         SettingFind(SIGNED_IN, "devices", "sessions devices sign out"), SettingFind("Version", "app", "about update"),
         SettingFind(MOVEMENT, "speed", "speed slow smooth frames performance lag"), SettingFind(TO_PICTURE, "speed", "speed start slow loading seconds"),
+        SettingFind(app.aurora.silo.lounge.OnThisDay.LABEL, "home-screen", "anniversary released years ago row home"),
     )
 
     /** What the typed words find: every word must begin a word of the name, its page or its other words. */
@@ -669,6 +670,7 @@ private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null,
                 } else if (!loading && !lost) add(web(HOME_ROWS, "Hide, add and order Home's rows."))
                 data.taste?.let { add(SRow.Go("Your taste", it)) }
                 add(web("Taste and matches", "How your matches are worked out, and what they rest on.", "personalize"))
+                add(SRow.Pick(app.aurora.silo.lounge.OnThisDay.LABEL, "A Home row with the films and series that came out on today's date in earlier years, and what you watched on it. It stands only on days with something to show.", onOff, b(LoungeTwo.dayRow(env))) { LoungeTwo.setDayRow(env, it == "on") })
             }
             "libraries" -> {
                 val hidden = SettingKeys.libraryIds(remote[SettingKeys.HIDDEN_LIBRARIES])
@@ -751,7 +753,7 @@ private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null,
     if (scoreKey) ScoreKeySheet { scoreKey = false }
     if (settingPin) PinSetUp("Simple mode", "Choose a PIN of four digits. It leads back to the full app.", { settingPin = false }) { Prefs.chooseSimple(true, it); nav.anew() }
     if (doorPin) PinSetUp("A PIN for grown-ups", "Choose four digits a child won't guess. They open Settings, Switch profile and Sign out.", { doorPin = false }) { Prefs.chooseGrownPin(it); Notice.show("The PIN opens the grown-ups' door now") }
-    if (rowsOpen) HomeRowsSheet(data.rows, { rowsOpen = false }) { next ->
+    if (rowsOpen) HomeRowsSheet(ownRowIn(env, data.rows), { rowsOpen = false }) { with -> val next = ownRowOut(env, with)
         val was = data.rows
         fun put(rows: List<app.aurora.silo.SectionSetting>) { data = data.with(rows) }
         put(next)
