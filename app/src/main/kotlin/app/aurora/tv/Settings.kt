@@ -148,6 +148,16 @@ class Settings(private val prefs: SharedPreferences) {
     var subsOffFor by Pref("")
     /** Keep the plot of a film back until it has been watched. */
     var hideFilmPlots by Pref(false)
+    /** Series pages: the "Episode scores" grid, the best episodes, and each season's average. */
+    var episodeScores by Pref(true)
+    /** Series pages say how much is left to watch, and Continue Watching cards how long. */
+    var seriesTimeLeft by Pref(true)
+    /** Back to a series after three weeks: the last episodes watched are shown before the next one starts. */
+    var previouslyOn by Pref(true)
+    /** Seasons are checked against TVmaze's episode lists. Off until asked for: the series' IMDb number leaves the house. */
+    var tvmazeCheck by Pref(false)
+    /** Episodes watched lately, as PaceBook saves them: the pace behind "done by". */
+    var paceBook by Pref("")
     /** "Your next film" on Home: the next film of each saga part-watched. */
     var nextFilmRow by Pref(true)
     /** Sagas dropped from Your next film, as NextFilms saves them. */

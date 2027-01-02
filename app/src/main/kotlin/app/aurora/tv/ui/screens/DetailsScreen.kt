@@ -129,6 +129,7 @@ import kotlinx.coroutines.launch
 
 private enum class Section(val label: String) {
     Episodes("Episodes"), Collection("Box set"), More("More like this"), Cast("Cast and crew"), AlsoIn("Collections"), Extras("Trailers and more"), About("Details"),
+    Scores("Episode scores"),
 }
 
 /** Thumbs as Silo's 1 to 10 scale: not for me, I like this, I love this. */
@@ -631,6 +632,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
                     add(Section.AlsoIn)
                     if (item.extras.isNotEmpty()) add(Section.Extras)
                     add(Section.About)
+                    if (item.isSeries && graph.settings.episodeScores && graph.seriesBook.marks) add(Section.Scores)
                 }
                 // Down past the tabs moves on to the shelf under them: the episode that is due for a series, similar titles for a film.
                 // A film with nothing like it on the server opens its first tab instead.
@@ -655,6 +657,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
             if (settled || keyed) Column(Modifier.onFocusChanged { below = it.hasFocus }.arrives(4, beat = 0)) {
                 LaunchedEffect(Unit) { deal.out() }
                 if (item.isSeries) InlineEpisodes(item, next, deal, changed, marked, due, returned?.takeIf { it.startsWith("ep|") }?.drop(3), onLeave = { c -> leftFrom = c?.let { "ep|$it" } }, onMarked = { changed++; reload() }) { menu = it }
+                if (item.isSeries) BestEpisodes(item, returned?.takeIf { it.startsWith("best|") }?.drop(5), onLeave = { c -> leftFrom = c?.let { "best|$it" } })
                 else if (shelf.isNotEmpty()) InlineMore(shelf, deal, alike.size, shelfState, shelfAll, returned?.takeIf { it.startsWith("card|") }?.drop(5), onLeave = { c -> leftFrom = c?.let { "card|$it" } }, onAll = { cameFrom = "shelf"; section = Section.More }) { menu = it }
             }
           }
@@ -692,6 +695,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
                     Section.AlsoIn -> AlsoInPanel(item) { menu = it }
                     Section.Extras -> ExtrasPanel(item)
                     Section.About -> AboutPanel(item, more)
+                    Section.Scores -> EpisodeScoresPanel(item)
                 }
             }
         }
@@ -761,6 +765,7 @@ private fun InlineEpisodes(series: Item, next: Item?, deal: app.aurora.tv.ui.nav
     val graph = LocalGraph.current
     val nav = LocalNav.current
     val seasons = rememberLoader(series.id to "inline") { graph.catalog.seasons(series.id).sortedBy { if (it.isSpecials) 9999 else it.number } }
+    val facts = rememberSeriesFacts(series)
     var season by rememberSaveable(series.id) { mutableStateOf(next?.seasonNumber ?: series.playSeasonNumber) }
     val seasonList = (seasons.load as? Load.Ready)?.value
     LaunchedEffect(seasonList) {
@@ -792,6 +797,7 @@ private fun InlineEpisodes(series: Item, next: Item?, deal: app.aurora.tv.ui.nav
                 val many = seasonList.count { !it.isSpecials }
                 T(when { now == null -> "Episodes"; now.isSpecials || now.number > many -> seasonName(now); else -> "${seasonName(now)} of $many" }, Type.heading, Modifier.padding(start = pad), color = G.ink)
             }
+            SeasonRest(facts, season, inside)
             // Resting on another season shows it, as a glance along a shelf would.
             var rest by remember { mutableStateOf<Int?>(null) }
             LaunchedEffect(rest) { rest?.let { kotlinx.coroutines.delay(SEASON_REST_MS); season = it } }
@@ -799,7 +805,7 @@ private fun InlineEpisodes(series: Item, next: Item?, deal: app.aurora.tv.ui.nav
             CardRow(Modifier.focusRestorer(on).graphicsLayer { alpha = if (inside) 1f else 0f }, state = rememberLazyListState((at - 2).coerceAtLeast(0)), contentPadding = PaddingValues(horizontal = pad), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(seasonList.size) { i ->
                     val s = seasonList[i]
-                    Chip(s.title.ifBlank { if (s.isSpecials) "Specials" else "Season ${s.number}" }, s.number == season, focusRequester = if (s.number == season) on else null,
+                    Chip(s.title.ifBlank { if (s.isSpecials) "Specials" else "Season ${s.number}" } + seasonTail(facts, s), s.number == season, focusRequester = if (s.number == season) on else null,
                         onLong = if (graph.kids) null else ({ askSeasonMark(scope, graph.catalog, series, s, onMarked) }),
                         onFocus = { if (it) rest = s.number else if (rest == s.number) rest = null }) { season = s.number }
                 }
@@ -888,6 +894,7 @@ private fun EpisodesPanel(series: Item, next: Item?, changed: Int, onMarked: () 
     val nav = LocalNav.current
     val density = LocalDensity.current
     val seasons = rememberLoader(series.id) { graph.catalog.seasons(series.id).sortedBy { if (it.isSpecials) 9999 else it.number } }
+    val facts = rememberSeriesFacts(series)
     var season by rememberSaveable { mutableStateOf(next?.seasonNumber ?: series.playSeasonNumber) }
     val seasonList = (seasons.load as? Load.Ready)?.value
     LaunchedEffect(seasonList) { if (season == null || seasonList?.none { it.number == season } == true) season = seasonList?.firstOrNull { !it.isSpecials }?.number ?: seasonList?.firstOrNull()?.number }
@@ -912,8 +919,9 @@ private fun EpisodesPanel(series: Item, next: Item?, changed: Int, onMarked: () 
                     androidx.compose.foundation.lazy.LazyColumn(state = state, verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 60.dp)) {
                         items(l.value.size) { i ->
                             val s = l.value[i]
-                            SeasonRow(s, s.number == season, if (s.number == season) seasonFocus else null, onMark = { askSeason(s) }) { season = s.number }
+                            SeasonRow(s, s.number == season, if (s.number == season) seasonFocus else null, onMark = { askSeason(s) }, end = seasonEnd(facts, s)) { season = s.number }
                         }
+                        item { SeasonNote(facts, season) }
                         item { T("Hold OK on a season to mark it.", Type.body, Modifier.padding(start = 12.dp, top = 8.dp), color = G.muted, maxLines = 4) }
                     }
                 }
@@ -967,12 +975,12 @@ private fun askSeasonMark(scope: kotlinx.coroutines.CoroutineScope, catalog: app
 }
 
 @Composable
-private fun SeasonRow(s: Season, selected: Boolean, fr: FocusRequester?, onMark: (() -> Unit)? = null, onClick: () -> Unit) {
+private fun SeasonRow(s: Season, selected: Boolean, fr: FocusRequester?, onMark: (() -> Unit)? = null, end: String? = null, onClick: () -> Unit) {
     Focusable(onClick, Modifier.fillMaxWidth(), shape = RoundedCornerShape(G.rSmall), scale = 1f, ring = false, focusRequester = fr, onLongClick = onMark) { f ->
         Row(Modifier.fillMaxWidth().turned(if (f) G.focus else Color.Transparent).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             T(seasonName(s), Type.label,
                 color = when { f -> G.onFocus; selected -> G.ink; else -> G.muted }, maxLines = 1, modifier = Modifier.weight(1f))
-            if (s.episodeCount > 0) T("${s.episodeCount}", Type.caption, color = if (f) G.onFocusDim else G.muted)
+            if (s.episodeCount > 0 || end != null) T(end ?: "${s.episodeCount}", Type.caption, color = if (f) G.onFocusDim else G.muted)
         }
     }
 }

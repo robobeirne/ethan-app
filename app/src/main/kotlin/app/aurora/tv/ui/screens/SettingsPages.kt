@@ -189,6 +189,7 @@ object SettingsPages {
 
     /** Other words people use for a setting, by its key. */
     private val alsoCalled = mapOf(
+        "epscores" to "rating ratings imdb tmdb grid heatmap best season average", "timeleft" to "remaining pace finish hours binge done", "previously" to "recap reminder last time catch up", "tvmaze" to "complete missing gaps episodes count aired",
         SettingKeys.AUTO_NEXT to "autoplay auto play continue binge", "next" to "autoplay auto play timer", SettingKeys.QUALITY to "resolution 4k hd picture", SettingKeys.MAX_BITRATE to "data speed bandwidth",
         "look" to "theme colour color dark light background", "motion" to "animation accessibility zoom", "saver" to "screen saver idle", SettingKeys.SUB_MODE to "captions cc closed", "Subtitle style" to "captions font text size colour",
         "text" to "font letters zoom big bigger large larger small", "contrast" to "bold bright dim faint high colours see", "Screen magnifier" to "zoom enlarge bigger",
@@ -683,6 +684,10 @@ internal fun SettingsPageContent(
                     }
                 })
                 add(local("plots", "Hide film plots until watched", "Keeps the plot of a film you have not seen off its page and the billboard. Press OK on the hidden plot to read it.", onOff, b(s.hideFilmPlots)) { s.hideFilmPlots = it == "on" })
+                add(local("epscores", "Episode scores", "On a series page: every episode’s score in a grid, the five best episodes, and each season’s average. From IMDb, and from TMDB where IMDb has none.", onOff, b(s.episodeScores)) { s.episodeScores = it == "on" })
+                add(local("timeleft", "Time left", "A series page says how much is left to watch and, at your pace, the day you would finish. Cards you are part-way through say how long they still run.", onOff, b(s.seriesTimeLeft)) { s.seriesTimeLeft = it == "on" })
+                add(local("previously", "Previously on", "Back to a series after three weeks away, the last three episodes you watched are shown before the next one starts.", onOff, b(s.previouslyOn)) { s.previouslyOn = it == "on" })
+                add(local("tvmaze", "Check seasons against TVmaze", "A season then says how many of its aired episodes you have, such as 11 of 13. The series’ IMDb number is sent to TVmaze, and nothing else. Episode lists from TVmaze.", onOff, b(s.tvmazeCheck)) { s.tvmazeCheck = it == "on" })
                 add(SRow.Pick(Choice("advice", "Show age advice", "Common Sense Media’s age, or MDBList’s, next to the rating. Advice from parents and critics, not a certificate.",
                     onOff, b(f.showAdvisoryAge)) { graph.setAdvisory(it == "on") }))
             }
