@@ -36,9 +36,15 @@ class AccessibilityOnDeviceTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
     private val findings = linkedSetOf<String>()
     private var screen = ""
-    /** Checks that ran, so a run where they silently did nothing fails. */
-    private var ran = 0
-    /** Per screen: how many results of each kind came back, for the message when no check ran. */
+    /**
+     * What the checks said of a button put there to be faulted ([proof]), so a run where they silently did nothing fails.
+     * A screen without a fault gives nothing but "not run": each check names the items it has no business with. Until
+     * 0.58 this counted whatever else came back, and that was four remarks on pale text half under the bar of one
+     * screen. The run where those four lines stood a little lower read as a run without checks.
+     */
+    private var proved = 0
+    private var proving = false
+    /** Per screen: how many results of each kind came back, for the message when a screen gave no answer. */
     private val seen = mutableListOf<String>()
 
     @org.junit.Before fun setUp() {
@@ -47,7 +53,7 @@ class AccessibilityOnDeviceTest {
             // Collect, then fail once with the whole list.
             .setThrowExceptionForErrors(false)
             .addCheckListener(AccessibilityValidator.AccessibilityCheckListener { _, results ->
-                ran += results.count { it.type != AccessibilityCheckResultType.NOT_RUN }
+                if (proving) { proved += results.count { it.type == AccessibilityCheckResultType.ERROR }; return@AccessibilityCheckListener }
                 seen += "$screen: ${results.groupingBy { it.type }.eachCount()}, ${results.mapNotNull { it.element?.className }.toSet()}"
                 results.filter { it.type == AccessibilityCheckResultType.ERROR }.forEach { r ->
                     // A composable is a virtual node of the Compose view: name it by its own words and place.
@@ -70,8 +76,26 @@ class AccessibilityOnDeviceTest {
         rule.onRoot().tryPerformAccessibilityChecks()
     }
 
+    /**
+     * A button with no name and a tenth of the size a finger needs, on the page for one look. The checks must fault it:
+     * that they look at this window, on this device, in this run, is then known, and a clean screen after it is a clean screen.
+     */
+    private fun proof() {
+        var bad: android.view.View? = null
+        rule.runOnUiThread {
+            bad = android.widget.ImageButton(rule.activity).also { rule.activity.addContentView(it, android.widget.FrameLayout.LayoutParams(16, 16, android.view.Gravity.CENTER)) }
+        }
+        proving = true
+        check("proof")
+        proving = false
+        rule.runOnUiThread { bad?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) } }
+        rule.waitForIdle()
+        if (proved == 0) fail("The accessibility checks never ran: a button without a name, 16 pixels wide, drew no complaint.")
+    }
+
     @Test fun mainScreens() {
         waitFor("Try the demo library")
+        proof()
         check("sign-in")
         press("Try the demo library")
         waitFor("Alex")
@@ -98,7 +122,7 @@ class AccessibilityOnDeviceTest {
         press("Search")
         waitFor("Top picks for you")
         check("search")
-        if (ran == 0) fail("The accessibility checks never ran. Results per screen:\n" + seen.joinToString("\n"))
+        if (seen.size < 9) fail("The checks answered for ${seen.size} of 9 screens:\n" + seen.joinToString("\n"))
         if (findings.isNotEmpty()) fail("${findings.size} accessibility findings:\n" + findings.joinToString("\n"))
     }
 }

@@ -48,6 +48,7 @@ Changed
 
 Fixed
 - Phones and tablets: scrolling back up in Settings no longer makes the list jump. The quick choices at the top asked the server anew each time they came back, and Autoplay and Subtitles arrived late and pushed every line below them down.
+- The next episode's index, read during the credits: on a file with its index at the far end the reading now stops once the index is in. Before, it went on into the episode until it was closed, and fetched up to some hundred kilobytes for nothing.
 
 Not in this release
 - iPhone and iPad: no Listen, no Find a line, no ticks for moments on the time bar, no way-back chip, no film barcode.
@@ -57,6 +58,8 @@ Tests
 - The demo library's history lies in December 2026. Tests which follow the calendar now pin the day, so a new year does not empty their pages.
 - A phone test asks the listen mode callback what a connecting headset may do, the way the media library asks.
 - A phone test scrolls Settings away and back in small steps and measures each step.
+- The test of that reading counts the questions put to the server: two, and the same bytes on every run. It used to allow a quarter of the film, and a slow machine read more.
+- The accessibility checks on the emulator first fault a button made to be faulted. Their old proof of having run was four remarks on pale text at the edge of one screen, and a run without those read as a run without checks.
 
 ## 0.57.1
 
