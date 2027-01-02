@@ -190,7 +190,7 @@ object EpisodeEnd {
 
 /** The way back after a jump along the time bar. */
 object WayBack {
-    const val SECONDS = 6
+    const val SECONDS = 8
     /** A jump this short needs none. */
     private const val LEAST_MS = 8_000L
 

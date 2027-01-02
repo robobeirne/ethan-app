@@ -261,6 +261,7 @@ fun AuroraRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link
                     Route.Quiz -> RailPage { app.aurora.tv.ui.screens.QuizScreen() }
                     Route.BlindTicket -> RailPage { app.aurora.tv.ui.screens.BlindTicketScreen() }
                     Route.TimeMachine -> RailPage { app.aurora.tv.ui.screens.TimeMachineScreen() }
+                    Route.Moments -> RailPage { app.aurora.tv.ui.screens.MomentsScreen() }
                     is Route.Trailer -> app.aurora.tv.ui.screens.TrailerScreen(route.video, route.title)
                     is Route.RowGrid -> RailPage { app.aurora.tv.ui.screens.RowGridScreen(route.id, route.title) }
                     is Route.RowMaker -> app.aurora.tv.ui.screens.RowMakerScreen(route.index)

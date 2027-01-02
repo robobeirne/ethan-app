@@ -221,6 +221,7 @@ fun LoungeScreen(width: Int) {
         add(Tile("Quiz Night", if (best > 0) "Ten questions. Your best: $best" else "Ten questions about your own films", Icons.bolt, 2) { nav.open(Page.Lounge("quiz")) })
         add(Tile("Blind Ticket", "A film picked for you, its name kept back", Icons.ticket, 1) { nav.open(Page.Lounge("ticket")) })
         add(Tile("Time Machine", "Your library as it stood in any year", Icons.clock, 2) { nav.open(Page.Lounge("time")) })
+        if (MomentShelf.of(env).door) add(Tile("Moments", MomentShelf.doorLine, Icons.bookmark, 2) { nav.open(Page.Lounge("moments")) })
         if (Advent.inSeason(today)) add(Tile("Advent Calendar", when {
             day >= Advent.DOORS && opened.size >= Advent.DOORS -> "Every door is open"
             day !in opened -> "Door $day is ready to open"

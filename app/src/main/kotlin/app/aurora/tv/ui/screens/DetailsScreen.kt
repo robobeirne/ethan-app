@@ -128,7 +128,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 private enum class Section(val label: String) {
-    Episodes("Episodes"), Collection("Box set"), More("More like this"), Cast("Cast and crew"), AlsoIn("Collections"), Extras("Trailers and more"), About("Details"),
+    Episodes("Episodes"), Collection("Box set"), More("More like this"), Cast("Cast and crew"), AlsoIn("Collections"), Extras("Trailers and more"), Moments("Moments"), About("Details"),
 }
 
 /** Thumbs as Silo's 1 to 10 scale: not for me, I like this, I love this. */
@@ -630,6 +630,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
                     if (item.cast.isNotEmpty() || item.crew.isNotEmpty()) add(Section.Cast)
                     add(Section.AlsoIn)
                     if (item.extras.isNotEmpty()) add(Section.Extras)
+                    if (hasMoments(graph.settings, item)) add(Section.Moments)
                     add(Section.About)
                 }
                 // Down past the tabs moves on to the shelf under them: the episode that is due for a series, similar titles for a film.
@@ -691,6 +692,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
                     Section.More -> MorePanel(item, gone) { menu = it }
                     Section.AlsoIn -> AlsoInPanel(item) { menu = it }
                     Section.Extras -> ExtrasPanel(item)
+                    Section.Moments -> TitleMoments(item)
                     Section.About -> AboutPanel(item, more)
                 }
             }

@@ -94,6 +94,9 @@ class PhoneGraph(context: Context) : TouchEnv {
         override fun set(key: String, value: String?) = kept.edit().apply { if (value == null) remove(key) else putString(key, value) }.apply()
     }
 
+    override val listens: Boolean get() = true
+    override val findsLines: Boolean get() = true
+    override val lights by lazy { PhoneLights.make(this) }
     override val mdblist by lazy { MdbList(OkHttpTransport(http.newBuilder().callTimeout(12, TimeUnit.SECONDS).build()), FileShelf(java.io.File(app.filesDir, "scores.txt"))) }
 
     private val ended = MutableStateFlow(0)

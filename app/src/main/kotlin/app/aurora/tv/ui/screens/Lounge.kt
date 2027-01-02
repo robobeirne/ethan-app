@@ -186,6 +186,7 @@ fun LoungeTab() {
         add(Tile("Quiz Night", if (best > 0) "Your best: $best" else "Ten questions", null) { nav.go(Route.Quiz) })
         add(Tile("Blind Ticket", "A film, unnamed", null) { nav.go(Route.BlindTicket) })
         add(Tile("Time Machine", "Films of any year", null) { nav.go(Route.TimeMachine) })
+        if (momentsDoor(graph.settings)) add(Tile("Moments", momentsLine(graph.settings), null) { nav.go(Route.Moments) })
         if (Advent.inSeason(today.toKotlinLocalDate())) add(Tile("Advent Calendar", adventLine, null) { nav.go(Route.Advent) })
         add(Tile("Your $year", yearLine, history?.firstOrNull()?.let { it.backdropUrl ?: it.seriesBackdropUrl }) { nav.go(Route.YearReview) })
         add(Tile("Badges", badgeLine, null) { nav.go(Route.Badges) })

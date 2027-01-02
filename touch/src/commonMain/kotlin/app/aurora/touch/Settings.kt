@@ -105,6 +105,7 @@ object SettingsPages {
         SettingsPage("playback", SettingsSection.Playback, "Playback", "Quality, skipping and the next episode."),
         SettingsPage("language", SettingsSection.Playback, "Language and subtitles", "Languages, size, colour and place of subtitles.", "subtitle-appearance"),
         SettingsPage("downloads", SettingsSection.Playback, "Downloads", "Quality, Wi-Fi and storage."),
+        SettingsPage(LIGHTS_PAGE, SettingsSection.Playback, "House lights", "Lamps that dim for a film, with Home Assistant or Philips Hue."),
         SettingsPage("look", SettingsSection.Appearance, "Look", "The sky, the letters and the colours of the app."),
         SettingsPage("kids", SettingsSection.People, "Kids mode", "Pages for a child, with an age limit and a lock."),
         SettingsPage("simple", SettingsSection.People, "Simple mode", "Large type and three choices, for whoever finds the full app too much."),
@@ -152,7 +153,7 @@ object SettingsPages {
         SettingFind(SIGNED_IN, "devices", "sessions devices sign out"), SettingFind("Version", "app", "about update"),
         SettingFind(MOVEMENT, "speed", "speed slow smooth frames performance lag"), SettingFind(TO_PICTURE, "speed", "speed start slow loading seconds"),
         SettingFind(DUEL_SERIES, "home-screen", "lounge top 50 rank ranking films duel elo"),
-    )
+    ) + placeFinds
 
     /** What the typed words find: every word must begin a word of the name, its page or its other words. */
     fun search(q: String): List<SettingFind> {
@@ -266,7 +267,7 @@ fun SettingsScreen(width: Int) {
     var chosenAt by remember { mutableStateOf<String?>(null) }
     var q by rememberSaveable { mutableStateOf("") }
     val o = rememberOffline()
-    val finds = remember(q, o?.mine?.isEmpty()) { SettingsPages.search(q).filter { shows(it.page, env) && (it.title != DELETE_ALL || o?.mine?.isNotEmpty() == true) && (it.title != SMALL_WINDOW || env.smallWindow) && (it.title != LOUDER || env.louderVoices) && (it.title != STILL || env.asksStill) } }
+    val finds = remember(q, o?.mine?.isEmpty()) { SettingsPages.search(q).filter { shows(it.page, env) && (it.title != DELETE_ALL || o?.mine?.isNotEmpty() == true) && (it.title != SMALL_WINDOW || env.smallWindow) && (it.title != LOUDER || env.louderVoices) && (it.title != STILL || env.asksStill) && placeShown(it, env) } }
     fun go(id: String, at: String? = null) { if (wide) { chosen = id; chosenAt = at } else nav.open(Page.Settings(id, at)) }
     // On a tablet the page at the right follows the first find.
     LaunchedEffect(finds.firstOrNull(), wide, q.isBlank()) { if (wide && q.isNotBlank()) finds.firstOrNull()?.let { kotlinx.coroutines.delay(300); chosen = it.page; chosenAt = it.title } }
@@ -306,7 +307,7 @@ fun SettingsScreen(width: Int) {
 }
 
 /** A page this app has something for. */
-private fun shows(page: String, env: TouchEnv) = when (page) { "downloads" -> env.offline != null; "speed" -> env.measures; else -> true }
+private fun shows(page: String, env: TouchEnv) = when (page) { "downloads" -> env.offline != null; "speed" -> env.measures; LIGHTS_PAGE -> env.lights != null; else -> true }
 
 /** The widest a page of settings stands: past it a value is too far from its name. */
 private const val COLUMN = 720
@@ -499,6 +500,7 @@ private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null,
                     app.aurora.silo.lounge.StillWatching.counts.map { "$it" to if (it == 0) "Never" else "After $it episodes" }, Prefs.stillEpisodes.toString()) { Prefs.chooseStillEpisodes(it.toInt()) })
                 add(SRow.Pick("Go back on resume", "Resume a few seconds early, so you catch the line you stopped on.",
                     listOf("0" to "Off", "5" to "5 seconds", "10" to "10 seconds", "30" to "30 seconds"), Prefs.resumeRewind.toString()) { Prefs.chooseResumeRewind(it.toInt()) })
+                addAll(placeRows(env))
                 // The first films show one each. Here they stand for good.
                 if (env.pictureTouches) { add(SRow.Head("Touches on the picture")); PictureTouches.all.forEach { add(SRow.Go(it.how, it.does)) } }
             }
@@ -622,6 +624,7 @@ private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null,
                 remotePick(Roaming.HIDE_TEXT, "Hide descriptions of unwatched episodes", "Keeps what happens in later episodes out of sight.", listOf(no to "Off", yes to "On"))?.let(::add)
                 add(SRow.Pick("Hide film plots until watched", "Keeps the plot of a film you have not seen off its page. Tap the hidden plot to read it.", onOff, b(Prefs.hidePlots)) { Prefs.chooseHidePlots(it == "on") })
             }
+            LIGHTS_PAGE -> env.lights?.let { addAll(lightRows(env, it, scope)) }
             "mdblist" -> {
                 val set = Prefs.mdbKey.isNotEmpty()
                 add(SRow.Go(MDB_KEY, "Eleven sites' scores on title pages, with a free key of your own. With it you also sort and filter by any of them. MDBList allows a free key 1,000 requests a day. This device asks for each title page you open, and for a hundred titles at once in a list, and keeps the answers for a week. For Japanese series it also asks AniList. Neither learns who you are on Silo.",
@@ -751,6 +754,7 @@ private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null,
         }
     }
     if (scoreKey) ScoreKeySheet { scoreKey = false }
+    LightSheets()
     if (settingPin) PinSetUp("Simple mode", "Choose a PIN of four digits. It leads back to the full app.", { settingPin = false }) { Prefs.chooseSimple(true, it); nav.anew() }
     if (doorPin) PinSetUp("A PIN for grown-ups", "Choose four digits a child won't guess. They open Settings, Switch profile and Sign out.", { doorPin = false }) { Prefs.chooseGrownPin(it); Notice.show("The PIN opens the grown-ups' door now") }
     if (rowsOpen) HomeRowsSheet(data.rows, { rowsOpen = false }) { next ->

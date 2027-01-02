@@ -109,6 +109,7 @@ fun LoungePageScreen(what: String, width: Int) = when (what) {
     "passport" -> PassportScreen(width)
     "seen" -> SeenItScreen(width)
     "duels" -> DuelsScreen(width)
+    "moments" -> MomentsPage(width)
     else -> TonightPage(width)
 }
 

@@ -308,8 +308,10 @@ private fun PanelBody(
         ChromePanel.Timing -> TimingPanel(desk)
         ChromePanel.Find -> FindPanel(desk, done)
         ChromePanel.Cast -> CastPanel(state.faces, desk, done)
+        ChromePanel.Moments -> MomentsPanel(desk.places, done)
+        ChromePanel.Lines -> LinesPanel(desk.places, onPanel, done)
         ChromePanel.More -> Column(Modifier.rolls()) {
-            (listOf(soundTool(onPanel)) + barTools(state, actions, onPanel)).filter { it.text in PanelFrom.rest }.forEach { t -> MoreRow(t) { t.run(); if (t.text in STRAIGHT) done() } }
+            (listOf(soundTool(onPanel)) + barTools(state, actions, onPanel)).filter { it.text in PanelFrom.rest }.forEach { t -> MoreRow(t) { t.run(); if (t.text in STRAIGHT || t.text in PLACE_STRAIGHT) done() } }
         }
     }
 }

@@ -50,6 +50,8 @@ class PlayMarks(st: StartedPlayback) {
 
     /** True once the Next Up card should show, for a file [duration] seconds long. */
     fun nextOpens(pos: Double, duration: Double): Boolean = NextUp.open(pos, duration, creditsStart, Roaming.nextPrompt, false)
+    /** True once the marked credits run. A title with no such mark has none to tell of. */
+    fun inCredits(pos: Double): Boolean = creditsStart?.let { pos >= it } == true
 
     companion object {
         fun label(kind: String): String = when (kind) {

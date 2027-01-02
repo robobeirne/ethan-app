@@ -74,8 +74,8 @@ internal object StreamFault {
 
 /** The way back from a jump made by hand. */
 internal object JumpBack {
-    /** A jump shorter than this is taken back with the same key. */
-    const val FAR_S = 60.0
+    /** A jump no longer than this is taken back with the same key. */
+    const val FAR_S = app.aurora.silo.lounge.JumpUndo.FAR_S
     const val STAYS_MS = 8_000L
     const val DEAF_MS = 500L
 }
