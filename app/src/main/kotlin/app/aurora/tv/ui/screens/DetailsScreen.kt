@@ -188,7 +188,7 @@ fun DetailsScreen(id: String) {
     val graph = LocalGraph.current
     val memoKey = "$id|${graph.demo}|${graph.store.profile?.id}"
     val loader = rememberLoader(id to graph.demo, initial = remember(memoKey) { DetailsMemo[memoKey] }) {
-        val item = graph.catalog.item(id)
+        val item = graph.catalog.item(id).also(graph.loungeTwo::learn)
         // A series plays its next-up episode: fetch it for the button label and resume point.
         val served = item.playContentId?.takeIf { item.isSeries }?.let { runCatching { graph.catalog.item(it) }.getOrNull() }
         // Home and this page name the same episode. Only the rows already in memory are used here, so the

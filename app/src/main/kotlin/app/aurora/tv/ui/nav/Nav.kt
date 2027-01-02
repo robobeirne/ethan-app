@@ -122,6 +122,12 @@ sealed interface Route {
     data object Lounge : Route { override val key = "lounge" }
     /** Notifications. Reached from the profile's page. */
     data object Inbox : Route { override val key = "inbox" }
+    /** Weekly quests. Reached from the Lounge. */
+    data object Quests : Route { override val key = "quests" }
+    /** On this day. Reached from the Lounge. */
+    data object OnThisDay : Route { override val key = "on-this-day" }
+    /** Six degrees on your shelf. Reached from the Lounge. */
+    data object SixDegrees : Route { override val key = "six-degrees" }
 }
 
 enum class Tab(val label: String) {
@@ -400,6 +406,9 @@ fun paneName(route: Route): String? = when (route) {
     Route.Coming -> "Coming Up"
     Route.Lounge -> "The Lounge"
     Route.Inbox -> "Notifications"
+    Route.Quests -> "Quests"
+    Route.OnThisDay -> "On this day"
+    Route.SixDegrees -> "Six Degrees"
 }
 
 /**

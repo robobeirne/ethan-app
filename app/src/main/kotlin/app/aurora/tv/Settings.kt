@@ -198,6 +198,14 @@ class Settings(private val prefs: SharedPreferences) {
     }
     /** The browse page's last filter, so it opens the way you left it. */
     var browseFilter by Pref("")
+    /** This week's three quests as Quests keeps them, so they stay the same three all week. */
+    var questsWeek by Pref("")
+    /** The weeks this profile finished three of three, as QuestBook keeps them. */
+    var questStamps by Pref("")
+    /** "On this day" as a row on Home. */
+    var onThisDay by Pref(true)
+    /** The rows above "On this day" on Home, as OwnPlace keeps them. Empty is its own place. */
+    var onThisDayAfter by Pref("")
 
     /** Length of the last PIN that unlocked [profileId] on this TV; lets the pad send it when complete. */
     fun pinLength(profileId: String): Int? = prefs.getInt("pinlen:$profileId", 0).takeIf { it > 0 }

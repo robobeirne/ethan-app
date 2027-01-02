@@ -61,6 +61,7 @@ class CinemaNightTest {
         graph.enterDemo(true)
         // These tests count Home's rows. "Your next film" loads late and has its own tests in HabitsScreenTest.
         graph.settings.nextFilmRow = false
+        graph.settings.onThisDay = false
         graph.settings.providerRow = false
         // Tonight's programme has its own tests in AuroraLookTest: these count Home's rows.
         graph.settings.tonightStrip = false
@@ -118,7 +119,8 @@ class CinemaNightTest {
         met += focusedLabel().substringBefore('.')
         repeat(9) { step(Key.DirectionRight) }
         listOf("Directors", "Actors", "Movie Night", "Quiz Night", "Blind Ticket", "Time Machine", "Your 2026", "Badges", "Can’t Decide?").forEach { assertTrue("no $it door: $met", it in met) }
-        assertEquals("twelve doors in December: $met", 12, met.size)
+        val twelve = setOf("Channels", "Sagas", "Advent Calendar", "Directors", "Actors", "Movie Night", "Quiz Night", "Blind Ticket", "Time Machine", "Your 2026", "Badges", "Can’t Decide?")
+        assertEquals("twelve doors in December, ahead of the newer ones: $met", 12, met.count { it in twelve })
     }
 
     // ---- Channels
