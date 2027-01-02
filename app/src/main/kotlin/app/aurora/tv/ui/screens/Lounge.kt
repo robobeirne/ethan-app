@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
 import app.aurora.tv.ui.components.CardRow
+import app.aurora.tv.ui.components.fadeEdges
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
@@ -231,10 +232,14 @@ fun LoungeTab() {
                 }
             }
             Gap(h = 8.dp)
-            CardRow(contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
-                items(others.size, key = { tiles[others[it]].name }) { at ->
-                    val i = others[at]; val o = tiles[i]
-                    SignTile(o.name, o.line, "$day", Modifier.size(140.dp, 144.dp), door(i), { lastDoor.value = o.name }, others.map { tiles[it].name }, o.go)
+            // The row is long now: a door stepped to stands whole, clear of the rail on the left and of the screen's edge on the right,
+            // and the doors gone by fade out before the rail, as Home's rows do.
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides doorsInView()) {
+                CardRow(Modifier.fadeEdges(top = 0.dp, bottom = 0.dp, start = 18.dp, startAt = 60.dp), contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
+                    items(others.size, key = { tiles[others[it]].name }) { at ->
+                        val i = others[at]; val o = tiles[i]
+                        SignTile(o.name, o.line, "$day", Modifier.size(140.dp, 144.dp), door(i), { lastDoor.value = o.name }, others.map { tiles[it].name }, o.go)
+                    }
                 }
             }
         }
@@ -277,6 +282,22 @@ internal fun LoungeTile(name: String, line: String, art: String?, modifier: Modi
             app.aurora.tv.ui.components.FitLine(name, Type.marquee, if (big) listOf(40.sp, 28.sp) else listOf(28.sp, 20.sp), color = G.onArt, with = among, plain = Type.title)
             Gap(h = 2.dp)
             T(line, Type.meta, color = G.onArtDim, maxLines = app.aurora.tv.ui.theme.TextSize.shortLines)
+        }
+    }
+}
+
+/** Scrolls the row of doors no further than it must, and keeps the door in focus inside the page's margins. */
+@Composable
+private fun doorsInView(): androidx.compose.foundation.gestures.BringIntoViewSpec {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    return remember(density) {
+        val start = with(density) { G.contentX.toPx() }; val end = with(density) { G.safeX.toPx() }
+        object : androidx.compose.foundation.gestures.BringIntoViewSpec {
+            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = when {
+                offset < start -> offset - start
+                offset + size > containerSize - end -> offset + size - (containerSize - end)
+                else -> 0f
+            }
         }
     }
 }

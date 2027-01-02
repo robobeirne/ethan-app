@@ -179,7 +179,7 @@ fun HomeRowsScreen() {
                 if (saving) { Gap(w = 16.dp); Spinner(18.dp, G.muted) }
             }
             Gap(h = 4.dp)
-            T("What Home shows, and in which order. Saved to your profile on the server, so every screen matches.", Type.meta, Modifier.padding(start = 16.dp))
+            T("What Home shows, and in which order. Saved to your profile on the server, so every screen matches." + if (graph.settings.onThisDay) " On this day keeps its place on this TV." else "", Type.meta, Modifier.padding(start = 16.dp))
             Gap(h = 16.dp)
             when (val l = loader.load) {
                 Load.Loading -> Spinner(28.dp)
