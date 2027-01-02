@@ -5,6 +5,8 @@ internal object WorldShapes {
     const val WIDTH = 4000
     const val HEIGHT = 1739
     const val COUNTED = 195
+    /** Left, top, right and foot of each continent's view, on the grid. */
+    val views: List<Int> get() = listOf(1779, 406, 2561, 1499, 2207, 192, 3649, 1145, 1734, 59, 2492, 486, 116, 33, 1645, 876, 2998, 936, 3999, 1650, 1080, 757, 1724, 1739)
     private const val PART_0 = """AD|Andorra|2|1|-9DyW
 AE|United Arab Emirates|1|1|q_EgmBEACIQFeCkB1BEIIYLACSEEJGCMDMCKDGhCN
 AF|Afghanistan|1|1|0mF4aKAYIMHIEELMCCDBLGHMGAIICEWKIGFIBILkBCGIJCJGVCTGHMIKGOFMEKDKRBMSJIFQGQFIHBPEAGPAFQEYXMPBBGNDTElBNOZFRPDFRLVGNJDA1BYMODCLODKHBVOFCHKG

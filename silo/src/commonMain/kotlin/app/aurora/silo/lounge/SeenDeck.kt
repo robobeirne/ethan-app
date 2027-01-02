@@ -6,7 +6,7 @@ import app.aurora.silo.Item
 import app.aurora.silo.Rules
 
 /** What a viewer says to one card of the deck. */
-enum class Swipe(val words: String) { Seen("Seen it"), NotForMe("Not for me"), MyList("My List"), Skip("Skip") }
+enum class Swipe(val words: String, /** What is said once it is done. */ val said: String) { Seen("Seen it", "Seen it"), NotForMe("Not for me", "Not for me"), MyList("My List", "My List"), Skip("Skip", "Skipped") }
 
 /** One answer given at a sitting. */
 class Answer(val item: Item, val swipe: Swipe)

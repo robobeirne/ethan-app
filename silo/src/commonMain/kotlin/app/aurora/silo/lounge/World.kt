@@ -37,6 +37,19 @@ class Country(val code: String, val name: String, val continent: Int, /** One of
  * The world as the Cinema passport draws it: every country's outline from Natural Earth's 1:110m map, in the Equal
  * Earth projection on a grid [WIDTH] by [HEIGHT], and the names a server may write a country under.
  */
+/**
+ * How a view of the grid lies in a frame of [width] by [height]: as large as fits, in the middle.
+ * A point of the grid stands at `x * scale + dx`, `y * scale + dy`.
+ */
+class MapFit(left: Float, top: Float, right: Float, foot: Float, width: Float, height: Float) {
+    val scale: Float = minOf(width / (right - left).coerceAtLeast(1f), height / (foot - top).coerceAtLeast(1f))
+    val dx: Float = (width - (right - left) * scale) / 2f - left * scale
+    val dy: Float = (height - (foot - top) * scale) / 2f - top * scale
+    /** The point of the grid under a point of the frame. */
+    fun gridX(x: Float): Float = (x - dx) / scale
+    fun gridY(y: Float): Float = (y - dy) / scale
+}
+
 object World {
     const val WIDTH = WorldShapes.WIDTH
     const val HEIGHT = WorldShapes.HEIGHT
@@ -90,6 +103,18 @@ object World {
         val w = written.trim()
         if (w.length == 2) { val c = w.uppercase(); (byCode[OLD[c] ?: c])?.let { return it } }
         return byName[plain(w)]
+    }
+
+    /** The part of the grid the map shows for one continent, and all of it for none: left, top, right and foot. */
+    fun view(continent: Int?): FloatArray =
+        if (continent == null || continent !in CONTINENTS.indices) floatArrayOf(0f, 0f, WIDTH.toFloat(), HEIGHT.toFloat())
+        else WorldShapes.views.subList(continent * 4, continent * 4 + 4).let { floatArrayOf(it[0].toFloat(), it[1].toFloat(), it[2].toFloat(), it[3].toFloat()) }
+
+    /** The view that shows [country] best: its continent's, or the whole map when its land reaches beyond that or lies past the map's edge. */
+    fun view(country: Country): FloatArray {
+        val v = view(country.continent)
+        val inside = country.centreX in v[0]..v[2] && country.centreY in v[1]..v[3]
+        return if (inside && country.box[2] - country.box[0] < (v[2] - v[0]) * 1.1f) v else view(null)
     }
 
     /** The place under a point of the map's grid. A dot, or land within [reach] of the point, answers a finger that is near enough. */

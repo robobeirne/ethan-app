@@ -190,6 +190,9 @@ fun LoungeTab() {
         add(Tile("Your $year", yearLine, history?.firstOrNull()?.let { it.backdropUrl ?: it.seriesBackdropUrl }) { nav.go(Route.YearReview) })
         add(Tile("Badges", badgeLine, null) { nav.go(Route.Badges) })
         add(Tile("Can’t Decide?", "One pick at a time", null) { nav.go(Route.WatchTonight) })
+        add(Tile("Cinema Passport", "The world in your films", null) { nav.go(Route.Passport) })
+        add(Tile("Seen It?", "Mark the films you know", null) { nav.go(Route.SeenIt) })
+        add(Tile("Poster Duels", "Which was better?", null) { nav.go(Route.Duels) })
     }
 
     // Every tile hangs a picture from this library. The ones with none of their own share out what was watched

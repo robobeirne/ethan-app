@@ -84,6 +84,10 @@ def grid(lon, lat):
     return (x + X_MAX) * SCALE, (Y_TOP - y) * SCALE
 
 
+# Where the map looks when one continent is chosen: west, north, east and south in degrees, in the order of CONTINENTS.
+VIEWS = [(-22, 39, 56, -37), (24, 57, 150, -12), (-26, 72, 48, 33), (-170, 76, -50, 6), (108, 2, 180, -49), (-84, 14, -32, -57)]
+
+
 def thin(points, tolerance):
     """Douglas and Peucker: corners that move the line less than [tolerance] go."""
     if len(points) < 3:
@@ -192,6 +196,12 @@ def main(source, target):
         out.write("// Written by tools/passport-map/make.py from Natural Earth 1:110m (public domain). Change the tool, not this file.\n")
         out.write("internal object WorldShapes {\n")
         out.write("    const val WIDTH = %d\n    const val HEIGHT = %d\n    const val COUNTED = %d\n" % (WIDTH, HEIGHT, counted))
+        views = []
+        for west, north, east, south in VIEWS:
+            xs = [grid(lon, lat)[0] for lon in (west, east) for lat in (north, south)]
+            views += [round(min(xs)), round(grid(0, north)[1]), round(max(xs)), round(grid(0, south)[1])]
+        out.write("    /** Left, top, right and foot of each continent's view, on the grid. */\n")
+        out.write("    val views: List<Int> get() = listOf(%s)\n" % ", ".join(str(v) for v in views))
         for i, part in enumerate(parts):
             out.write("    private const val PART_%d = \"\"\"%s\"\"\"\n" % (i, part))
         out.write("    val parts: List<String> get() = listOf(%s)\n}\n" % ", ".join("PART_%d" % i for i in range(len(parts))))

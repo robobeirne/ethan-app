@@ -83,6 +83,31 @@ class PassportTest {
         assertEquals("MU", World.at(mu.centreX + 6f, mu.centreY - 5f, reach = 12f)?.code)
     }
 
+    @Test fun eachContinentHasAViewThatHoldsItsHeart() {
+        val hearts = listOf("CD", "IN", "DE", "US", "AU", "BR")
+        hearts.forEachIndexed { i, code ->
+            val v = World.view(i); val c = World.byCode(code)!!
+            assertEquals(i, c.continent)
+            assertTrue("$code in ${World.CONTINENTS[i]}", c.centreX in v[0]..v[2] && c.centreY in v[1]..v[3])
+            assertTrue(v[2] - v[0] < World.WIDTH * 0.5f && v[3] > v[1])
+            // The other hearts lie outside it, or the view would be no closer look.
+            assertTrue(hearts.filterIndexed { j, _ -> j != i }.count { o -> World.byCode(o)!!.let { it.centreX in v[0]..v[2] && it.centreY in v[1]..v[3] } } <= 1)
+        }
+        assertEquals(listOf(0f, 0f, World.WIDTH.toFloat(), World.HEIGHT.toFloat()), World.view(null).toList())
+    }
+
+    @Test fun aViewFillsItsFrameAndAPointFindsItsWayBack() {
+        val v = World.view(2)
+        val fit = MapFit(v[0], v[1], v[2], v[3], 800f, 400f)
+        val fr = World.byCode("FR")!!
+        val x = fr.centreX * fit.scale + fit.dx; val y = fr.centreY * fit.scale + fit.dy
+        assertTrue(x in 0f..800f && y in 0f..400f)
+        assertEquals("FR", World.at(fit.gridX(x), fit.gridY(y))?.code)
+        // The whole view is inside the frame, touching it on one pair of sides.
+        assertEquals(0f, minOf(v[0] * fit.scale + fit.dx, v[1] * fit.scale + fit.dy), 0.01f)
+        assertTrue(v[2] * fit.scale + fit.dx <= 800.01f && v[3] * fit.scale + fit.dy <= 400.01f)
+    }
+
     // ---- The stamps
 
     @Test fun oneFinishedFilmOrThreeEpisodesStampACountry() {

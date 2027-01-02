@@ -648,6 +648,7 @@ internal fun SettingsPageContent(
                 })
                 add(local("logos", "Logos and faces", "Networks, studios and kids’ makers show their official logo, in white to match their tile, and each director shows a portrait. Logos load from TMDB, portraits from your server. Off keeps every name in type.", onOff, b(s.brandLogos)) { s.brandLogos = it == "on" })
                 add(local("season", "Seasonal touches", "Snow in the Lounge in December. The advent calendar hangs either way.", onOff, b(s.seasonal)) { s.seasonal = it == "on" })
+                add(local("duel-series", "Series in Poster Duels", "Poster Duels in the Lounge asks about series you have finished as well as films.", onOff, b(s.duelSeries)) { s.duelSeries = it == "on" })
                 add(local("ok", "OK on a title", "Open its page to check scores and languages first, or start it at once. The Play key always plays.",
                     listOf("details" to "Open the title page", "play" to "Play at once"), s.okAction) { s.okAction = it })
                 add(SRow.Go("Kids mode", "A Home made for a child. Nothing above the age you choose, and no horror.",
