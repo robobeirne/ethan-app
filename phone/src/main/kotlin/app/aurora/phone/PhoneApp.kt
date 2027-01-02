@@ -9,6 +9,7 @@ import android.os.Bundle
 import app.aurora.silo.Account
 import app.aurora.silo.Catalog
 import app.aurora.silo.MdbList
+import app.aurora.silo.titles.TitleData
 import app.aurora.silo.OkHttpTransport
 import app.aurora.silo.FileShelf
 import app.aurora.silo.ClientInfo
@@ -19,7 +20,9 @@ import app.aurora.silo.Profile
 import app.aurora.silo.SessionStore
 import app.aurora.silo.SiloClient
 import app.aurora.silo.SiloJson
+import app.aurora.silo.discover.TvMaze
 import app.aurora.stream.FilmFirst
+import app.aurora.touch.Previously
 import app.aurora.touch.TouchEnv
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
@@ -94,7 +97,13 @@ class PhoneGraph(context: Context) : TouchEnv {
         override fun set(key: String, value: String?) = kept.edit().apply { if (value == null) remove(key) else putString(key, value) }.apply()
     }
 
+    override val listens: Boolean get() = true
+    override val findsLines: Boolean get() = true
+    override val lights by lazy { PhoneLights.make(this) }
     override val mdblist by lazy { MdbList(OkHttpTransport(http.newBuilder().callTimeout(12, TimeUnit.SECONDS).build()), FileShelf(java.io.File(app.filesDir, "scores.txt"))) }
+    override val titleData by lazy { TitleData(OkHttpTransport(http.newBuilder().callTimeout(12, TimeUnit.SECONDS).build()), { FileShelf(java.io.File(app.filesDir, it)) }, "$brandName/$version (Android)") }
+    // A client of its own: nothing of the Silo sign-in rides along to TVmaze.
+    override val tvmaze by lazy { TvMaze(OkHttpTransport(okhttp3.OkHttpClient.Builder().connectTimeout(8, TimeUnit.SECONDS).callTimeout(12, TimeUnit.SECONDS).build()), FileShelf(java.io.File(app.filesDir, "tvmaze.txt"))) }
 
     private val ended = MutableStateFlow(0)
     override val playbacks: StateFlow<Int> = ended
@@ -119,6 +128,7 @@ class PhoneGraph(context: Context) : TouchEnv {
     override fun deviceLock(): ((() -> Unit) -> Unit)? = askLock?.takeIf { app.getSystemService(android.app.KeyguardManager::class.java)?.isDeviceSecure == true }
 
     override fun play(item: Item, request: PlayRequest) {
+        if (Previously.holds(this, item, request)) return
         val art = catalog.imageUrl(item.seriesBackdropUrl ?: item.backdropUrl)
         val a = front?.get()
         // From a page the film grows out of the page's own picture. From anywhere else, or with motion switched off, it fades in.

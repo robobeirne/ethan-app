@@ -155,6 +155,10 @@ class IndexKeepTest {
         val warm = app.aurora.stream.WarmIndex(org.robolectric.RuntimeEnvironment.getApplication(), shelf, ahead) { said += it }
         assertTrue("$said", kotlinx.coroutines.runBlocking { warm.read(uri, "one") })
         assertTrue("the film itself stays on the server: ${ahead.bytes} of ${f.bytes.size}", ahead.bytes < f.bytes.size / 4)
+        // The beginning and the index, and no third question. Left to itself the reader goes back into the film and reads until it is closed: more on a slow day.
+        assertEquals("the server is asked twice", listOf(0L, f.index.toLong()), ahead.asked)
+        val sizes = (1..4).map { Net(f.bytes).also { n -> assertTrue(kotlinx.coroutines.runBlocking { app.aurora.stream.WarmIndex(org.robolectric.RuntimeEnvironment.getApplication(), IndexShelf(tmp.newFolder()), n).read(uri, "one") }) }.bytes }
+        assertEquals("and each time the same is read: $sizes", setOf(ahead.bytes), sizes.toSet())
         val net = Net(f.bytes); val seen = open(net, kept(shelf), startMs = 0)
         assertEquals(points(open(Net(f.bytes), null)), points(seen)); assertTrue("the index is not asked for again: ${net.asked}", net.asked.none { it >= f.index })
         val before = ahead.asked.size; assertTrue(kotlinx.coroutines.runBlocking { warm.read(uri, "one") }); assertEquals("read once", before, ahead.asked.size)

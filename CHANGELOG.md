@@ -4,6 +4,63 @@ Aurora grew out of a private family build. Versions up to 0.31.0 were released u
 
 ## Unreleased
 
+## 0.58.0
+
+Twenty additions in one release. It also carries the lighter remote presses of 0.57.1, which was never released by itself.
+
+Series pages
+- Episode scores. A series page has a new tab, "Episode scores": every episode's score in a grid, a row a season, tinted from dark to pale gold as the score rises, with each season's average and the series' own. The five best episodes stand with it. OK or a tap on an episode shows its card, with Play. Season tabs say their average, and the pause card says the episode's score. The scores are the ones your Silo server holds.
+- Time left. A series page says how much is still to watch: "3 seasons, 21 episodes, 17 hours left. At your pace, done by 24 January." Continue Watching cards on the television say "44 min left". The pace comes from a small book the device keeps for each profile. It says nothing in its first week.
+- Previously on. Come back to a series after three weeks or more and the last three episodes you watched are shown first, with their plots. "Skip this next time" turns it off. It never comes up when an episode starts by itself.
+- Is the season all there? A season with a hole in its numbering says so: "Episode 6 is missing". Turn on "Check seasons against TVmaze" and each season says how many of its aired episodes you have, such as "11 of 13". Off until you turn it on. It sends the series' IMDb number to TVmaze and nothing else.
+- Four new settings under Title pages (television) and Cards and title pages (phone and tablet): Episode scores, Time left, Previously on, all on, and Check seasons against TVmaze, off.
+
+Title pages (television, phone and tablet)
+- Cast ages. Each person in the cast says how old they were in the film and how old they are now: "34 here, 61 now". For someone who has died, the year and the age.
+- You saw them in. Pause, open the people on screen, and the app names other titles you have watched them in.
+- Verdict. A title page carries one earned word such as Acclaimed, Crowd-pleaser or Cult classic. The rules are fixed and written down, and the chip tells you why. "Hidden gem" needs the vote counts of your own MDBList key.
+- Ribbons. Series posters say "New episode", "Returns 12 Jan", "Ended" or "Cancelled". Silo has no field for a final season, so there is no ribbon for one.
+- Academy Awards. A film's page says what it won and was nominated for, with a laurel on the people who won for it. Films has two new shelves: Oscar winners on your shelf, and Nominated for Best Picture. The table comes with the app, counted up to the 2026 ceremony. No outside service is asked.
+- Film barcode. The pause card and a film's page show the film's colours from first scene to last as one strip. The device makes it from the seek pictures the first time the film plays. Not on iPhone or iPad yet.
+- Content warnings. Enter your own free Does the Dog Die key in Settings, Content warnings, tick the topics you care about, and a title's page says "Warnings: 2". Open the line to read them, once more for the votes. Off until you enter a key. Powered by DoesTheDogDie.com.
+- Four new settings, all on: Ages in the cast, Verdict on title pages, Awards on title pages, Ribbons on posters.
+
+Player
+- Moments. Save the place you are at, and find it again as a tick on the time bar, on the title's page and under Moments in the Lounge. Moments stay on the device they were saved on.
+- A way back after a jump. After a jump of more than 30 seconds, "Back to 41:07" stays for 8 seconds and takes you back with one press.
+- Find a line. Type a few letters of something said and jump to two seconds before it. Lines still to come stay hidden until you ask for them. Needs text subtitles. On Fire TV and Android.
+- Skip buttons for more episodes. Where your server marks no intro or credits, the app asks TheIntroDB, a free community list. Off until you turn it on: the title's TMDB number, season, episode and length go to theintrodb.org. Your server's own marks always win.
+- House lights. Lamps dim when a film starts, come up halfway on pause and return at the credits, through your own Home Assistant (a webhook) or a Philips Hue bridge on your home network. Off until you set it up. The title of what you watch is sent only if you switch that on, and never for Incognito viewing.
+- Listen. On Android phones and tablets, "Listen" in the player darkens the picture and keeps the sound playing with the screen locked, with play, pause and 15-second buttons on the lock screen and in the notification.
+
+The Lounge
+- Cinema Passport. A map of the world. Finish a film and its country lights up. Three episodes of a series do it too. See how many of 195 countries you have been to, open the films from any of them, and find films from countries you have not visited yet.
+- Seen it? A deck of the best known films in your library which you have not marked. Right for seen, left for not for me, up for My List, down to skip. Thirty cards a sitting, and the last card comes back with one press. A film marked here gets a History line dated today, and a linked watch service hears of it like any other mark.
+- Poster Duels. Two films you have watched: which was better? After twenty duels your answers become "Your top 50", which keeps growing. Series join in with "Series in Poster Duels" in Settings, off at first. The ranking stays on the device, for each profile.
+- Weekly quests. Three small challenges each week, drawn from what your server holds, the same for everyone at home. Finish all three for the week's stamp. No reminders. Kids profiles get quests of their own.
+- On this day. A Home row, and a Lounge page with more: the films and series which came out on today's date in earlier years, and what you watched a year ago today. Switch it off or move it like any other Home row. Its place is kept on the device.
+- Six Degrees. Pick two actors and the app finds the shortest chain of titles on your server which links them. A new puzzle every day on the Lounge door. A search asks the server 120 questions at most and keeps the answers on the device.
+
+Changed
+- The Year review, the badges and the count on the Lounge door no longer count titles marked as watched by hand. They count what was played.
+- Television: the Lounge's row of doors is long now. The door in focus stands whole inside the page's margins, and the doors gone by fade out before the side rail.
+- Television: the Home rows page says that On this day keeps its place on the TV, since the server does not store this row.
+
+Fixed
+- Phones and tablets: scrolling back up in Settings no longer makes the list jump. The quick choices at the top asked the server anew each time they came back, and Autoplay and Subtitles arrived late and pushed every line below them down.
+- The next episode's index, read during the credits: on a file with its index at the far end the reading now stops once the index is in. Before, it went on into the episode until it was closed, and fetched up to some hundred kilobytes for nothing.
+
+Not in this release
+- iPhone and iPad: no Listen, no Find a line, no ticks for moments on the time bar, no way-back chip, no film barcode.
+- Moments and the duel ranking do not travel between devices: Silo's roaming settings take no keys of an app's own.
+
+Tests
+- The demo library's history lies in December 2026. Tests which follow the calendar now pin the day, so a new year does not empty their pages.
+- A phone test asks the listen mode callback what a connecting headset may do, the way the media library asks.
+- A phone test scrolls Settings away and back in small steps and measures each step.
+- The test of that reading counts the questions put to the server: two, and the same bytes on every run. It used to allow a quarter of the film, and a slow machine read more.
+- The accessibility checks on the emulator first fault a button made to be faulted. Their old proof of having run was four remarks on pale text at the edge of one screen, and a run without those read as a run without checks.
+
 ## 0.57.1
 
 Television

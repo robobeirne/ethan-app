@@ -201,6 +201,8 @@ fun LoungeScreen(width: Int) {
             "Badges" to Behind.of(one()).with(sign = badges?.count { it.earned }?.toString()),
             // The film on the ticket keeps its name back, and its picture too.
             "Blind Ticket" to Behind.of(one()).with(hidden = true),
+            "Cinema Passport" to Behind.of(one()), "Seen It?" to Behind.of(one()), "Poster Duels" to Behind.of(one(), one()),
+            "Quests" to Behind.of(one()), "On This Day" to Behind.of(one()), "Six Degrees" to Behind.of(one()),
         )
     }
     val tiles = buildList {
@@ -220,6 +222,7 @@ fun LoungeScreen(width: Int) {
         add(Tile("Quiz Night", if (best > 0) "Ten questions. Your best: $best" else "Ten questions about your own films", Icons.bolt, 2) { nav.open(Page.Lounge("quiz")) })
         add(Tile("Blind Ticket", "A film picked for you, its name kept back", Icons.ticket, 1) { nav.open(Page.Lounge("ticket")) })
         add(Tile("Time Machine", "Your library as it stood in any year", Icons.clock, 2) { nav.open(Page.Lounge("time")) })
+        if (MomentShelf.of(env).door) add(Tile("Moments", MomentShelf.doorLine, Icons.bookmark, 2) { nav.open(Page.Lounge("moments")) })
         if (Advent.inSeason(today)) add(Tile("Advent Calendar", when {
             day >= Advent.DOORS && opened.size >= Advent.DOORS -> "Every door is open"
             day !in opened -> "Door $day is ready to open"
@@ -229,6 +232,12 @@ fun LoungeScreen(width: Int) {
             Icons.sparkle, 2) { nav.open(Page.Lounge("year")) })
         add(Tile("Badges", badges?.let { b -> "${b.count { it.earned }} of ${b.size} earned" } ?: "What have you earned?", Icons.crown, 2) { nav.open(Page.Lounge("badges")) })
         add(Tile("Can't Decide?", "One pick at a time, in your taste", Icons.dice, 1) { nav.open(Page.Lounge("tonight")) })
+        add(Tile("Cinema Passport", "The world in your films", Icons.globe, 2) { nav.open(Page.Lounge("passport")) })
+        add(Tile("Seen It?", "Mark the films you know", Icons.checkTwo, 2) { nav.open(Page.Lounge("seen")) })
+        add(Tile("Poster Duels", "Which was better?", Icons.swap, 2) { nav.open(Page.Lounge("duels")) })
+        add(Tile("Quests", questsTileLine(), Icons.flag, 2) { nav.open(Page.Lounge("quests")) })
+        add(Tile("On This Day", onThisDayTileLine(), Icons.calendar, 2) { nav.open(Page.Lounge("onthisday")) })
+        add(Tile("Six Degrees", sixDegreesTileLine(), Icons.person, 2) { nav.open(Page.Lounge("six")) })
     }
     val wide = isWide(width)
     val list = rememberScrollState()

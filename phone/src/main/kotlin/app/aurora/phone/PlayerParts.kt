@@ -129,6 +129,8 @@ class PlayerDesk(
     val about: suspend (Item) -> Item = { it },
     val listed: (Item) -> Boolean = { it.userState?.inWatchlist == true },
     val list: suspend (Item, Boolean) -> Unit = { _, _ -> },
+    /** Moments and Find a line. */
+    val places: PlacesDesk? = null,
 )
 
 /** A list still on its way, arrived, or failed with its words. */
@@ -400,6 +402,7 @@ internal fun CastPanel(faces: List<CastMember>, desk: PlayerDesk, onDone: () -> 
                 Column(Modifier.weight(1f)) {
                     T(f.name, Type.title, color = G.ink, maxLines = 1)
                     if (f.character.isNotBlank()) T(f.character, Type.meta, color = G.inkDim, maxLines = 1)
+                    app.aurora.touch.title.SeenNote(f, desk.item, desk.titlesOf)
                 }
                 if (f.personId != null) Icon(Icons.chevronRight, null, Modifier.size(22.dp), tint = G.muted)
             }

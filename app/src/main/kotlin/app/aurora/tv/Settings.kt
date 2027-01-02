@@ -53,6 +53,14 @@ class Settings(private val prefs: SharedPreferences) {
         set(v) { scoreKey.value = v.trim(); prefs.edit().putString("mdblist_key", v.trim()).apply() }
     /** The score drawn on every poster and card: "off", "imdb", "rt" or "best". */
     var scoreOnCards by Pref("off")
+    /** Under each name of a title page's cast, how old they were in it and are now; on the player's pause card, what else of theirs you have seen. */
+    var castAges by Pref(true)
+    /** On series posters: New episode, Returns 12 Jan, Ended. */
+    var posterRibbons by Pref(true)
+    /** One word a title has earned from its scores, on its page: Acclaimed, Cult classic. */
+    var titleVerdict by Pref(true)
+    /** Academy Award wins and nominations on title pages, from the table that ships with the app. */
+    var titleAwards by Pref(true)
     /** Show "92% match" and the reason for a pick on the billboard and title pages. */
     var showMatch by Pref(true)
     /** Scores, match, moods and faces on Home and title pages. Off, one line of facts, and the rest under Details. */
@@ -123,6 +131,17 @@ class Settings(private val prefs: SharedPreferences) {
     var movieNights by Pref(0)
     /** A ten-minute break offered halfway through films of two and a half hours or more. */
     var intermission by Pref(false)
+    /** Moments: a place in a film saved to find again, from the player's bar. */
+    var moments by Pref(true)
+    /** Find a line: a search through what was said, in the player. */
+    var findLines by Pref(true)
+    /** This profile's saved moments, as [app.aurora.silo.lounge.Moments] writes them. They stay on this television. */
+    var momentsSaved by Pref("")
+    /** How this television reaches the lamps of its room, as [app.aurora.silo.lights.LightsSetup] writes it. One for everyone who watches here. */
+    private val lightsText = mutableStateOf(prefs.getString("house_lights", "").orEmpty())
+    var lights: String
+        get() = lightsText.value
+        set(v) { lightsText.value = v; prefs.edit().putString("house_lights", v).apply() }
     /** A note at the credits when the film holds a scene during or after them. */
     var stingerNotes by Pref(true)
     /** Subtitles for the lines just missed, after a jump back with subtitles off. */
@@ -148,6 +167,16 @@ class Settings(private val prefs: SharedPreferences) {
     var subsOffFor by Pref("")
     /** Keep the plot of a film back until it has been watched. */
     var hideFilmPlots by Pref(false)
+    /** Series pages: the "Episode scores" grid, the best episodes, and each season's average. */
+    var episodeScores by Pref(true)
+    /** Series pages say how much is left to watch, and Continue Watching cards how long. */
+    var seriesTimeLeft by Pref(true)
+    /** Back to a series after three weeks: the last episodes watched are shown before the next one starts. */
+    var previouslyOn by Pref(true)
+    /** Seasons are checked against TVmaze's episode lists. Off until asked for: the series' IMDb number leaves the house. */
+    var tvmazeCheck by Pref(false)
+    /** Episodes watched lately, as PaceBook saves them: the pace behind "done by". */
+    var paceBook by Pref("")
     /** "Your next film" on Home: the next film of each saga part-watched. */
     var nextFilmRow by Pref(true)
     /** Sagas dropped from Your next film, as NextFilms saves them. */
@@ -198,6 +227,21 @@ class Settings(private val prefs: SharedPreferences) {
     }
     /** The browse page's last filter, so it opens the way you left it. */
     var browseFilter by Pref("")
+    /** Poster Duels: the profile's ladder as Ladder.encode writes it, and whether finished series take part. */
+    var duelLadder by Pref("")
+    var duelSeries by Pref(false)
+    /** "Seen it?": the films passed over, so they wait at the back of the deck. */
+    var seenSkipped by Pref("")
+    /** This week's three quests as Quests keeps them, so they stay the same three all week. */
+    var questsWeek by Pref("")
+    /** The weeks this profile finished three of three, as QuestBook keeps them. */
+    var questStamps by Pref("")
+    /** "On this day" as a row on Home. */
+    var onThisDay by Pref(true)
+    /** The rows above "On this day" on Home, as OwnPlace keeps them. Empty is its own place. */
+    var onThisDayAfter by Pref("")
+    /** "On this day" hidden on the Home rows page, while its setting stays on. */
+    var onThisDayHidden by Pref(false)
 
     /** Length of the last PIN that unlocked [profileId] on this TV; lets the pad send it when complete. */
     fun pinLength(profileId: String): Int? = prefs.getInt("pinlen:$profileId", 0).takeIf { it > 0 }

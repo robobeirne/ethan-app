@@ -31,7 +31,7 @@ sleep 5
 along="$RIGHT $RIGHT $RIGHT $RIGHT $RIGHT $LEFT $LEFT $LEFT $LEFT $LEFT"
 
 for round in 1 2 3; do
-  # The second version once more as it stands right after an install, before the system has compiled any of it.
+  # The second version once more as it stands right after an install: compiled only as far as the list shipped with it asks, not in full.
   for apk in "$@" "fresh:$2"; do
     fresh=; case "$apk" in fresh:*) fresh=-fresh; apk="${apk#fresh:}";; esac
     name="$(basename "$apk" .apk)$fresh"; pkg="$("$aapt2" dump packagename "$apk")"

@@ -105,11 +105,13 @@ object SettingsPages {
         SettingsPage("playback", SettingsSection.Playback, "Playback", "Quality, skipping and the next episode."),
         SettingsPage("language", SettingsSection.Playback, "Language and subtitles", "Languages, size, colour and place of subtitles.", "subtitle-appearance"),
         SettingsPage("downloads", SettingsSection.Playback, "Downloads", "Quality, Wi-Fi and storage."),
+        SettingsPage(LIGHTS_PAGE, SettingsSection.Playback, "House lights", "Lamps that dim for a film, with Home Assistant or Philips Hue."),
         SettingsPage("look", SettingsSection.Appearance, "Look", "The sky, the letters and the colours of the app."),
         SettingsPage("kids", SettingsSection.People, "Kids mode", "Pages for a child, with an age limit and a lock."),
         SettingsPage("simple", SettingsSection.People, "Simple mode", "Large type and three choices, for whoever finds the full app too much."),
         SettingsPage("title-pages", SettingsSection.Appearance, "Cards and title pages", "Scores, title art, spoilers and plots."),
         SettingsPage("mdblist", SettingsSection.Appearance, "More scores", "Letterboxd, Trakt, AniList and eight more, from MDBList."),
+        SettingsPage("warnings", SettingsSection.Appearance, "Content warnings", "What viewers say happens in a film, for the topics you tick."),
         SettingsPage("home-screen", SettingsSection.Home, "Home screen", "Next Up, watched titles and requests."),
         SettingsPage("libraries", SettingsSection.Home, "Libraries", "Hide libraries you never use."),
         SettingsPage("notifications", SettingsSection.Account, "Notifications", "Alerts for this profile."),
@@ -145,13 +147,20 @@ object SettingsPages {
         SettingFind("Score on cards", "title-pages", "imdb rotten tomatoes rating"), SettingFind(MDB_KEY, "mdblist", "more scores ratings letterboxd trakt anilist myanimelist metacritic roger ebert rotten tomatoes tmdb imdb critics"), SettingFind("Look", "look", "theme colour dark light aurora daylight noir neon classic picture house style"),
         SettingFind("Show title art", "title-pages", "logo"), SettingFind("Hide stills of unwatched episodes", "title-pages", "spoilers blur"),
         SettingFind("Hide descriptions of unwatched episodes", "title-pages", "spoilers"), SettingFind("Hide film plots until watched", "title-pages", "spoilers synopsis"),
+        SettingFind("Ribbons on posters", "title-pages", "new episode returns ended cancelled series label badge"), SettingFind("Ages in the cast", "title-pages", "age born died old actors people you saw them in"),
+        SettingFind("Verdict on title pages", "title-pages", "acclaimed crowd-pleaser critics cult classic hidden gem miniseries chip"), SettingFind("Awards on title pages", "title-pages", "oscar oscars academy award laurel winner nominated best picture"),
+        SettingFind(SeriesSet.SCORES, "title-pages", "rating ratings imdb tmdb grid heatmap best season average"), SettingFind(SeriesSet.TIME_LEFT, "title-pages", "remaining pace finish hours binge done"),
+        SettingFind(SeriesSet.PREVIOUSLY, "title-pages", "recap reminder last time catch up"), SettingFind(SeriesSet.TVMAZE, "title-pages", "complete missing gaps episodes count aired"),
         SettingFind("Continue watching and Next Up", "home-screen", "rows home"), SettingFind("New episodes first in Next Up", "home-screen", "order"),
         SettingFind("Hide watched titles in rows", "home-screen", "seen finished"), SettingFind(OTHER_TONGUES, "home-screen", "foreign international french language english only all films series"), SettingFind("Libraries", "libraries", "hide show folders"),
         SettingFind("Request titles saved to My List", "home-screen", "auto request"), SettingFind("Notifications", "notifications", "alerts new episodes"),
         SettingFind("Sign out", "account", "log out leave"), SettingFind("Server", "account", "address host silo url"), SettingFind(PASSWORD, "account", "change login link"), SettingFind("Switch profile", "account", "who is watching change"),
         SettingFind(SIGNED_IN, "devices", "sessions devices sign out"), SettingFind("Version", "app", "about update"),
         SettingFind(MOVEMENT, "speed", "speed slow smooth frames performance lag"), SettingFind(TO_PICTURE, "speed", "speed start slow loading seconds"),
-    )
+        SettingFind(DUEL_SERIES, "home-screen", "lounge top 50 rank ranking films duel elo"),
+        SettingFind(DOG_KEY, "warnings", "content warnings trigger triggers doesthedogdie animal death jump scares needles flashing lights epilepsy sensitive upsetting"), SettingFind(CROWD_MARKS, "playback", "introdb crowd sourced opening"), SettingFind(FILM_BARCODE, "title-pages", "colours colors strip stripes palette movie"),
+        SettingFind(app.aurora.silo.lounge.OnThisDay.LABEL, "home-screen", "anniversary released years ago row home"),
+    ) + placeFinds
 
     /** What the typed words find: every word must begin a word of the name, its page or its other words. */
     fun search(q: String): List<SettingFind> {
@@ -264,8 +273,10 @@ fun SettingsScreen(width: Int) {
     var chosen by rememberSaveable { mutableStateOf(SettingsPages.all.first().id) }
     var chosenAt by remember { mutableStateOf<String?>(null) }
     var q by rememberSaveable { mutableStateOf("") }
+    // Kept by the page and not by the block of quick choices: the list lets that block go when it scrolls away.
+    val quick = remember(env.store.profile?.id, env.demo) { mutableStateOf<Map<String, JsonElement>>(emptyMap()) }
     val o = rememberOffline()
-    val finds = remember(q, o?.mine?.isEmpty()) { SettingsPages.search(q).filter { shows(it.page, env) && (it.title != DELETE_ALL || o?.mine?.isNotEmpty() == true) && (it.title != SMALL_WINDOW || env.smallWindow) && (it.title != LOUDER || env.louderVoices) && (it.title != STILL || env.asksStill) } }
+    val finds = remember(q, o?.mine?.isEmpty()) { SettingsPages.search(q).filter { shows(it.page, env) && (it.title != DELETE_ALL || o?.mine?.isNotEmpty() == true) && (it.title != SMALL_WINDOW || env.smallWindow) && (it.title != LOUDER || env.louderVoices) && (it.title != STILL || env.asksStill) && placeShown(it, env) } }
     fun go(id: String, at: String? = null) { if (wide) { chosen = id; chosenAt = at } else nav.open(Page.Settings(id, at)) }
     // On a tablet the page at the right follows the first find.
     LaunchedEffect(finds.firstOrNull(), wide, q.isBlank()) { if (wide && q.isNotBlank()) finds.firstOrNull()?.let { kotlinx.coroutines.delay(300); chosen = it.page; chosenAt = it.title } }
@@ -289,7 +300,7 @@ fun SettingsScreen(width: Int) {
                         if (n < LIVE_PAGES) SettingsPageBody(id, inPane = false, only = names) { go(id, it) } else Found(names, emptyList(), null) { go(id, it) }
                     } }
                 } else {
-                    item(key = "quick") { QuickSettings { go("look") } }
+                    item(key = "quick") { QuickSettings(quick) { go("look") } }
                     SettingsSection.entries.forEach { sec ->
                         val pages = SettingsPages.all.filter { it.section == sec && shows(it.id, env) }
                         item(key = "sec:" + sec.name) { T(sec.title, Type.title, Modifier.padding(top = 24.dp, bottom = 8.dp).semantics { heading() }) }
@@ -305,21 +316,22 @@ fun SettingsScreen(width: Int) {
 }
 
 /** A page this app has something for. */
-private fun shows(page: String, env: TouchEnv) = when (page) { "downloads" -> env.offline != null; "speed" -> env.measures; else -> true }
+private fun shows(page: String, env: TouchEnv) = when (page) { "downloads" -> env.offline != null; "speed" -> env.measures; LIGHTS_PAGE -> env.lights != null; else -> true }
 
 /** The widest a page of settings stands: past it a value is too far from its name. */
 private const val COLUMN = 720
 
 /**
  * The four choices people come here for, on the first page: the next episode, subtitles, mobile
- * data and the look. A switch turns in one tap.
+ * data and the look. A switch turns in one tap. [kept] holds what Silo last said, and belongs to the
+ * page: scrolled away and back, the block stands whole at once and the lines below it do not jump.
  */
 @Composable
-private fun QuickSettings(onLook: () -> Unit) {
+private fun QuickSettings(kept: androidx.compose.runtime.MutableState<Map<String, JsonElement>>, onLook: () -> Unit) {
     val nav = LocalNav.current
     val env = LocalEnv.current
     val scope = rememberCoroutineScope()
-    var remote by remember { mutableStateOf<Map<String, JsonElement>>(emptyMap()) }
+    var remote by kept
     var open by remember { mutableStateOf<SRow.Pick?>(null) }
     var lost by remember { mutableStateOf(false) }
     var round by remember { mutableStateOf(0) }
@@ -498,6 +510,7 @@ private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null,
                     app.aurora.silo.lounge.StillWatching.counts.map { "$it" to if (it == 0) "Never" else "After $it episodes" }, Prefs.stillEpisodes.toString()) { Prefs.chooseStillEpisodes(it.toInt()) })
                 add(SRow.Pick("Go back on resume", "Resume a few seconds early, so you catch the line you stopped on.",
                     listOf("0" to "Off", "5" to "5 seconds", "10" to "10 seconds", "30" to "30 seconds"), Prefs.resumeRewind.toString()) { Prefs.chooseResumeRewind(it.toInt()) })
+                addAll(placeRows(env))
                 // The first films show one each. Here they stand for good.
                 if (env.pictureTouches) { add(SRow.Head("Touches on the picture")); PictureTouches.all.forEach { add(SRow.Go(it.how, it.does)) } }
             }
@@ -615,12 +628,18 @@ private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null,
                 add(SRow.Head("Cards"))
                 add(SRow.Pick("Score on cards", "Draws one score on every poster and card. Best available takes IMDb, then the Tomatometer, then TMDB. A title your server has no score for shows none.",
                     listOf("off" to "Off", "imdb" to "IMDb", "rt" to "Rotten Tomatoes", "best" to "Best available"), Prefs.cardScore) { Prefs.chooseCardScore(it) })
+                add(SRow.Pick("Ribbons on posters", "A few words on a series: New episode, Returns 12 Jan, Ended or Cancelled. From what Silo knows of the series and its calendar.", onOff, b(Prefs.posterRibbons)) { Prefs.choosePosterRibbons(it == "on") })
                 add(SRow.Head("Title pages"))
                 remotePick(SettingKeys.TITLE_ART, "Show title art", "The title's logo over its artwork. Off sets the name in type.", listOf(yes to "On", no to "Off"))?.let(::add)
                 remotePick(Roaming.HIDE_IMAGES, "Hide stills of unwatched episodes", "Blurs the pictures of episodes after the one you're on.", listOf(no to "Off", yes to "On"))?.let(::add)
                 remotePick(Roaming.HIDE_TEXT, "Hide descriptions of unwatched episodes", "Keeps what happens in later episodes out of sight.", listOf(no to "Off", yes to "On"))?.let(::add)
                 add(SRow.Pick("Hide film plots until watched", "Keeps the plot of a film you have not seen off its page. Tap the hidden plot to read it.", onOff, b(Prefs.hidePlots)) { Prefs.chooseHidePlots(it == "on") })
+                add(SRow.Pick("Ages in the cast", "Under each name: the age in the film and the age now. In the player's list of people, what you saw them in. The dates come from Silo and are kept on this device.", onOff, b(Prefs.castAges)) { Prefs.chooseCastAges(it == "on") })
+                add(SRow.Pick("Verdict on title pages", "One word a title has earned by its scores, such as Acclaimed, Crowd-pleaser or Cult classic. Most titles earn none.", onOff, b(Prefs.titleVerdict)) { Prefs.chooseTitleVerdict(it == "on") })
+                add(SRow.Pick("Awards on title pages", "Oscar wins and nominations of a film, and a laurel on the people who won for it. From a list kept in the app, up to the ceremony of ${app.aurora.silo.discover.Laurels.newestYear}.", onOff, b(Prefs.titleAwards)) { Prefs.chooseTitleAwards(it == "on") })
+                addAll(SeriesSet.rows())
             }
+            LIGHTS_PAGE -> env.lights?.let { addAll(lightRows(env, it, scope)) }
             "mdblist" -> {
                 val set = Prefs.mdbKey.isNotEmpty()
                 add(SRow.Go(MDB_KEY, "Eleven sites' scores on title pages, with a free key of your own. With it you also sort and filter by any of them. MDBList allows a free key 1,000 requests a day. This device asks for each title page you open, and for a hundred titles at once in a list, and keeps the answers for a week. For Japanese series it also asks AniList. Neither learns who you are on Silo.",
@@ -638,6 +657,7 @@ private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null,
                 add(SRow.Pick(OTHER_TONGUES, "Films and series that are not in English. In International they have a page of their own, and Home, All films and All series stay in English.",
                     listOf("apart" to "In International", "mixed" to "Among all titles"), if (Prefs.foreignApart) "apart" else "mixed") { Prefs.chooseForeignApart(it == "apart") })
                 add(SRow.Pick("Providers on Home", "A row with the streaming services and channels your server holds titles from. Each opens as a page in its own colours, films and series together.", onOff, b(Prefs.providerRow)) { Prefs.chooseProviderRow(it == "on") })
+                add(SRow.Pick(DUEL_SERIES, "Poster Duels in the Lounge asks about series you have finished as well as films.", onOff, b(DuelTable.series(env))) { DuelTable.setSeries(env, it == "on") })
                 remotePick(SettingKeys.NEXT_UP_MODE, "Continue watching and Next Up", "One row for titles you're part way through and the next episodes, or a row each.",
                     listOf("combined" to "One row", "separate" to "Two rows").map { JsonPrimitive(it.first) to it.second })?.let(::add)
                 remotePick(SettingKeys.NEW_FIRST, "New episodes first in Next Up", "Episodes that just came out go ahead of ones you left waiting.", listOf(no to "Off", yes to "On"))?.let(::add)
@@ -669,6 +689,7 @@ private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null,
                 } else if (!loading && !lost) add(web(HOME_ROWS, "Hide, add and order Home's rows."))
                 data.taste?.let { add(SRow.Go("Your taste", it)) }
                 add(web("Taste and matches", "How your matches are worked out, and what they rest on.", "personalize"))
+                add(SRow.Pick(app.aurora.silo.lounge.OnThisDay.LABEL, "A Home row with the films and series that came out on today's date in earlier years, and what you watched on it. It stands only on days with something to show.", onOff, b(LoungeTwo.dayRow(env))) { LoungeTwo.setDayRow(env, it == "on") })
             }
             "libraries" -> {
                 val hidden = SettingKeys.libraryIds(remote[SettingKeys.HIDDEN_LIBRARIES])
@@ -719,6 +740,7 @@ private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null,
                 add(SRow.Go("About", "${env.brandName} is an independent app for Silo servers. It is not made by the Silo project."))
             }
         }
+        addAll(titleDataRows(id, env, scope))
     // A heading over nothing says nothing: with the server away its rows are gone, so it goes too.
     }.let { all -> all.filterIndexed { i, r -> r !is SRow.Head || (i < all.lastIndex && all[i + 1] !is SRow.Head) } }
 
@@ -749,9 +771,11 @@ private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null,
         }
     }
     if (scoreKey) ScoreKeySheet { scoreKey = false }
+    LightSheets()
+    WarningsKeyHost()
     if (settingPin) PinSetUp("Simple mode", "Choose a PIN of four digits. It leads back to the full app.", { settingPin = false }) { Prefs.chooseSimple(true, it); nav.anew() }
     if (doorPin) PinSetUp("A PIN for grown-ups", "Choose four digits a child won't guess. They open Settings, Switch profile and Sign out.", { doorPin = false }) { Prefs.chooseGrownPin(it); Notice.show("The PIN opens the grown-ups' door now") }
-    if (rowsOpen) HomeRowsSheet(data.rows, { rowsOpen = false }) { next ->
+    if (rowsOpen) HomeRowsSheet(ownRowIn(env, data.rows), { rowsOpen = false }) { with -> val next = ownRowOut(env, with)
         val was = data.rows
         fun put(rows: List<app.aurora.silo.SectionSetting>) { data = data.with(rows) }
         put(next)

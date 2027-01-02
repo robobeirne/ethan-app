@@ -83,7 +83,7 @@ import kotlinx.coroutines.launch
 fun HomeRowsScreen() {
     val graph = LocalGraph.current
     val scope = rememberCoroutineScope()
-    val loader = rememberLoader(graph.store.profile?.id to graph.demo) { graph.catalog.homeRowSettings() }
+    val loader = rememberLoader(graph.store.profile?.id to graph.demo) { homeRowsWithOwn(graph) }
     var rows by remember { mutableStateOf<List<SectionSetting>?>(null) }
     var open by remember { mutableStateOf<SectionSetting?>(null) }
     var saving by remember { mutableStateOf(false) }
@@ -122,7 +122,7 @@ fun HomeRowsScreen() {
         rows = next
         saving = true
         scope.launch {
-            try { graph.catalog.saveHomeRows(next); kept = next; graph.forgetHome() }
+            try { saveHomeRowsWithOwn(graph, next); kept = next; graph.forgetHome() }
             catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (e: Exception) { rows = kept; lost() }
             saving = false
@@ -139,7 +139,7 @@ fun HomeRowsScreen() {
                 kept = null; reload()
                 Undo.after("Your rows follow the server’s layout again") {
                     Undo.scope.launch {
-                        runCatching { graph.catalog.saveHomeRows(before) }
+                        runCatching { saveHomeRowsWithOwn(graph, before) }
                             .onSuccess { kept = null; reload() }
                             .onFailure { Toast.show("Couldn’t reach your server. Its own layout stays.") }
                     }
@@ -179,7 +179,7 @@ fun HomeRowsScreen() {
                 if (saving) { Gap(w = 16.dp); Spinner(18.dp, G.muted) }
             }
             Gap(h = 4.dp)
-            T("What Home shows, and in which order. Saved to your profile on the server, so every screen matches.", Type.meta, Modifier.padding(start = 16.dp))
+            T("What Home shows, and in which order. Saved to your profile on the server, so every screen matches." + if (graph.settings.onThisDay) " On this day keeps its place on this TV." else "", Type.meta, Modifier.padding(start = 16.dp))
             Gap(h = 16.dp)
             when (val l = loader.load) {
                 Load.Loading -> Spinner(28.dp)

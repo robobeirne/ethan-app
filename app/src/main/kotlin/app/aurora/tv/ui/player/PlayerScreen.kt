@@ -117,7 +117,7 @@ internal const val STREAM_ENDED = "Your server ended this stream. It was paused 
 internal const val SPEED_LOCKED_SHORT = "Speed stays at 1×: surround sound is going to your receiver untouched. Choose a stereo audio track to change speed."
 /** "Still watching?" needs this many episodes in a row as well as the profile's quiet time. */
 
-internal enum class Panel { None, Audio, Speed, Episodes, Chapters, FindSubs, SubTiming, Report, More }
+internal enum class Panel { None, Audio, Speed, Episodes, Chapters, FindSubs, SubTiming, Report, More, Moments, Quotes }
 
 internal sealed interface Phase {
     data object Loading : Phase
@@ -153,6 +153,7 @@ fun PlayerScreen(initial: PlayRequest) {
     ClockEffects(m)
     FilmEffects(m)
     KeyEffects(m)
+    LightEffects(m)
     Box(
         Modifier.fillMaxSize().background(Color.Black)
             .onPreviewKeyEvent(m::key)
@@ -270,7 +271,7 @@ private fun ClockEffects(m: PlayerModel) {
         }
         // Subtitles stand clear of whatever stands at the foot of the picture.
         LaunchedEffect(engine, controls, quiet, panel) { engine?.liftSubtitles(when {
-            panel == Panel.Audio || panel == Panel.SubTiming || panel == Panel.Speed || panel == Panel.More || panel == Panel.Episodes -> SHEET_SHARE
+            panel == Panel.Audio || panel == Panel.SubTiming || panel == Panel.Speed || panel == Panel.More || panel == Panel.Episodes || panel == Panel.Moments -> SHEET_SHARE
             controls || panel == Panel.Chapters -> BAR_SHARE
             quiet -> QUIET_SHARE
             else -> 0f
@@ -711,10 +712,11 @@ private fun BoxScope.FilmCards(m: PlayerModel, e: Engine, w: Item) {
 private fun FilmSheets(m: PlayerModel, e: Engine, w: Item) {
     with(m) {
         when (panel) {
+            Panel.Moments, Panel.Quotes -> PlaceSheets(m, w)
             Panel.More -> MoreSheet(moreCast, moreItems,
                 // The place is kept with the page, so Back from a person or another title returns to this minute.
                 onPerson = { p -> p.personId?.let { id -> nav.replace(app.aurora.tv.ui.nav.Route.Player(req.copy(startAt = srcPos()))); nav.go(app.aurora.tv.ui.nav.Route.Person(id, p.name)) } },
-                onItem = { panel = Panel.None; req = PlayRequest(it.playTarget) })
+                onItem = { panel = Panel.None; req = PlayRequest(it.playTarget) }, here = w)
             Panel.Audio -> AudioSubtitlePanel(
                 started, subtitle, style = subStyle ?: app.aurora.silo.SubtitleStyle(),
                 onStyle = ::changeStyle, list = lookList, onList = { lookList = it }, onLook = { lookSample = it },
@@ -1223,6 +1225,8 @@ private fun PausedInfo(w: Item, cast: Boolean, at: Double, of: Double, speed: Fl
             (if (hide) w.tagline else w.overview)?.takeIf { it.isNotBlank() }?.let { T(it, Type.body, maxLines = 4, color = G.onArt) }
             // Where it stands, and when it would end if it went on now.
             if (of > 0) T(listOf("${clock(at)} of ${clock(of)}", ShowTimes.endsAt(app.aurora.tv.ui.theme.Today.time.toKotlinLocalTime(), of - at, speed)).joinToString(" · "), Type.label, color = G.onArtDim, maxLines = 1)
+            app.aurora.tv.ui.screens.PauseScore(w)
+            if (of > 0) app.aurora.tv.ui.screens.PauseBarcode(w, (at / of).toFloat())
             Gap(h = 8.dp)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.play, 14.dp, G.onArt); Gap(w = 8.dp); T("OK plays on", Type.label, color = G.onArt, maxLines = 1)

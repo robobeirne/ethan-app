@@ -165,7 +165,8 @@ private fun ratedWord(t: Thumb?): String = when (t) { Thumb.Down -> "Not for me"
 
 /** The sections under a title's buttons, as the TV's tabs. */
 private enum class Section(val label: String) {
-    Episodes("Episodes"), More("More like this"), Collection("Box set"), Cast("Cast and crew"), AlsoIn("Collections"), Extras("Trailers and more"), About("Details"),
+    Episodes("Episodes"), More("More like this"), Collection("Box set"), Cast("Cast and crew"), AlsoIn("Collections"), Extras("Trailers and more"), Moments("Moments"), About("Details"),
+    Scores("Episode scores"),
 }
 
 private class TitleData(val item: Item, val next: Item?, val box: BoxSet?, val more: List<Item>)
@@ -177,7 +178,7 @@ fun TitleScreen(id: String, width: Int) {
     val nav = LocalNav.current
     val plays by env.playbacks.collectAsState()
     val load = rememberLoad(id, plays, env.demo, memo = "title:$id:${env.demo}") {
-        val item = env.catalog.item(id)
+        val item = env.catalog.item(id).also { LoungeTwo.learn(env, it) }
         // A series plays its next-up episode: fetched for the button's label and resume point.
         val next = item.playContentId?.takeIf { item.isSeries }?.let { runCatching { env.catalog.item(it) }.getOrNull() }
         val box = if (item.isSeries) null else runCatching { env.catalog.boxSet(item.id) }.getOrNull()
@@ -362,12 +363,14 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
 
     val sections = buildList {
         if (item.isSeries) add(Section.Episodes)
+        if (item.isSeries && seriesScoresOn()) add(Section.Scores)
         if (data.more.isNotEmpty()) add(Section.More)
         if (data.box != null && data.box.items.size > 1) add(Section.Collection)
         if (KidsMode.on) return@buildList
         if (item.cast.isNotEmpty() || item.crew.isNotEmpty()) add(Section.Cast)
         add(Section.AlsoIn)
         if (item.extras.isNotEmpty()) add(Section.Extras)
+        if (MomentShelf.of(env).has(item)) add(Section.Moments)
         add(Section.About)
     }
     var section by rememberSaveable(item.id) { mutableStateOf(sections.firstOrNull()?.name.orEmpty()) }
@@ -463,6 +466,9 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
                 RatingsStrip(item, Modifier.padding(top = 16.dp), max = if (extra.isEmpty()) 5 else ScoreSource.entries.size, wrap = true, said = "imdb".takeIf { extra.isEmpty() || item.rating("imdb") != null }, more = extra)
                 moodLine(item, 4).takeIf { it.isNotEmpty() }?.let { T(it, Type.meta, Modifier.padding(top = 8.dp), color = G.muted) }
             }
+            if (item.isSeries && wide) SeriesLeftLine(item)
+            app.aurora.touch.title.TitleHonours(item, extra)
+            TitleDataLines(item, Modifier.padding(top = 16.dp))
             // Over a series' tabs one step is enough: its next episode belongs on the first screen.
             if (!item.isSeries) Gap(h = 16.dp)
         }
@@ -496,10 +502,12 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
                     }
                 }
                 Section.Collection -> item(key = "box") { BoxSetSection(data.box!!, item, onOpen) }
-                Section.Cast -> item(key = "cast") { CastSection(item) }
+                Section.Cast -> item(key = "cast") { CastSection(item, next) }
                 Section.AlsoIn -> item(key = "also") { AlsoInSection(item, collectTick, onAdd = { collect() }, onOpen) }
                 Section.Extras -> item(key = "extras") { ExtrasSection(item) { x -> play(item, PlayRequest(x.contentId)) } }
+                Section.Moments -> item(key = "moments") { TitleMoments(item) }
                 Section.About -> item(key = "about") { AboutSection(item, wide, extra) }
+                Section.Scores -> item(key = "scores") { EpisodeScoresSection(item) { e, req -> play(e, req) } }
             }
         } else sections.forEach { s ->
             // A film's page is one page: everything is a scroll away and nothing hides behind a tab.
@@ -514,6 +522,7 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
                     Section.Cast -> CastSection(item)
                     Section.AlsoIn -> AlsoInSection(item, collectTick, onAdd = { collect() }, onOpen)
                     Section.Extras -> ExtrasSection(item) { x -> play(item, PlayRequest(x.contentId)) }
+                    Section.Moments -> TitleMoments(item)
                     else -> AboutSection(item, wide, extra)
                 }
                 Gap(h = 32.dp)
@@ -694,7 +703,7 @@ private fun FaceLine(faces: List<CastMember>) {
 private fun PersonTap(p: CastMember, modifier: Modifier, content: @Composable BoxScope.(app.aurora.touch.design.Lift) -> Unit) {
     val nav = LocalNav.current
     val lift = rememberLift()
-    val said = if (p.character.isNotBlank()) (if (p.character == "Director" || p.character == "Creator" || p.character == "Writer" || p.character == "Screenplay") "${p.character} ${p.name}" else "${p.name} as ${p.character}") else p.name
+    val said = app.aurora.touch.title.castSpoken(p, if (p.character.isNotBlank()) (if (p.character == "Director" || p.character == "Creator" || p.character == "Writer" || p.character == "Screenplay") "${p.character} ${p.name}" else "${p.name} as ${p.character}") else p.name)
     val id = p.personId
     Box(if (id != null) modifier.lifts(lift).tap(said, null) { nav.open(Page.Person(id, p.name)) } else modifier.clearAndSetSemantics { contentDescription = said }, contentAlignment = Alignment.Center) { content(lift) }
 }
@@ -794,11 +803,12 @@ private fun LazyListScope.episodes(e: Episodes, series: Item, next: Item?, wide:
     if (s != null) item(key = "seasons") {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
-                if (list.size > 1) ChipRow { list.forEach { s -> Chip(seasonName(s), selected = s.number == e.season) { e.choose(s.number) } } }
+                if (list.size > 1) ChipRow { list.forEach { s -> Chip(seasonName(s), selected = s.number == e.season, note = seasonTail(series, s)) { e.choose(s.number) } } }
                 else T(listOfNotNull(seasonName(s), s.episodeCount.takeIf { it > 0 }?.let { if (it == 1) "1 episode" else "$it episodes" }).joinToString("  ·  "), Type.label, Modifier.padding(start = G.gutter), color = G.inkDim, maxLines = 1)
             }
             SeasonDots(e.env, series, s, shown.orEmpty(), list)
         }
+        SeasonNote(series, s, alone = list.size == 1)
     }
     if (back) item(key = "ahead") { SlimLine("Go to episode ${shown!![here].episodeNumber ?: (here + 1)}", Icons.chevronDown) { scope.launch { page.animateScrollToItem(first + here, -under) } } }
     when (val state = e.list.state) {
@@ -823,6 +833,8 @@ private fun LazyListScope.episodes(e: Episodes, series: Item, next: Item?, wide:
             } }
         }
     }
+    // A phone's first screen is for the next episode, so there the time left closes the list.
+    if (!wide) item(key = "left") { SeriesLeftLine(series, foot = true) }
 }
 
 /** What a list leaves out, in one line of words. */
@@ -1037,18 +1049,22 @@ private const val BESIDE_FACE = 232
 
 /** Everyone in front of and behind the camera. Each opens their page. */
 @Composable
-private fun CastSection(item: Item) {
+private fun CastSection(item: Item, on: Item? = null) = app.aurora.touch.title.CastHere(item, on) { CastFaces(item) }
+
+@Composable
+private fun CastFaces(item: Item) {
     val env = LocalEnv.current
     val people = item.cast.take(16) + item.crew.filter { it.job in setOf("Director", "Creator", "Writer", "Screenplay") }.map { CastMember(it.name, it.job, it.photoUrl, it.personId) }
     // A small cast on a wide page is set across all of it, each face with its name beside it: in a row of circles half the line would be bare.
     if (people.size in 1..5 && (windowWide() - LocalRail.current.toInt()) / maxOf(people.size, 3) >= BESIDE_FACE && LocalDensity.current.fontScale < PLAIN) {
         Row(Modifier.fillMaxWidth().padding(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            people.forEach { p -> PersonTap(p, Modifier.weight(1f)) { lift -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            people.forEach { p -> PersonTap(p, Modifier.weight(1f)) { lift -> Row(app.aurora.touch.title.laurelOn(Modifier.fillMaxWidth(), p, 112.dp, beside = true), verticalAlignment = Alignment.CenterVertically) {
                 Lifted(lift, Modifier.size(112.dp), CircleShape) { Avatar(p.name, p.photoUrl?.let { env.catalog.imageUrl(it) }, 112) }
                 Gap(w = 16.dp)
                 Column(Modifier.weight(1f)) {
                     T(p.name, Type.title, maxLines = 2)
                     if (p.character.isNotBlank()) T(p.character, Type.meta, Modifier.padding(top = G.leading), maxLines = 2)
+                    app.aurora.touch.title.CastNote(p)
                 }
             } } }
             repeat(3 - people.size) { Spacer(Modifier.weight(1f)) }
@@ -1058,11 +1074,12 @@ private fun CastSection(item: Item) {
     val face = castFace(people.size, windowWide())
     LazyRow(contentPadding = PaddingValues(horizontal = G.gutter), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         itemsIndexed(people, key = { i, p -> "${p.personId ?: p.name}-$i" }) { _, p ->
-            PersonTap(p, Modifier.width((face + 16).dp)) { lift -> Column(Modifier.fillMaxWidth()) {
+            PersonTap(p, Modifier.width((face + 16).dp)) { lift -> Column(app.aurora.touch.title.laurelOn(Modifier.fillMaxWidth(), p, face.dp)) {
                 Lifted(lift, Modifier.size(face.dp), CircleShape) { Avatar(p.name, p.photoUrl?.let { env.catalog.imageUrl(it) }, face) }
                 Gap(h = 8.dp)
                 T(p.name, Type.caption, color = G.ink, maxLines = 2)
                 if (p.character.isNotBlank()) T(p.character, Type.caption, Modifier.padding(top = G.leading - 2.dp), maxLines = 2)
+                app.aurora.touch.title.CastNote(p)
             } }
         }
     }
@@ -1134,11 +1151,13 @@ private fun AboutSection(item: Item, wide: Boolean, extra: List<app.aurora.silo.
         "Directed by" to item.crew.filter { it.job.equals("Director", true) }.joinToString(", ") { it.name },
         "Written by" to item.crew.filter { it.job.contains("Writ", true) || it.job.contains("Screenplay", true) }.joinToString(", ") { it.name },
     )
+    val honours = app.aurora.touch.title.honourFacts(item, extra)
     val facts = buildList {
         add("Genres" to item.genres.joinToString(", "))
         add((if (item.isSeries) "Network" else "Studio") to (item.networks + item.studios).distinct().take(3).joinToString(", "))
         add("Scores" to if (extra.isEmpty()) item.allRatings.joinToString("\n") { "${it.name.ifBlank { it.source }}  ${it.display}" }
             else app.aurora.silo.scoresOf(item, extra, ScoreSource.chosen(Prefs.scoreSources.takeIf { it != "all" })).joinToString("\n") { (s, r) -> "${s.long}  ${r.display}" } + "\nFrom MDBList")
+        addAll(honours)
         add("Moods and themes" to item.keywords.take(8).joinToString(", "))
         add("Country" to item.countries.joinToString(", ") { app.aurora.silo.countryName(it).ifBlank { it } })
         add("Original language" to (item.originalLanguage?.let { app.aurora.silo.languageName(it).ifBlank { it } }.orEmpty()))

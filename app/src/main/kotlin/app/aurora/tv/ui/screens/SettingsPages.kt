@@ -121,9 +121,11 @@ object SettingsPages {
     val all = listOf(
         SettingsPage("playback", SettingsSection.Playback, "Playback", "Quality, skipping, autoplay and the link to your server."),
         SettingsPage("language", SettingsSection.Playback, "Language and subtitles", "Audio and subtitle languages, subtitle style.", "subtitle-appearance"),
+        SettingsPage(LightsAsk.PAGE, SettingsSection.App, LightsAsk.TITLE, LightsAsk.BLURB),
         SettingsPage("devices", SettingsSection.Playback, "Your devices", "Where this profile plays, and settings kept per device."),
         SettingsPage("interface", SettingsSection.Appearance, "Cards and menus", "Posters, scores and what OK does."),
         SettingsPage("mdblist", SettingsSection.Appearance, MORE_SCORES, "Letterboxd, Trakt, AniList and eight more, from MDBList."),
+        SettingsPage("warnings", SettingsSection.Appearance, "Content warnings", "What viewers say happens in a film, for the topics you tick."),
         SettingsPage("title-pages", SettingsSection.Appearance, "Title pages", "Title art, theme music, spoilers and age advice."),
         SettingsPage("accessibility", SettingsSection.Appearance, "Accessibility", "Text size, contrast, motion and the screensaver."),
         SettingsPage("home-screen", SettingsSection.Home, "Home screen", "Rows, Next Up and watched titles."),
@@ -154,9 +156,9 @@ object SettingsPages {
         SettingsHub("watching", "Watching", Icons.play, "What plays next, and what is skipped.",
             listOf("playback/${SettingKeys.AUTO_NEXT}", "playback/next", "playback/${SettingKeys.NEXT_PROMPT}", "playback/credits", "playback/filmend", "playback/stinger",
                 "#Skipping", "playback/${ServerFeatures.SKIP_MODE}", "playback/intro", "playback/${ServerFeatures.SKIP_RECAP}", "playback/recap", "playback/${ServerFeatures.SKIP_CREDITS}",
-                "playback/${SettingKeys.SKIP_BACK}", "playback/${SettingKeys.SKIP_FORWARD}", "playback/rewind",
+                "playback/${SettingKeys.SKIP_BACK}", "playback/${SettingKeys.SKIP_FORWARD}", "playback/rewind", "playback/crowd",
                 "#Fallen asleep?", "playback/still", "playback/still-count", "playback/still-bed",
-                "#Film nights", "playback/intermission", "playback/house")),
+                "#Film nights", "playback/intermission", "playback/house", LightsAsk.PAGE, "#In the player", "playback/moments", "playback/lines")),
         SettingsHub("quality", "Picture and quality", Icons.tv, "How sharp films play, and what your connection carries.",
             listOf("playback/${SettingKeys.QUALITY}", "playback/${SettingKeys.MAX_BITRATE}", "playback/buffer", "playback/version", "playback/rate",
                 "#Connection", "playback/Test connection speed", "playback/Limit learned from buffering")),
@@ -166,8 +168,8 @@ object SettingsPages {
         SettingsHub("people", "Profiles and kids", Icons.kids, "Who is watching, and what a child may see.",
             listOf("interface/Kids mode", "interface/kidspin", "interface/Simple mode", "#Who’s watching", "profiles/")),
         SettingsHub("looks", "Look", Icons.sparkle, "Colours, cards and title pages.",
-            listOf("interface/Look", "interface/colour", "interface/season", "#Cards", "interface/titles", "interface/cardscore", "interface/logos", "interface/ok", "interface/lift",
-                "#Title pages", "interface/facts", "interface/scores", "mdblist", "title-pages/")),
+            listOf("interface/Look", "interface/colour", "interface/season", "#Cards", "interface/titles", "interface/cardscore", "interface/ribbons", "interface/logos", "interface/ok", "interface/lift",
+                "#Title pages", "interface/facts", "interface/scores", "mdblist", "warnings", "title-pages/")),
         SettingsHub("access", "Accessibility", Icons.eye, "Easier to see, hear and use.",
             listOf("accessibility/text", "accessibility/contrast", "accessibility/motion", "accessibility/saver", "remote", "#On this Fire TV", "accessibility/Screen reader", "accessibility/Screen magnifier", "#Kept in other groups", "@language/Subtitle style", "@interface/Simple mode")),
         SettingsHub("homes", "Home", Icons.home, "Which rows you see, and what comes first.",
@@ -189,11 +191,14 @@ object SettingsPages {
 
     /** Other words people use for a setting, by its key. */
     private val alsoCalled = mapOf(
+        "warnings" to "trigger triggers doesthedogdie dog dies animal death jump scares needles flashing lights epilepsy sensitive upsetting", "dogkey" to "content warnings trigger doesthedogdie api", "crowd" to "intro credits recap theintrodb introdb crowd sourced", "barcode" to "colours colors strip stripes palette movie",
+        "epscores" to "rating ratings imdb tmdb grid heatmap best season average", "timeleft" to "remaining pace finish hours binge done", "previously" to "recap reminder last time catch up", "tvmaze" to "complete missing gaps episodes count aired",
         SettingKeys.AUTO_NEXT to "autoplay auto play continue binge", "next" to "autoplay auto play timer", SettingKeys.QUALITY to "resolution 4k hd picture", SettingKeys.MAX_BITRATE to "data speed bandwidth",
         "look" to "theme colour color dark light background", "motion" to "animation accessibility zoom", "saver" to "screen saver idle", SettingKeys.SUB_MODE to "captions cc closed", "Subtitle style" to "captions font text size colour",
         "text" to "font letters zoom big bigger large larger small", "contrast" to "bold bright dim faint high colours see", "Screen magnifier" to "zoom enlarge bigger",
-        SettingKeys.SUB_LANG to "captions", "still" to "sleep asleep", "rate" to "hz judder 24", "cardscore" to "rating imdb tomatoes", "scores" to "rating imdb tomatoes", "mdblist" to "rating letterboxd trakt anilist myanimelist metacritic roger ebert rotten tomatoes tmdb imdb critics", "own-sound" to "truehd dts atmos audio",
+        SettingKeys.SUB_LANG to "captions", "still" to "sleep asleep", "rate" to "hz judder 24", "cardscore" to "rating imdb tomatoes", "ribbons" to "badge banner label new episode returns ended cancelled series", "ages" to "age old born died birthday actors", "verdict" to "chip acclaimed cult classic crowd critics miniseries hidden gem", "awards" to "oscar oscars academy laurel nominated winner prize", "scores" to "rating imdb tomatoes", "mdblist" to "rating letterboxd trakt anilist myanimelist metacritic roger ebert rotten tomatoes tmdb imdb critics", "own-sound" to "truehd dts atmos audio",
         "Kids mode" to "child children parental age", "kidspin" to "child children parental lock code kids password", "Simple mode" to "easy child grandparent", "Switch profile" to "user account", "askwho" to "who’s watching start open launch pin user", "Add or change profiles" to "new child pin user", "Check for updates" to "version upgrade install", "spoil" to "blur", "account" to "sign out log out logout password server", SIGN_OUT to "log out logout signout leave change server disconnect", "Password" to "login pin", "Server" to "address url silo host", "Screen reader" to "voiceview talkback blind speak voice accessibility",
+        LightsAsk.PAGE to "lamps lamp dim hue philips home assistant webhook smart bridge", "moments" to "bookmark bookmarks save place scene", "lines" to "quote quotes subtitle search said dialogue",
         "sessions" to "log out devices", "remote" to "button buttons shortcut gesture hold menu key", "Sleep timer" to "bedtime asleep", "notifications" to "alerts email", "your-data" to "export backup", "watch-providers" to "trakt", "Home rows" to "order sections hide", "version" to "file 4k 1080p",
     )
 
@@ -555,6 +560,8 @@ internal fun SettingsPageContent(
                 add(local("credits", "Keep credits full screen", "Credits keep playing at full size, with Next Episode in the corner. For post-credit scenes and the music.", onOff, b(s.keepCredits)) { s.keepCredits = it == "on" })
                 add(local("stinger", "Credit scene notes", "At the credits, a note says when the film holds a scene during or after them.", onOff, b(s.stingerNotes)) { s.stingerNotes = it == "on" })
                 add(local("intermission", "Intermission", "Films of two and a half hours or more offer a ten-minute break at the halfway point.", onOff, b(s.intermission)) { s.intermission = it == "on" })
+                add(local("moments", "Moments", "A Moments button in the player saves the place you are at, to find again from the time line, the title’s page and the Lounge. Moments are kept on this Fire TV.", onOff, b(s.moments)) { s.moments = it == "on" })
+                add(local("lines", "Find a line", "Search what was said and jump to it, from the Moments button in the player. It needs subtitles with words, which the app reads from your server.", onOff, b(s.findLines)) { s.findLines = it == "on" })
                 add(local("filmend", "Rating page after a film", "When a film ends: rate it, and see a second feature picked to follow it. When a series runs out: what else you have on the go.", onOff, b(s.filmEndPage)) { s.filmEndPage = it == "on" })
                 add(local("peek", "Subtitles after a jump back", "With subtitles off, a jump back shows them until you reach the point you left. For the line you missed.", onOff, b(s.subsOnSkipBack)) { s.subsOnSkipBack = it == "on" })
                 add(local("foreign-subs", "Subtitles for foreign sound", "Turns subtitles on when a title’s sound is not in your language. Off chosen in the player stays off for that film or series.", onOff, b(s.subsForForeignAudio)) { s.subsForForeignAudio = it == "on" })
@@ -636,6 +643,7 @@ internal fun SettingsPageContent(
                 add(local("scores", "Critic and audience scores", "IMDb, Rotten Tomatoes and Metacritic on the billboard and title pages, when Silo has them.", onOff, b(s.showScores)) { s.showScores = it == "on" })
                 add(local("cardscore", "Score on cards", "Draws one score on every poster and card. Best available takes IMDb, then the Tomatometer, then TMDB. A title your server has no score for shows none. Children’s profiles never show scores.",
                     listOf("off" to "Off", "imdb" to "IMDb", "rt" to "Rotten Tomatoes", "best" to "Best available"), s.scoreOnCards) { s.scoreOnCards = it })
+                add(local("ribbons", "Ribbons on posters", "A few words on a series: New episode, Returns 12 Jan, Ended or Cancelled. From what Silo knows of the series and its calendar.", onOff, b(s.posterRibbons)) { s.posterRibbons = it == "on" })
                 add(SRow.Go("Look", "The colours, letters and scenery of the whole app: " + app.aurora.silo.look.Looks.adults.dropLast(1).joinToString(", ") { it.name } + " and " + app.aurora.silo.look.Looks.adults.last().name + ". Stand on one to try it on.",
                     app.aurora.silo.look.Looks.adult(s.look).name, opens = true) { nav.go(Route.Looks(kids = false)) })
                 add(SRow.Go("Your picture", "The face beside your name on this Fire TV: a singer, a fox, a dragon and nine more, or your letter.",
@@ -648,6 +656,7 @@ internal fun SettingsPageContent(
                 })
                 add(local("logos", "Logos and faces", "Networks, studios and kids’ makers show their official logo, in white to match their tile, and each director shows a portrait. Logos load from TMDB, portraits from your server. Off keeps every name in type.", onOff, b(s.brandLogos)) { s.brandLogos = it == "on" })
                 add(local("season", "Seasonal touches", "Snow in the Lounge in December. The advent calendar hangs either way.", onOff, b(s.seasonal)) { s.seasonal = it == "on" })
+                add(local("duel-series", "Series in Poster Duels", "Poster Duels in the Lounge asks about series you have finished as well as films.", onOff, b(s.duelSeries)) { s.duelSeries = it == "on" })
                 add(local("ok", "OK on a title", "Open its page to check scores and languages first, or start it at once. The Play key always plays.",
                     listOf("details" to "Open the title page", "play" to "Play at once"), s.okAction) { s.okAction = it })
                 add(SRow.Go("Kids mode", "A Home made for a child. Nothing above the age you choose, and no horror.",
@@ -657,6 +666,7 @@ internal fun SettingsPageContent(
                 add(SRow.Go("Simple mode", "Big cards, no menus, and OK plays at once. For small children, or anyone who wants less. A PIN leaves it.", if (s.simpleMode) "On" else "Off", opens = true) { nav.go(Route.SimpleSetup) })
                 add(web("Menu and card buttons", "The web app’s menu order and card buttons. The Fire TV keeps its own side menu."))
             }
+            LightsAsk.PAGE -> addAll(lightsRows(graph) { tick++ })
             "mdblist" -> {
                 val key = s.mdbKey
                 add(SRow.Go("MDBList key", "MDBList gathers scores from eleven sites. It asks for a key of your own: free, at mdblist.com, good for 1,000 requests a day. With it you also sort and filter by any of them. This TV asks for each title page you open, and for a hundred titles at once in a list, and keeps the answers for a week. " +
@@ -682,7 +692,14 @@ internal fun SettingsPageContent(
                         c.saveProfileSetting(ServerFeatures.HIDE_IMAGES, JsonPrimitive(it == "on")); c.saveProfileSetting(ServerFeatures.HIDE_TEXT, JsonPrimitive(it == "on"))
                     }
                 })
+                add(local("ages", "Ages in the cast", "Under each name in Cast & Crew: how old they were here, and now. Paused, the cast also says what else of theirs you have watched.", onOff, b(s.castAges)) { s.castAges = it == "on" })
+                add(local("verdict", "Verdict on title pages", "One word a title has earned from its scores, such as Acclaimed or Cult classic. Most titles have none.", onOff, b(s.titleVerdict)) { s.titleVerdict = it == "on" })
+                add(local("awards", "Awards on title pages", "Oscar wins and nominations of a film, and a laurel on the people who won for it. From a list kept in the app, up to the ceremony of ${app.aurora.silo.discover.Laurels.newestYear}.", onOff, b(s.titleAwards)) { s.titleAwards = it == "on" })
                 add(local("plots", "Hide film plots until watched", "Keeps the plot of a film you have not seen off its page and the billboard. Press OK on the hidden plot to read it.", onOff, b(s.hideFilmPlots)) { s.hideFilmPlots = it == "on" })
+                add(local("epscores", "Episode scores", "On a series page: every episode’s score in a grid, the five best episodes, and each season’s average. From IMDb, and from TMDB where IMDb has none.", onOff, b(s.episodeScores)) { s.episodeScores = it == "on" })
+                add(local("timeleft", "Time left", "A series page says how much is left to watch and, at your pace, the day you would finish. Cards you are part-way through say how long they still run.", onOff, b(s.seriesTimeLeft)) { s.seriesTimeLeft = it == "on" })
+                add(local("previously", "Previously on", "Back to a series after three weeks away, the last three episodes you watched are shown before the next one starts.", onOff, b(s.previouslyOn)) { s.previouslyOn = it == "on" })
+                add(local("tvmaze", "Check seasons against TVmaze", "Sends the series’ IMDb number to TVmaze to learn how many episodes each season has. Nothing else leaves this device. A season then says how many of its aired episodes you have, such as 11 of 13. Episode lists from TVmaze.", onOff, b(s.tvmazeCheck)) { s.tvmazeCheck = it == "on" })
                 add(SRow.Pick(Choice("advice", "Show age advice", "Common Sense Media’s age, or MDBList’s, next to the rating. Advice from parents and critics, not a certificate.",
                     onOff, b(f.showAdvisoryAge)) { graph.setAdvisory(it == "on") }))
             }
@@ -719,6 +736,7 @@ internal fun SettingsPageContent(
                 add(local("recs", "Recommendations on Home", "Adds Because You Watched rows to Home.", onOff, b(s.recsOnHome)) { s.recsOnHome = it == "on" })
                 add(local("window", "What counts as new", "How far back New Episodes, New Releases and rows such as New on HBO look.",
                     listOf("30" to "Last 30 days", "90" to "Last 90 days", "180" to "Last 6 months", "365" to "Last year"), s.newWindowDays.toString()) { s.newWindowDays = it.toInt() })
+                add(local("on-this-day", "On this day", "A Home row with the films and series that came out on today’s date in earlier years, and what you watched on it. It stands only on days with something to show.", onOff, b(s.onThisDay)) { s.onThisDay = it == "on" })
             }
             "libraries" -> {
                 val hidden = SettingKeys.libraryIds(remote[SettingKeys.HIDDEN_LIBRARIES])
@@ -918,6 +936,7 @@ internal fun SettingsPageContent(
                 }
             }
         }
+        addAll(titleDataRows(id, graph))
     }
 
     fun door(id: String) = SettingsPages.byId.getValue(id).let { p -> SRow.Door(p) { nav.go(Route.SettingsPage(p.id)) } }
@@ -967,7 +986,7 @@ internal fun SettingsPageContent(
                 val title = page?.title ?: hub?.title ?: if (query.isBlank()) "Find a setting" else if (rows.isEmpty()) "No setting for \u201c${query.trim()}\u201d" else "Settings for \u201c${query.trim()}\u201d"
                 // A group says what it holds in the help's own place, until a setting takes that over.
                 val said = if (hub != null) "" else (page?.blurb ?: if (query.isBlank()) "Type a word: autoplay, captions, theme." else if (rows.isEmpty()) "Try one shorter word." else "Press one to change it here.") +
-                    if (full) " For ${graph.store.profile?.name ?: "this profile"}." else ""
+                    if (full && id != LightsAsk.PAGE) " For ${graph.store.profile?.name ?: "this profile"}." else ""
                 SettingsHeading(title, said, if (full) Type.page else Type.title, Modifier.padding(start = 16.dp)) { if (data.loading) { Gap(w = 16.dp); Spinner(16.dp, G.muted) } }
                 // Few and weighty, these stand as large choices, each with a picture of what it does.
                 val large = full && id == "accessibility"
@@ -1088,6 +1107,8 @@ internal fun SettingsPageContent(
         if (update) UpdatePanel(PendingUpdate.offer) { update = false }
         GrownUpsPin(kidsPin) { kidsPin = false; tick++ }
         if (scoreKey) ScoreKeyDialog { scoreKey = false; tick++ }
+        LightsDialogs { tick++ }
+        WarningsKeyHost()
     }
 }
 

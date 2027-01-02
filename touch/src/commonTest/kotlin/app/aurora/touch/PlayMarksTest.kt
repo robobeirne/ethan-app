@@ -37,6 +37,18 @@ class PlayMarksTest {
         assertEquals("Skip Intro", PlayMarks.label("intro"))
     }
 
+    @Test fun marksFromTheCrowdFillTheGapsAndSilosOwnWin() {
+        val crowd = listOf(MarkerSegment("intro", 12.0, 78.0), MarkerSegment("credits", 1300.0, 1400.0))
+        val bare = PlayMarks(started(emptyList()), crowd)
+        assertEquals("intro", bare.skipAt(20.0)?.kind)
+        assertNull(bare.skipAt(1350.0), "the crowd's end credits open Next Up, as Silo's do")
+        assertTrue(bare.nextOpens(1300.0, 1400.0)); assertFalse(bare.nextOpens(1299.0, 1400.0))
+        val own = PlayMarks(started(listOf(MarkerSegment("intro", 60.0, 90.0))), crowd)
+        assertNull(own.skipAt(20.0), "Silo marked the intro: the crowd's is left out")
+        assertEquals(listOf(60.0, 1300.0), own.segments.map { it.start })
+        assertEquals(PlayMarks(started(listOf(MarkerSegment("intro", 60.0, 90.0)))).segments, PlayMarks(started(listOf(MarkerSegment("intro", 60.0, 90.0))), emptyList()).segments)
+    }
+
     @Test fun endCreditsLeaveTheSkipToNextUp() {
         val m = PlayMarks(started(listOf(MarkerSegment("credits", 100.0, 120.0), MarkerSegment("credits", 1300.0, 1400.0))))
         assertEquals("credits", m.skipAt(110.0)?.kind)

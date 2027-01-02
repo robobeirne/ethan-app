@@ -232,7 +232,7 @@ fun AuroraRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link
                     Route.Profiles -> ProfilesScreen()
                     is Route.Main -> if (graph.settings.simpleMode) app.aurora.tv.ui.screens.SimpleHome() else MainScreen(route.tab)
                     is Route.Details -> RailPage { DetailsScreen(route.id) }
-                    is Route.Player -> PlayerScreen(route.request)
+                    is Route.Player -> app.aurora.tv.ui.screens.PreviouslyGate(route.request) { PlayerScreen(route.request) }
                     is Route.Browse -> RailPage { BrowseScreen(route.filter) }
                     is Route.Brand -> RailPage { app.aurora.tv.ui.screens.BrandScreen(route.filter) }
                     is Route.Provider -> RailPage { app.aurora.tv.ui.screens.ProviderScreen(route.of) }
@@ -252,6 +252,7 @@ fun AuroraRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link
                     Route.Actors -> RailPage { app.aurora.tv.ui.screens.SagasScreen(actors = true) }
                     Route.Studios -> RailPage { app.aurora.tv.ui.screens.StudiosScreen() }
                     is Route.Saga -> RailPage { app.aurora.tv.ui.screens.SagaScreen(route.id) }
+                    is Route.Laurels -> RailPage { app.aurora.tv.ui.title.LaurelsScreen(route.id) }
                     Route.Advent -> RailPage { app.aurora.tv.ui.screens.AdventScreen() }
                     Route.YearReview -> app.aurora.tv.ui.screens.YearReviewScreen()
                     Route.MovieNight -> RailPage { app.aurora.tv.ui.screens.MovieNightScreen() }
@@ -261,6 +262,7 @@ fun AuroraRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link
                     Route.Quiz -> RailPage { app.aurora.tv.ui.screens.QuizScreen() }
                     Route.BlindTicket -> RailPage { app.aurora.tv.ui.screens.BlindTicketScreen() }
                     Route.TimeMachine -> RailPage { app.aurora.tv.ui.screens.TimeMachineScreen() }
+                    Route.Moments -> RailPage { app.aurora.tv.ui.screens.MomentsScreen() }
                     is Route.Trailer -> app.aurora.tv.ui.screens.TrailerScreen(route.video, route.title)
                     is Route.RowGrid -> RailPage { app.aurora.tv.ui.screens.RowGridScreen(route.id, route.title) }
                     is Route.RowMaker -> app.aurora.tv.ui.screens.RowMakerScreen(route.index)
@@ -272,6 +274,12 @@ fun AuroraRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link
                     Route.Coming -> RailPage { app.aurora.tv.ui.theme.SkyBox { app.aurora.tv.ui.screens.ComingUpTab() } }
                     Route.Lounge -> RailPage { app.aurora.tv.ui.screens.LoungeTab() }
                     Route.Inbox -> RailPage { app.aurora.tv.ui.theme.SkyBox { app.aurora.tv.ui.screens.InboxTab() } }
+                    Route.Passport -> RailPage { app.aurora.tv.ui.screens.PassportScreen() }
+                    Route.SeenIt -> app.aurora.tv.ui.screens.SeenItScreen()
+                    Route.Duels -> app.aurora.tv.ui.screens.DuelsScreen()
+                    Route.Quests -> RailPage { app.aurora.tv.ui.screens.QuestsScreen() }
+                    Route.OnThisDay -> RailPage { app.aurora.tv.ui.screens.OnThisDayScreen() }
+                    Route.SixDegrees -> RailPage { app.aurora.tv.ui.screens.SixDegreesScreen() }
                 }
             }
             // The room's own front. Never before a film, nor on the pages before anyone has chosen a profile.

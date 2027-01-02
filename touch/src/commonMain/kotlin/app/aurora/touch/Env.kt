@@ -45,6 +45,12 @@ interface TouchEnv {
     val louderVoices: Boolean get() = false
     /** The player answers touches on its picture: two taps, a hold, a slide, a pinch. */
     val pictureTouches: Boolean get() = false
+    /** The player has listen mode: the sound plays on with the screen locked. */
+    val listens: Boolean get() = false
+    /** The player can search the subtitles of what plays for a line. */
+    val findsLines: Boolean get() = false
+    /** The lamps of the room, by Home Assistant or Philips Hue. Null where the app cannot reach them. */
+    val lights: app.aurora.silo.lights.HouseLights? get() = null
 
     /**
      * Asks for the device's own screen lock, by finger, face or code, and runs what it is given once that opens.
@@ -54,6 +60,10 @@ interface TouchEnv {
 
     /** More scores, from MDBList with the viewer's own key. Null where the app cannot ask for them. */
     val mdblist: app.aurora.silo.MdbList? get() = null
+    /** Film barcodes, content warnings and crowd skip marks. Null where the app keeps and asks for none of them. */
+    val titleData: app.aurora.silo.titles.TitleData? get() = null
+    /** Episode lists from TVmaze, asked only with "Check seasons against TVmaze" on. Null where the app has none. */
+    val tvmaze: app.aurora.silo.discover.TvMaze? get() = null
 
     /** The app measures how fast it runs on this device. [speed] then says what it found. */
     val measures: Boolean get() = false

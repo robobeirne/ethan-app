@@ -138,6 +138,8 @@ class Graph(context: Context) {
     @androidx.annotation.VisibleForTesting var mdblist = MdbList(
         OkHttpTransport(http.newBuilder().callTimeout(12, TimeUnit.SECONDS).build()),
         FileShelf(java.io.File(app.filesDir, "scores.txt")), System::currentTimeMillis)
+    /** Film barcodes, content warnings and crowd skip marks, each with its settings. */
+    val dataBook by lazy { DataBook(app, http, { store.profile?.id }, { demo }) }
 
     val info = ClientInfo(
         deviceName = deviceName(),
@@ -158,10 +160,12 @@ class Graph(context: Context) {
 
     /** Sagas, history and the advent calendar, shared by the Lounge's pages. */
     val lounge by lazy { Lounge(this) }
+    val seriesBook by lazy { SeriesBook(this, java.io.File(app.filesDir, "tvmaze.txt")) }
     val networks by lazy { NetworkBook(this) }
     val studios by lazy { StudioBook(this) }
     val providers by lazy { ProviderBook(this) }
     val kidsBook by lazy { KidsBook(this) }
+    val loungeTwo = LoungeTwo(this, app.cacheDir)
     val faces by lazy { Faces(this) }
 
     /** Call after choosing a profile: settings and caches are per profile. */

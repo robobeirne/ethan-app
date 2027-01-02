@@ -41,6 +41,14 @@ object Prefs {
     var providersKept = ""; private set
     /** Keeps an unseen film's plot off its page until a tap. */
     var hidePlots by mutableStateOf(false); private set
+    /** Under each name in a title page's cast: the age in the film and the age now. And in the player's list of people, what you saw them in. */
+    var castAges by mutableStateOf(true); private set
+    /** A few words on a series poster: New episode, Returns 12 Jan, Ended. */
+    var posterRibbons by mutableStateOf(true); private set
+    /** One word a title has earned, on its page: Acclaimed, Cult classic. */
+    var titleVerdict by mutableStateOf(true); private set
+    /** Academy Award wins and nominations on a film's page and on the people who won. */
+    var titleAwards by mutableStateOf(true); private set
     /** Seconds before the next episode starts by itself. 0: never. */
     var nextCountdown by mutableStateOf(10); private set
     /** Episodes in a row, untouched, before the player asks who is still there. 0 never asks. The counts are [app.aurora.silo.lounge.StillWatching]'s. */
@@ -85,6 +93,10 @@ object Prefs {
         scoreSources = read("scoreSources") ?: "all"
         mdbKey = keep["prefs.mdbKey"].orEmpty()
         hidePlots = read("hidePlots") == "true"
+        castAges = read("castAges") != "false"
+        posterRibbons = read("posterRibbons") != "false"
+        titleVerdict = read("titleVerdict") != "false"
+        titleAwards = read("titleAwards") != "false"
         foreignApart = read("foreignApart") != "false"
         providerRow = read("providerRow") != "false"
         providersKept = read("providersKept").orEmpty()
@@ -105,6 +117,7 @@ object Prefs {
         louderVoices = read("louderVoices") == "true"
         skipNever = read("skipNever").orEmpty().split(',').filter { it.isNotEmpty() }.toSet()
         smallWindow = read("smallWindow") != "false"
+        SeriesSet.load(env)
         Look.id = look
     }
 
@@ -123,6 +136,10 @@ object Prefs {
     fun chooseProviderRow(v: Boolean) { providerRow = v; write("providerRow", v.toString()) }
     fun keepProviders(v: String) { if (v == providersKept) return; providersKept = v; write("providersKept", v) }
     fun chooseHidePlots(v: Boolean) { hidePlots = v; write("hidePlots", v.toString()) }
+    fun chooseCastAges(v: Boolean) { castAges = v; write("castAges", v.toString()) }
+    fun choosePosterRibbons(v: Boolean) { posterRibbons = v; write("posterRibbons", v.toString()) }
+    fun chooseTitleVerdict(v: Boolean) { titleVerdict = v; write("titleVerdict", v.toString()) }
+    fun chooseTitleAwards(v: Boolean) { titleAwards = v; write("titleAwards", v.toString()) }
     fun chooseStillEpisodes(v: Int) { stillEpisodes = v; write("stillEpisodes", v.toString()) }
     fun chooseNextCountdown(v: Int) { nextCountdown = v; write("nextCountdown", v.toString()) }
     fun chooseResumeRewind(v: Int) { resumeRewind = v; write("resumeRewind", v.toString()) }

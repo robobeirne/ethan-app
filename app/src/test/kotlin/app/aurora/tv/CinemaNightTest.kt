@@ -61,6 +61,7 @@ class CinemaNightTest {
         graph.enterDemo(true)
         // These tests count Home's rows. "Your next film" loads late and has its own tests in HabitsScreenTest.
         graph.settings.nextFilmRow = false
+        graph.settings.onThisDay = false
         graph.settings.providerRow = false
         // Tonight's programme has its own tests in AuroraLookTest: these count Home's rows.
         graph.settings.tonightStrip = false
@@ -105,7 +106,7 @@ class CinemaNightTest {
 
     // ---- The Lounge
 
-    @Test fun theLoungeHoldsTwelveTilesInDecember() {
+    @Test fun theLoungeHoldsEighteenTilesInDecember() {
         show(Route.Main(Tab.Lounge)); settle(2000)
         val first = read { graph.lounge.channels() }.first()
         assertTrue("the channels door says what is on", has("On now: ${graph.lounge.tune(first)!!.now.item.title}"))
@@ -116,9 +117,9 @@ class CinemaNightTest {
         assertEquals("and under that today’s door", "Advent Calendar", step(Key.DirectionDown))
         step(Key.DirectionDown); keys(List(4) { Key.DirectionLeft })
         met += focusedLabel().substringBefore('.')
-        repeat(9) { step(Key.DirectionRight) }
-        listOf("Directors", "Actors", "Movie Night", "Quiz Night", "Blind Ticket", "Time Machine", "Your 2026", "Badges", "Can’t Decide?").forEach { assertTrue("no $it door: $met", it in met) }
-        assertEquals("twelve doors in December: $met", 12, met.size)
+        repeat(15) { step(Key.DirectionRight) }
+        listOf("Directors", "Actors", "Movie Night", "Quiz Night", "Blind Ticket", "Time Machine", "Your 2026", "Badges", "Can’t Decide?", "Cinema Passport", "Seen It?", "Poster Duels", "Quests", "On This Day", "Six Degrees").forEach { assertTrue("no $it door: $met", it in met) }
+        assertEquals("eighteen doors in December: $met", 18, met.size)
     }
 
     // ---- Channels

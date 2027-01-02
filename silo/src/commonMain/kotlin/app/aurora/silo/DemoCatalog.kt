@@ -228,6 +228,15 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
     private val lastAired = listOf(9, 23, 41, 15, 66, 160, 4, 900)
     /** TMDB's score sits near IMDb's, a little above or below, so the two sorts differ. */
     private fun demoTmdb(imdb: Double?, i: Int): Double? = imdb?.let { kotlin.math.round(it * 10 + (i % 7) - 3) / 10.0 }
+    /** An episode's score: near its series' own, a weak one now and then, and a season's last two the best of it. In one series every fifth has none from IMDb, so TMDB's shows. */
+    private fun demoEpisodeScore(series: Double?, k: Int, si: Int, e: Int, of: Int): Double? {
+        if (series == null) return null
+        val wave = listOf(0, 2, -3, 1, -1, 4, -6, 3, 0, -2)[(e * 3 + si * 5 + k) % 10]
+        val end = if (e == of) 8 else if (e == of - 1) 5 else 0
+        return ((series * 10).toInt() - 2 + wave + end - si % 2).coerceIn(41, 98) / 10.0
+    }
+    /** One episode the demo library lacks, so a season shows a gap in its numbers. */
+    private fun demoGap(id: String, season: Int, e: Int) = id == "s4" && season == 3 && e == 6
     private fun studioOf(i: Int) = when (i) { 1, 4, 6, 9, 19 -> "Lantern Films"; 3, 7, 11, 17, 18 -> "Greyhound"; else -> "Harbour Pictures" }
 
     init {
@@ -246,7 +255,7 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
                 studios = listOf(studio),
                 releaseDate = recentFilms[i]?.let(::daysAgo) ?: "${f.year}-0${1 + i % 9}-1${i % 9}", addedAt = if (i >= 17) "2026-12-${(5 + i % 18).toString().padStart(2, '0')}" else "2026-${10 + i % 2}-${10 + i % 18}",
                 preview = TimeRange(600.0, 630.0),
-                badges = if (i == 19 || i == 4) listOf("new") else emptyList(),
+                badges = if (i == 19 || i == 4) listOf("new") else emptyList(), imdbId = "ttdemo$i".takeIf { i in app.aurora.silo.discover.Laurels.demoFilms },
             )
         }
         fun show(id: String, i: Int, k: Int, sh: S) {
@@ -262,7 +271,7 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
                 addedAt = "2026-11-2${i % 10}", badges = sh.badges, tmdbId = if (i == 1) "9101" else null,
             )
             sh.seasons.forEachIndexed { si, n ->
-                eps["$id-${si + 1}"] = (1..n).map { e ->
+                eps["$id-${si + 1}"] = (1..n).filter { e -> !demoGap(id, si + 1, e) }.map { e ->
                     val eid = "${id}e${si + 1}x$e"
                     Item(
                         id = eid, type = "episode", title = epTitles[(e - 1 + si * 3 + i) % epTitles.size], seriesId = id, seriesTitle = sh.title,
@@ -271,6 +280,7 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
                         stillUrl = art("still", k * 7 + e + si * 3, "${sh.title} $eid"), backdropUrl = art("backdrop", k, sh.title), seriesBackdropUrl = art("backdrop", k, sh.title),
                         logoUrl = art("logo", k, sh.title), intro = TimeRange(30.0, 95.0), credits = TimeRange(2560.0, 2640.0),
                         recap = if (e > 1) TimeRange(0.0, 28.0) else null, airDate = "${sh.year + si}-0${1 + (e % 9)}-1$e",
+                        ratingImdb = demoEpisodeScore(sh.imdb, k, si, e, n).takeIf { id != "s1" || e % 5 != 0 }, ratingTmdb = demoTmdb(demoEpisodeScore(sh.imdb, k, si, e, n), e + si),
                     ).also { items[eid] = it }
                 }
             }
@@ -307,7 +317,7 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
         val play = if (it.isSeries) nextUp(it.id) else null
         val played = if (it.isSeries) unplayed == 0 else it.id in seen
         return it.copy(
-            positionSeconds = p,
+            positionSeconds = p, releaseDate = app.aurora.silo.lounge.Almanac.demoRelease(it.id, it.year) ?: it.releaseDate,
             userState = UserState(played = played, isFavorite = it.id in fav, inWatchlist = it.id in list, notInterested = it.id in notInterested, unplayedCount = unplayed,
                 watchedCount = if (it.isSeries && !played) allEps(it.id).count { e -> e.id in seen }.takeIf { n -> n > 0 } else null),
             userData = UserData(positionSeconds = p, durationSeconds = it.durationSeconds, played = played),
@@ -1030,7 +1040,7 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
         val n = id.removePrefix("p").toIntOrNull() ?: throw SiloException(404, "Not found")
         val name = people.getOrNull(n) ?: throw SiloException(404, "Not found")
         Person(
-            id, name, birthDate = "19${70 + n}-0${1 + n % 9}-1${n % 9}", birthplace = listOf("Bristol", "Lisbon", "Lagos", "Porto", "Hamburg", "Beirut", "Glasgow", "Lahore", "Malmö", "Bergen", "Busan", "Lyon", "Turin", "Cork", "Utrecht", "Izmir")[n],
+            id, name, birthDate = "19${70 + n}-0${1 + n % 9}-1${n % 9}", deathDate = "2024-09-02".takeIf { n == 3 }, birthplace = listOf("Bristol", "Lisbon", "Lagos", "Porto", "Hamburg", "Beirut", "Glasgow", "Lahore", "Malmö", "Bergen", "Busan", "Lyon", "Turin", "Cork", "Utrecht", "Izmir")[n],
             bio = "$name works across film and television, in English and in translation. Known for patient, close-up performances and long collaborations with the same directors.",
             photoUrl = art("face", n, name),
         )

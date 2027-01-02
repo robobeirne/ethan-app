@@ -139,7 +139,7 @@ fun HomeScreen(width: Int) {
             Load.Waiting -> Waiting(bones = app.aurora.touch.design.Bones.Home)
             is Load.Failed -> Problem(s.message, onRetry = load::retry)
             is Load.Done -> {
-                val sections = remember(s.value, forYou, Prefs.foreignApart) { withoutForeign(withServerRows(tidyHome(s.value), forYou), Prefs.foreignApart).filter { it.items.isNotEmpty() } }
+                val sections = remember(s.value, forYou, Prefs.foreignApart) { withoutForeign(withServerRows(tidyHome(s.value), forYou), Prefs.foreignApart).filter { it.items.isNotEmpty() } }.let { rows -> withOnThisDay(rows) }
                 if (sections.isEmpty()) { EmptyNote("Nothing here yet", "Add films and series to Silo and they will show up here."); return@Arrive }
                 // What was taken out of the rows leaves the big picture too, and comes back to it with Undo.
                 val carried = remember(sections, Changed.mark) { resumeLead(sections.map { it.copy(items = Changed.left(it.items, it.isResumeRow || it.isNextUpRow)) }) }

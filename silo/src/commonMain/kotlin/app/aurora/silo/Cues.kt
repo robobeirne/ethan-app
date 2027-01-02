@@ -12,6 +12,8 @@ class Cues(lines: List<Cue>) {
     /** The latest end among the lines up to each one, so a look back stops as early as it may. */
     private val reach = DoubleArray(all.size).also { r -> var m = 0.0; all.forEachIndexed { i, c -> m = maxOf(m, c.end); r[i] = m } }
     val size: Int get() = all.size
+    /** Every line, in the order they come: for a search through what was said. */
+    val lines: List<Cue> get() = all
 
     /** The words on screen at [seconds], or null. Lines that overlap stand under each other in their order. */
     fun at(seconds: Double): String? {

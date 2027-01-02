@@ -425,10 +425,35 @@ abstract class RoundTenPhoneBase(device: String) : RoundTenUseBase(device) {
         into(); val bar = boxes(hasContentDescription("Home") and hasClickAction()).last(); val found = mutableListOf<String>()
         val down = SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
         fun depth() = rule.onAllNodes(down).onLast().fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
-        fun walk(page: String) { val from = depth(); for (n in 0..16) { found += slivers(bar).map { "$page, step $n: $it" }; scroll(bar.height * 0.61f) }; assertTrue("$page moved", depth() > from) }
+        // A page that has just opened has stood no time at all. What covers a sliver comes once the page has been still for a moment, as after each step below.
+        fun walk(page: String) { rule.mainClock.advanceTimeBy(300); rule.waitForIdle(); val from = depth(); for (n in 0..16) { found += slivers(bar).map { "$page, step $n: $it" }; scroll(bar.height * 0.61f) }; assertTrue("$page moved", depth() > from) }
         walk("Home"); tap("Films"); waitFor("Genres"); walk("Films"); tap("Series"); waitFor("Genres"); walk("Series")
         rule.place("You", "Settings"); tap(words("Settings")); waitFor("Search settings"); walk("Settings")
         assertEquals(found.joinToString("\n"), 0, found.size)
+    }
+
+    /**
+     * The quick choices at the top of Settings come back whole. Scrolled away and back in small steps, each step
+     * moves the lines by what was asked: two choices that came late once pushed everything below them down.
+     */
+    @Test fun theQuickChoicesComeBackWhole() {
+        into(); rule.place("You", "Settings"); tap(words("Settings")); waitFor("Search settings"); waitFor("Autoplay")
+        val wide = rule.onAllNodes(isRoot()).onLast().fetchSemanticsNode().boundsInRoot.width * 0.8f
+        val step = with(rule.density) { 47.dp.toPx() }
+        fun gone() = rule.onAllNodes(words("Your picture")).fetchSemanticsNodes().isEmpty()
+        // The lines the list has put on the page, each with its place. The one it keeps ready below the screen stands nowhere.
+        fun lines() = rule.onAllNodes(hasClickAction() and SemanticsMatcher("a line on the page") { it.size.width > wide && it.layoutInfo.isPlaced }).fetchSemanticsNodes().associate { it.id to it.positionInRoot.y }
+        var n = 0; while (!gone() && n++ < 40) scroll(step * 4)
+        assertTrue("the quick choices are scrolled away", gone())
+        n = 0; var measured = false
+        while (gone() && n++ < 40) {
+            val from = lines(); scroll(-step); val to = lines()
+            val both = from.keys.intersect(to.keys)
+            both.forEach { assertEquals("step $n moves a line by what was asked", step, to.getValue(it) - from.getValue(it), 2f) }
+            measured = both.isNotEmpty()
+        }
+        assertFalse("the quick choices are back", gone())
+        assertTrue("the step that brought them back was measured", measured)
     }
 
     /** A line of a list that begins just above the bar counts as covered. One that shows enough is told of. */

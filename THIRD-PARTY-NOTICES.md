@@ -43,6 +43,53 @@ All fonts are under the SIL Open Font License 1.1. The licence text is in `app/s
 
 JUnit (EPL 1.0), Robolectric (MIT), Roborazzi (Apache 2.0), MockWebServer (Apache 2.0), the Android Gradle Plugin and Gradle (Apache 2.0).
 
+## Data in the app
+
+**Academy Award table.** The wins and nominations on title pages come from oscar_data by David V. Lu!! (https://github.com/DLu/oscar_data), file `oscars.csv`, cut down by `tools/laurels/make.py` to ceremony, category, film, IMDb number, nominees and winner flag. BSD 2-Clause License:
+
+```
+BSD 2-Clause License
+
+Copyright (c) 2022, David V. Lu!!
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+The same text ships in both apps, in `app/src/main/assets/licenses/` and `touch/src/commonMain/composeResources/files/licenses/`.
+
+"Oscar" and "Academy Award" are trademarks of the Academy of Motion Picture Arts and Sciences. Aurora states facts about nominations and wins, is not endorsed by the Academy and uses none of its artwork. The laurel mark is drawn in code.
+
+**World map outlines.** Made with Natural Earth (naturalearthdata.com), 1:110m Cultural Vectors, "Admin 0 - Countries". Public domain. The outlines were projected, thinned and packed by `tools/passport-map/make.py`.
+
+## Services asked at run time
+
+Each is off until the viewer turns it on. None of their data is in this repository.
+
+- Episode lists from TVmaze (tvmaze.com), licensed CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/). Asked only with "Check seasons against TVmaze" on. Aurora reads numbers and dates and shows "Episode lists from TVmaze." where the list is in use.
+- Skip markers, when switched on, come from TheIntroDB (theintrodb.org), a community database. Answers stay on the device.
+- Content warnings are Powered by DoesTheDogDie.com, fetched with the viewer's own key.
+- Home Assistant is a trademark of the Open Home Foundation. Philips Hue is a trademark of Signify. Aurora is not affiliated with or endorsed by either.
+
 ## Names
 
 Silo is a trademark of Silo Media L.L.C. IMDb, Rotten Tomatoes, Metacritic, Letterboxd, Trakt, Netflix, Amazon and Fire TV are trademarks of their owners. Aurora shows scores as plain text supplied by your Silo server, with no score-site logos. The film and series titles in the demo library are invented.

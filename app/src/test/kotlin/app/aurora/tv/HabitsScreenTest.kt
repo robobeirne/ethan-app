@@ -119,6 +119,7 @@ class HabitsScreenTest {
 
     @Test fun theNextFilmRowCanBeTurnedOff() {
         graph.settings.nextFilmRow = false
+        graph.settings.onThisDay = false
         graph.settings.providerRow = false
         // Tonight's programme has its own tests in AuroraLookTest: these count Home's rows.
         graph.settings.tonightStrip = false
@@ -131,6 +132,7 @@ class HabitsScreenTest {
 
     @Test fun anOwnRowSitsUnderContinueWatchingAndEndsInSeeAll() {
         graph.settings.nextFilmRow = false
+        graph.settings.onThisDay = false
         graph.settings.providerRow = false
         // Tonight's programme has its own tests in AuroraLookTest: these count Home's rows.
         graph.settings.tonightStrip = false
@@ -185,6 +187,7 @@ class HabitsScreenTest {
 
     @Test fun ownRowsShowAsTheCardsTheyAsk() {
         graph.settings.nextFilmRow = false
+        graph.settings.onThisDay = false
         graph.settings.providerRow = false
         // Tonight's programme has its own tests in AuroraLookTest: these count Home's rows.
         graph.settings.tonightStrip = false

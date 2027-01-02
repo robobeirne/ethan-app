@@ -87,6 +87,11 @@ Title page
 - Cast and crew pages, collections in release order, trailers played inside the app.
 - All scores your server holds, on Details. Plain text marks, no score-site logos.
 - With a free MDBList key of your own: eleven scores on title pages, from IMDb and Letterboxd to MyAnimeList and AniList. You choose which ones show, sort by any of them, and filter by ranges joined with "and" and "or".
+- Cast ages ("34 here, 61 now"), one verdict chip from written rules, and Academy Award wins and nominations from a table which comes with the app.
+- Series: a grid of every episode's score with season averages and the five best, the time left with the date you would finish by, a "Previously on" card after three weeks away, and missing episodes named.
+- Ribbons on series posters: "New episode", "Returns 12 Jan", "Ended", "Cancelled".
+- Film barcode on the pause card and the title page, made on the device from the seek pictures.
+- Content warnings from Does the Dog Die with your own key, for the topics you pick.
 - Providers on Home: pick Netflix, Disney+, HBO or another service and the app takes on its colours and logo, with that service's films and series from your server together on one page.
 
 Player
@@ -98,12 +103,27 @@ Player
 - One stream per television at a time. A jump through the server closes the old stream before it opens the next, so quick jumps stay inside your account's stream limit.
 - A stream which stalls is opened again at the same second, up to three times. After that the film stops with a choice: Try again, Lower quality, Back.
 - One Playback panel with its parts listed and what each stands at: speed, quality, picture, version, sleep timer, sound, stream.
+- Moments: save a place in a film and return to it. After a long jump, one press takes you back. Find a line: search the subtitles of what plays and jump there.
+- "You saw them in" for the people on screen.
+- Intro and credits skip from TheIntroDB where the server has no markers. Off until you turn it on.
+- House lights: a Home Assistant webhook or a Philips Hue bridge dims the room for a film. Off until you set it up.
+- Listen mode on Android phones and tablets: the sound plays on with the screen locked.
 
 For the household
 - Profiles with PIN lock. Kids mode, with the grown-ups' PIN or a sum on every way out. Simple mode with large tiles.
 - Requests: search finds titles not on your server, and Silo's request service fetches them.
 - Type a search on your phone: a QR code opens a typing page, on the same Wi-Fi.
 - Movie Night bracket, Watch Tonight, an Advent calendar in December, a year in review, badges.
+- The Lounge also holds Cinema Passport (a world map of the countries your films come from), Seen it? (mark the films you know, one card at a time), Poster Duels (rank what you watched, "Your top 50" after twenty duels), weekly quests with a stamp for three of three, On this day (also a Home row), and Six Degrees: the shortest chain of titles between two actors on your server.
+
+Outside services
+- Aurora talks to your Silo server. Four additions talk to a service of their own, and each is off until you turn it on.
+- TVmaze, with "Check seasons against TVmaze" on: a series' IMDb number goes to api.tvmaze.com. No key, no account. Episode lists from TVmaze, CC BY-SA 4.0.
+- TheIntroDB, with its skip markers on: the title's TMDB number, season, episode and length go to theintrodb.org.
+- Does the Dog Die, once you enter your key: the title's IMDb number goes to doesthedogdie.com with your key, its TMDB number where Silo has no IMDb number, its name where Silo has neither.
+- House lights talks only to the Home Assistant address and the Hue bridge you enter. "Find my bridge" asks discovery.meethue.com once per press. The title of what you watch goes to Home Assistant only with "Send the title" on, and never for Incognito viewing.
+- For Home Assistant: make an automation with a Webhook trigger and copy its webhook ID into Settings, House lights. The app posts `{"event":"play|pause|resume|credits|stop","title":"","kind":"film|episode"}`.
+- Moments, the duel ranking, the passport, the quest stamps and the pace book stay on the device, for each profile.
 
 Proof
 - Settings, Speed on this Fire TV: Aurora times its own start, its answer to a key press, its frames, the frames of its page turns, its memory and the start of playback, and sets each beside the bar Amazon publishes. Nothing leaves the device.

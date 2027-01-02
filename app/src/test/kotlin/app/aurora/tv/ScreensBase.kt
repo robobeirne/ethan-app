@@ -41,6 +41,7 @@ abstract class ScreensBase {
         graph.enterDemo(true)
         // These tests count Home's rows. "Your next film" loads late and has its own tests in HabitsScreenTest.
         graph.settings.nextFilmRow = false
+        graph.settings.onThisDay = false
         graph.settings.providerRow = false
         // Tonight's programme has its own tests in AuroraLookTest: these count Home's rows.
         graph.settings.tonightStrip = false
@@ -50,7 +51,11 @@ abstract class ScreensBase {
         // What the test before left standing: an offer to undo would take this test's first Menu key.
         app.aurora.tv.ui.components.Undo.flush()
         app.aurora.tv.ui.components.Listed.now.clear()
+        // The demo library's history is written in December 2026. Pages that follow the calendar are read on a day of that month.
+        app.aurora.tv.ui.theme.Today.now = { java.time.LocalDate.of(2026, 12, 9) }
     }
+
+    @org.junit.After fun realDay() { app.aurora.tv.ui.theme.Today.now = { java.time.LocalDate.now() } }
 
     protected fun show(route: Route) {
         rule.setContent { AuroraRoot(graph, route) }

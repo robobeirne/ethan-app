@@ -96,6 +96,8 @@ sealed interface Route {
     data object Studios : Route { override val key = "studios" }
     /** One saga's road map. */
     data class Saga(val id: String) : Route { override val key = "saga:$id" }
+    /** The films on the server that the Academy honoured: the winners, or the Best Picture nominees. */
+    data class Laurels(val id: String) : Route { override val key = "laurels:$id" }
     data object Advent : Route { override val key = "advent" }
     data object YearReview : Route { override val key = "year-review" }
     data object MovieNight : Route { override val key = "movie-night" }
@@ -106,6 +108,8 @@ sealed interface Route {
     data object Quiz : Route { override val key = "quiz" }
     data object BlindTicket : Route { override val key = "blind-ticket" }
     data object TimeMachine : Route { override val key = "time-machine" }
+    /** Every place this profile saved in a film. */
+    data object Moments : Route { override val key = "moments" }
     /** A YouTube trailer, played inside Aurora so Back comes straight back here. */
     data class Trailer(val video: String, val title: String) : Route { override val key = "trailer:$video" }
     /** Every title of one Home row, as a grid: where a row's "See all" tile goes. */
@@ -122,6 +126,15 @@ sealed interface Route {
     data object Lounge : Route { override val key = "lounge" }
     /** Notifications. Reached from the profile's page. */
     data object Inbox : Route { override val key = "inbox" }
+    data object Passport : Route { override val key = "passport" }
+    data object SeenIt : Route { override val key = "seen-it" }
+    data object Duels : Route { override val key = "duels" }
+    /** Weekly quests. Reached from the Lounge. */
+    data object Quests : Route { override val key = "quests" }
+    /** On this day. Reached from the Lounge. */
+    data object OnThisDay : Route { override val key = "on-this-day" }
+    /** Six degrees on your shelf. Reached from the Lounge. */
+    data object SixDegrees : Route { override val key = "six-degrees" }
 }
 
 enum class Tab(val label: String) {
@@ -383,6 +396,7 @@ fun paneName(route: Route): String? = when (route) {
     Route.Actors -> "Actors"
     Route.Studios -> "Studios"
     is Route.Saga -> "Road"
+    is Route.Laurels -> app.aurora.silo.discover.Laurels.title(route.id)
     Route.Advent -> "Advent calendar"
     Route.YearReview -> "Your year"
     Route.MovieNight -> "Movie Night"
@@ -392,6 +406,7 @@ fun paneName(route: Route): String? = when (route) {
     Route.Quiz -> "Quiz"
     Route.BlindTicket -> "Blind ticket"
     Route.TimeMachine -> "Time Machine"
+    Route.Moments -> "Moments"
     is Route.Trailer -> "Trailer, " + route.title
     is Route.RowGrid -> route.title
     is Route.RowMaker -> "Make a row"
@@ -400,6 +415,12 @@ fun paneName(route: Route): String? = when (route) {
     Route.Coming -> "Coming Up"
     Route.Lounge -> "The Lounge"
     Route.Inbox -> "Notifications"
+    Route.Passport -> "Cinema Passport"
+    Route.SeenIt -> "Seen it?"
+    Route.Duels -> "Poster Duels"
+    Route.Quests -> "Quests"
+    Route.OnThisDay -> "On this day"
+    Route.SixDegrees -> "Six Degrees"
 }
 
 /**

@@ -108,15 +108,16 @@ fun TitleCard(
 ) {
     val height = width / G.cardRatio
     val rank = LocalTopTen.current[item.detailTarget]
+    val ribbon = app.aurora.tv.ui.title.ribbonOf(app.aurora.tv.LocalGraph.current, item)
     val img = when {
         episodeStill -> item.stillUrl ?: item.backdropUrl
         item.isEpisode -> item.seriesBackdropUrl ?: item.backdropUrl
         else -> item.backdropUrl ?: item.posterUrl
     }
-    Focusable(onClick, modifier.size(width, height), onFocus = onFocus, onLongClick = onMenu, onPlay = onPlay ?: playKey(item), label = spokenTitle(item, rank), aura = img, land = if (item.isEpisode) item.seriesBackdropUrl ?: item.backdropUrl else item.backdropUrl, logo = item.logoUrl) { f ->
+    Focusable(onClick, modifier.size(width, height), onFocus = onFocus, onLongClick = onMenu, onPlay = onPlay ?: playKey(item), label = app.aurora.tv.ui.title.spokenWith(ribbon, spokenTitle(item, rank)), aura = img, land = if (item.isEpisode) item.seriesBackdropUrl ?: item.backdropUrl else item.backdropUrl, logo = item.logoUrl) { f ->
         var shown by remember(img) { mutableStateOf(false) }
         Art(img, Modifier.fillMaxSize(), onShown = { shown = true })
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color(0xC8000000))))
+        Box(app.aurora.tv.ui.title.ribboned(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color(0xC8000000))), ribbon, shown, top = true))
         val logo = item.logoUrl
         // Where a row can show how far a film is, every name of the row stands clear of that line, whether its own card has one or not.
         val bottomPad = if (showProgress) 16.dp else G.cardRise
@@ -135,10 +136,11 @@ fun TitleCard(
         if (shown) item.cardScore(LocalCardScore.current)?.let { ScoreMark(it, Modifier.align(Alignment.BottomEnd).padding(end = G.cardInset, bottom = bottomPad)) }
         // The art is left alone: at rest one or two small words in a corner. What makes it new comes with focus.
         val callout = calloutOf(item).takeIf { item.progress == null }
-        val word = cardWord(item, callout?.short, rank != null)
+        val word = app.aurora.tv.ui.title.besideRibbon(ribbon, cardWord(item, callout?.short, rank != null))
         if (shown) CardCorner(item, Modifier.align(Alignment.TopEnd), news = callout != null, tick = item.played && !item.isSeries, word = word, focused = f)
         val p = item.progress
         if (showProgress && p != null) {
+            if (shown) app.aurora.tv.ui.screens.LeftMark(item, Modifier.align(Alignment.TopStart))
             ProgressLine(p, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = G.cardInset, vertical = 8.dp), height = 3.dp, color = filmLine(item))
         }
     }
@@ -175,15 +177,16 @@ fun spokenTitle(item: Item, rank: Int?): String = buildList {
 @Composable
 fun PosterCard(item: Item, onClick: () -> Unit, modifier: Modifier = Modifier, onMenu: (() -> Unit)? = null, onFocus: (Boolean) -> Unit = {}, onPlay: (() -> Unit)? = null,
                focusRequester: FocusRequester? = null, score: Boolean = true, news: Boolean = true) {
-    Focusable(onClick, modifier.width(G.posterW).aspectRatio(2f / 3f), onLongClick = onMenu, onFocus = onFocus, focusRequester = focusRequester, onPlay = onPlay ?: playKey(item), label = spokenTitle(item, null),
+    val ribbon = app.aurora.tv.ui.title.ribbonOf(app.aurora.tv.LocalGraph.current, item)
+    Focusable(onClick, modifier.width(G.posterW).aspectRatio(2f / 3f), onLongClick = onMenu, onFocus = onFocus, focusRequester = focusRequester, onPlay = onPlay ?: playKey(item), label = app.aurora.tv.ui.title.spokenWith(ribbon, spokenTitle(item, null)),
         aura = item.posterUrl ?: item.seriesPosterUrl, land = if (item.isEpisode) item.seriesBackdropUrl ?: item.backdropUrl else item.backdropUrl, logo = item.logoUrl) { f ->
         var shown by remember(item.posterUrl) { mutableStateOf(false) }
-        Art(item.posterUrl ?: item.seriesPosterUrl, Modifier.fillMaxSize(), onShown = { shown = true })
+        Art(item.posterUrl ?: item.seriesPosterUrl, app.aurora.tv.ui.title.ribboned(Modifier.fillMaxSize(), ribbon, shown && item.posterUrl != null, top = false, lifted = item.progress != null), onShown = { shown = true })
         if (item.posterUrl == null) T(item.title, Type.label, Modifier.align(Alignment.BottomStart).padding(8.dp), color = if (item.seriesPosterUrl == null) G.ink else G.onArt, maxLines = 3, shadow = true)
         val mark = if (score) item.cardScore(LocalCardScore.current) else null
         if (mark != null && shown) ScoreMark(mark, Modifier.align(Alignment.TopStart).padding(8.dp))
         val callout = calloutOf(item).takeIf { news }
-        val word = if (mark == null) cardWord(item, callout?.short, LocalTopTen.current[item.detailTarget] != null) else null
+        val word = if (mark == null) app.aurora.tv.ui.title.besideRibbon(ribbon, cardWord(item, callout?.short, LocalTopTen.current[item.detailTarget] != null)) else null
         if (shown) CardCorner(item, Modifier.align(Alignment.TopEnd), news = callout != null, tick = item.played, word = word, focused = f)
         item.progress?.let { ProgressLine(it, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp), height = 3.dp, color = filmLine(item)) }
     }

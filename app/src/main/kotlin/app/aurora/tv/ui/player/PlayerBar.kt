@@ -244,6 +244,7 @@ internal fun AnimatedVisibilityScope.Controls(
                             if (w.isEpisode) add(BarWord("Episodes", Icons.episodes) { onPanel(Panel.Episodes) })
                             if (channel != null) add(BarWord("Guide", Icons.tv, onClick = onBack))
                             if (chapters.size > 1 || onStrip != null) add(BarWord(if (chapters.size > 1) "Chapters" else "Jump to", Icons.grid) { onPanel(Panel.Chapters) })
+                            placesWord(channel != null)?.let { add(BarWord(it, Icons.bookmark) { onPanel(Panel.Moments) }) }
                             add(BarWord("Playback", Icons.speed, value = if (e.speed != 1f) "${fmtSpeed(e.speed)}×" else null) { onPanel(Panel.Speed) })
                         }
                         // The sleep timer stands alone at the far end, one press Left of Play.
@@ -293,7 +294,7 @@ internal const val SLEEP_BUTTON = "Sleep timer"
 /** From margin to margin. */
 private val BAR_W = 960.dp - G.contentX - G.safeX
 /** A button has one name on every film and episode. A row too full leaves a word off, in this order, and what plays next last of all; the picture stays, and the word stands beside it in focus. */
-private val GIVES_UP = listOf("Chapters", "Jump to", "Playback", "Guide", SLEEP_BUTTON, "Episodes", "Sound and subtitles", "Next channel", "Next film", "Next episode")
+private val GIVES_UP = listOf(MOMENTS, app.aurora.silo.lounge.Quotes.TITLE, "Chapters", "Jump to", "Playback", "Guide", SLEEP_BUTTON, "Episodes", "Sound and subtitles", "Next channel", "Next film", "Next episode")
 
 /** How a row of buttons fits: which buttons show their picture alone at rest. */
 internal class BarFit(val bare: Set<String>)
@@ -360,6 +361,7 @@ internal fun Scrubber(
     val thick by animateFloatAsState(if (focused) 7f else 4f, Motion.brisk(), label = "line")
     val knob by animateFloatAsState(if (focused) 1f else 0f, Motion.brisk(), label = "knob")
     val film = app.aurora.tv.ui.components.filmLine(w)
+    val settings = app.aurora.tv.LocalGraph.current.settings
 
     Column {
         if (scrubSec != null) BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -411,6 +413,7 @@ internal fun Scrubber(
                     val cx = at((c.start / dur).toFloat())
                     drawLine(G.artShade.copy(alpha = 0.75f), Offset(cx, y - t / 2), Offset(cx, y + t / 2), 3f)
                 }
+                momentTicks(settings, w.id, dur, y, t, ::at)
                 if (knob > 0.01f) drawCircle(G.focus, 10f * density * knob, Offset(at(frac), y))
             }
         }

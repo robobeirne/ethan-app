@@ -165,6 +165,8 @@ data class ExternalRating(
     val name: String = "",
     val score: Double = 0.0,
     val display: String = "",
+    /** How many people gave the score, where the source says: MDBList does, Silo does not. */
+    val votes: Long? = null,
 )
 
 @Serializable
@@ -300,6 +302,8 @@ data class HistoryWatch(
     @SerialName("watched_at") val watchedAt: String,
     @SerialName("duration_seconds") val durationSeconds: Double = 0.0,
     val completed: Boolean = false,
+    /** How Silo came by it: playback, manual (marked as watched by hand), import or legacy. */
+    val source: String? = null,
 )
 
 /** One marked range in a file: a cold-open recap, one of two intros, the end credits. */
@@ -316,6 +320,8 @@ data class UpcomingEvent(
     @SerialName("season_number") val seasonNumber: Int? = null,
     @SerialName("episode_number") val episodeNumber: Int? = null,
     @SerialName("episode_title") val episodeTitle: String? = null,
+    /** What the airing is: series_premiere, season_premiere, finale. */
+    val badges: List<String> = emptyList(),
 )
 
 /**

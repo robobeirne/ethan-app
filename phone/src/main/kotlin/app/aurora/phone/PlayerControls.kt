@@ -137,6 +137,8 @@ data class ChromeState(
     val faces: List<CastMember> = emptyList(),
     /** Small pictures along the time bar, when the server made them. */
     val trick: Trickplay? = null,
+    /** The film's colours, start to end, as the time bar's backdrop. */
+    val barcode: app.aurora.silo.titles.Barcode? = null,
     /** What the server cut off the front of this stream: the pictures count from the start of the film. */
     val trickOffsetMs: Long = 0,
     /** The whole address of a picture the server names by its path. */
@@ -151,6 +153,10 @@ data class ChromeState(
     val quality: String? = null,
     /** The screen was laid on its side by a tap, not by the hand: a tap also stands it up again. */
     val laid: Boolean = false,
+    /** Moments, Find a line and Listen, and the moments along the time bar. Null: none of them. */
+    val places: PlaceTools? = null,
+    /** "IMDb 8.3, series average 8.5" for the episode that plays. Shown while it is paused. */
+    val score: String? = null,
 ) {
     /** The chapter playing now, by its place in the list. */
     val chapterNow: Int get() = chapters.indexOfLast { positionMs >= (it.start * 1000).toLong() }
@@ -161,7 +167,7 @@ data class TrackChoice(val label: String, val chosen: Boolean, val described: Bo
 
 enum class ChromePanel(val title: String) {
     Tracks("Sound and subtitles"), Quality("Quality"), Chapters("Chapters"), Speed("Speed"), Episodes("Episodes"), Others("More to watch"), Sleep("Sleep timer"),
-    Look("How subtitles look"), Timing("Subtitle timing"), Find("Find subtitles"), Cast("Who is in it"), More("More"),
+    Look("How subtitles look"), Timing("Subtitle timing"), Find("Find subtitles"), Cast("Who is in it"), More("More"), Moments("Moments"), Lines(app.aurora.silo.lounge.Quotes.TITLE),
 }
 
 /** The player's buttons, as callbacks. */
@@ -355,6 +361,7 @@ private fun TopBar(state: ChromeState, actions: ChromeActions, onPanel: (ChromeP
                     scale = ContentScale.Fit, alignment = Alignment.BottomStart, placeholder = Color.Transparent, logo = true,
                 ) else T(state.title, if (reach.big) Type.lead else Type.title, color = G.ink, maxLines = 1)
                 state.detail?.let { T(it, if (reach.big) Type.meta else Type.caption, Modifier.padding(top = if (state.logo != null) 4.dp else 0.dp), color = G.inkDim, maxLines = 1) }
+                state.score?.takeIf { !state.playing && !state.loading }?.let { T(it, Type.caption, color = G.inkDim, maxLines = 1) }
             }
             Corner(state, actions, reach.button, stands = state.laid)
         }
@@ -423,7 +430,7 @@ internal fun Transport(state: ChromeState, actions: ChromeActions, play: Dp, jum
 
 /** A thin round arrow with the seconds inside, mirrored for back. */
 @Composable
-private fun JumpButton(seconds: Int, forward: Boolean, size: Dp, arrow: Dp, onClick: () -> Unit) {
+internal fun JumpButton(seconds: Int, forward: Boolean, size: Dp, arrow: Dp, onClick: () -> Unit) {
     val name = if (forward) "Forward $seconds seconds" else "Back $seconds seconds"
     val ink = G.ink
     Box(
@@ -534,6 +541,7 @@ internal fun barTools(state: ChromeState, actions: ChromeActions, onPanel: (Chro
     state.quality?.let { q -> add(Tool("Quality", Icons.layers, "Quality, now $q", q) { onPanel(ChromePanel.Quality) }) }
     add(Tool("Speed", Icons.speed, "Speed: ${speedText(state.speed)}", speedText(state.speed), lit = state.speed != 1f) { onPanel(ChromePanel.Speed) })
     add(Tool("Sleep timer", Icons.moon, "Sleep timer" + (state.sleep?.let { ", $it" } ?: ""), state.sleep ?: OFF, lit = state.sleep != null) { onPanel(ChromePanel.Sleep) })
+    addAll(placeTools(state, onPanel))
 }
 
 /** The sound, for a bar that says "Subtitles" alone. It opens the same sheet at its other part. */
@@ -612,6 +620,7 @@ internal fun TimeBar(state: ChromeState, actions: ChromeActions, modifier: Modif
         contentAlignment = Alignment.CenterStart,
     ) {
         val h = if (drag != null) 6.dp else 4.dp
+        state.barcode?.let { app.aurora.touch.BarcodeStrip(it, Modifier.fillMaxWidth().height(16.dp), dim = 0.85f) }
         Box(Modifier.fillMaxWidth().height(h).clip(RoundedCornerShape(h)).background(Color(0x40FFFFFF)))
         Box(Modifier.fillMaxWidth(loaded).height(h).clip(RoundedCornerShape(h)).background(Color(0x66FFFFFF)))
         Box(Modifier.fillMaxWidth(played).height(h).clip(RoundedCornerShape(h)).background(Color.White))
@@ -619,6 +628,7 @@ internal fun TimeBar(state: ChromeState, actions: ChromeActions, modifier: Modif
         if (state.chapters.size in 2..60) Canvas(Modifier.fillMaxWidth().height(h)) {
             state.chapters.drop(1).forEach { c -> val x = (c.start * 1000 / dur).toFloat() * size.width; drawRect(Color(0xFF101012), Offset(x - 1.dp.toPx(), 0f), Size(2.dp.toPx(), size.height)) }
         }
+        state.places?.let { MomentTicks(it.ticks) }
         val thumb = if (drag != null) 20.dp else 14.dp
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             Box(Modifier.offset(x = maxWidth * played - thumb / 2).size(thumb).clip(CircleShape).background(G.ink))
