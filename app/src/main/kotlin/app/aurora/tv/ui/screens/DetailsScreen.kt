@@ -657,7 +657,6 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
             if (settled || keyed) Column(Modifier.onFocusChanged { below = it.hasFocus }.arrives(4, beat = 0)) {
                 LaunchedEffect(Unit) { deal.out() }
                 if (item.isSeries) InlineEpisodes(item, next, deal, changed, marked, due, returned?.takeIf { it.startsWith("ep|") }?.drop(3), onLeave = { c -> leftFrom = c?.let { "ep|$it" } }, onMarked = { changed++; reload() }) { menu = it }
-                if (item.isSeries) BestEpisodes(item, returned?.takeIf { it.startsWith("best|") }?.drop(5), onLeave = { c -> leftFrom = c?.let { "best|$it" } })
                 else if (shelf.isNotEmpty()) InlineMore(shelf, deal, alike.size, shelfState, shelfAll, returned?.takeIf { it.startsWith("card|") }?.drop(5), onLeave = { c -> leftFrom = c?.let { "card|$it" } }, onAll = { cameFrom = "shelf"; section = Section.More }) { menu = it }
             }
           }

@@ -96,22 +96,35 @@ class SeriesScoresScreenTest : UseBase() {
         assertTrue("${all()}", has(title))
     }
 
-    @Test fun theBestFiveStandUnderTheEpisodes() {
-        show(Route.Details("s4")); settle(2500)
-        keys(listOf(D, D, D), 1500)
-        snap("058-scores-best")
+    @Test fun theBestFiveStandOverTheGrid() {
+        openScores()
         assertTrue("${all()}", has("Best episodes"))
-        // Down lands on the card right under the episode left. The row begins with the best of them.
+        // Up from the season that is due, past the one above it, to the line of the best.
         var n = 0
+        while (!focusedLabel().startsWith("Number ") && n++ < 4) keys(listOf(Key.DirectionUp), 400)
+        assertTrue("Up from the grid reaches them: ${focusedLabel()}", focusedLabel().startsWith("Number "))
+        n = 0
         while (!focusedLabel().startsWith("Number 1, S") && n++ < 5) keys(listOf(Key.DirectionLeft), 400)
         assertTrue("the best of them first: ${focusedLabel()}", focusedLabel().startsWith("Number 1, S"))
         keys(listOf(R), 600)
         assertTrue(focusedLabel(), focusedLabel().startsWith("Number 2, S"))
         val left = focusedLabel()
-        keys(listOf(OK), 3000)
-        assertEquals(listOf("Player"), panes())
-        backOutOfPlayer(); settle(2000)
-        assertEquals("Back lands on the card it left", left, focusedLabel())
+        snap("058-scores-best")
+        keys(listOf(OK), 1800)
+        assertEquals("OK opens that episode's card, with Play in focus", "Play", focusedLabel())
+        assertTrue("${all()}", has("Season average"))
+        back(1500)
+        assertEquals("Back closes the card and the one left has focus again", left, focusedLabel())
+        keys(listOf(D), 600)
+        assertTrue("Down is the grid again: ${focusedLabel()}", focusedLabel().startsWith("Season 1, episode "))
+        assertTrue("no word runs out of its box: ${cut()}", cut().isEmpty())
+    }
+
+    @Test fun theEpisodesStayThePagesLastRow() {
+        show(Route.Details("s4")); settle(2500)
+        keys(listOf(D, D, D, D), 1200)
+        assertTrue("Down past the episodes stays on them: ${focusedLabel()}", focusedLabel().startsWith("Episode"))
+        assertFalse("${all()}", has("Best episodes"))
     }
 
     @Test fun seasonsSayTheirAverageOnTheirChips() {

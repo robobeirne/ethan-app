@@ -1,7 +1,6 @@
 package app.aurora.tv.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -22,15 +21,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -41,7 +37,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import app.aurora.silo.Item
 import app.aurora.silo.PlayRequest
@@ -56,7 +51,6 @@ import app.aurora.silo.discover.episodeScore
 import app.aurora.tv.LocalGraph
 import app.aurora.tv.SeriesFacts
 import app.aurora.tv.ui.components.Art
-import app.aurora.tv.ui.components.CardRow
 import app.aurora.tv.ui.components.ErrorPanel
 import app.aurora.tv.ui.components.Focusable
 import app.aurora.tv.ui.components.Gap
@@ -67,7 +61,6 @@ import app.aurora.tv.ui.components.Side
 import app.aurora.tv.ui.components.Spinner
 import app.aurora.tv.ui.components.Toast
 import app.aurora.tv.ui.components.WatchedMark
-import app.aurora.tv.ui.components.cardShape
 import app.aurora.tv.ui.components.focusSoon
 import app.aurora.tv.ui.components.loaderDispatcher
 import app.aurora.tv.ui.components.modal
@@ -80,7 +73,6 @@ import app.aurora.tv.ui.theme.G
 import app.aurora.tv.ui.theme.T
 import app.aurora.tv.ui.theme.Type
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -157,52 +149,30 @@ private fun shielded(series: app.aurora.silo.discover.SeriesEpisodes?, id: Strin
     return on && series?.ahead(id) == true
 }
 
-/**
- * "Best episodes" under a series' own row: its five highest scores, best first. OK plays. Only for a series
- * with eight scored episodes or more; an episode not yet reached shows its number and no name.
- */
-@OptIn(ExperimentalFoundationApi::class)
+/** The five best in a line over the grid, the best first. OK on one opens its card, as on its cell. */
 @Composable
-internal fun BestEpisodes(series: Item, from: String?, onLeave: (String?) -> Unit) {
-    if (!scoresOn()) return
-    val graph = LocalGraph.current
-    val nav = LocalNav.current
-    val facts = rememberSeriesFacts(series)
-    val best = facts?.grid?.best.orEmpty()
-    if (best.isEmpty()) return
-    val read = graph.seriesBook.shelf.last(series.id)
-    val whole = remember { BringIntoViewRequester() }
-    val scope = rememberCoroutineScope()
-    Column(Modifier.fillMaxWidth().bringIntoViewRequester(whole).onFocusChanged { if (it.hasFocus) scope.launch { delay(40); whole.bringIntoView() } }.padding(bottom = 32.dp)) {
-        T("Best episodes", Type.heading, Modifier.padding(start = G.titleX, bottom = 12.dp), color = G.ink)
-        CardRow(contentPadding = PaddingValues(horizontal = G.titleX), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            items(best.size, key = { best[it].id }) { i ->
-                val e = best[i]
-                val hide = shielded(read, e.id)
-                val back = remember { FocusRequester() }
+private fun BestLine(best: List<Pair<Item, String>>, read: app.aurora.silo.discover.SeriesEpisodes?, at: List<FocusRequester>, onFocus: (Int, Boolean) -> Unit, onOpen: (Int, String) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        T("Best episodes", Type.label, color = G.ink, maxLines = 1)
+        Gap(w = 16.dp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            best.forEachIndexed { i, (e, key) ->
                 val score = e.episodeScore()
-                Column(Modifier.width(BEST_W)) {
-                    Focusable({ onLeave(e.id); nav.go(Route.Player(PlayRequest(e.id))) }, focusRequester = if (e.id == from) back else null, shape = cardShape(), scale = 1.04f, aside = DpSize(BEST_W, BEST_H),
-                        label = listOfNotNull("Number ${i + 1}", e.episodeLabel, e.title.takeIf { !hide }, score?.let { "${it.from.label} ${it.text}" }, "Watched".takeIf { e.played }).joinToString(", ")) {
-                        Art(e.stillUrl ?: e.backdropUrl, Modifier.fillMaxSize(), obscure = hide)
-                        score?.let { ScoreBox(it, Modifier.align(Alignment.BottomStart).padding(8.dp)) }
-                        if (e.played) WatchedMark(Modifier.align(Alignment.TopEnd))
+                val hide = shielded(read, e.id)
+                val shape = RoundedCornerShape(G.rSmall)
+                Focusable({ onOpen(i, key) }, Modifier.size(BEST_W, CELL_H), shape = shape, scale = 1.08f, focusRequester = at[i], onFocus = { onFocus(i, it) },
+                    label = listOfNotNull("Number ${i + 1}", e.episodeLabel, e.title.takeIf { !hide }, score?.let { "${it.from.label} ${it.text}" }, "Watched".takeIf { e.played }).joinToString(", ")) {
+                    Row(Modifier.fillMaxSize().background(G.fill(0.1f)), verticalAlignment = Alignment.CenterVertically) {
+                        score?.let { ScoreBox(it) }
+                        T(e.episodeLabel.orEmpty(), Type.caption, Modifier.weight(1f), color = G.ink, align = TextAlign.Center, maxLines = 1)
                     }
-                    Gap(h = 12.dp)
-                    T(listOfNotNull(e.episodeLabel, e.title.takeIf { !hide }).joinToString("  "), Type.label, maxLines = 1)
-                    T(listOfNotNull(score?.from?.label, e.airDate?.take(10)?.let { "Aired " + shortDate(it) }).joinToString("  ·  "), Type.caption, maxLines = 1)
-                }
-                if (e.id == from) LaunchedEffect(Unit) {
-                    // For some frames after Back the page above still holds focus: ask until the card has it.
-                    kotlinx.coroutines.withTimeoutOrNull(1_000L) { while (!back.focusSoon()) delay(60) }?.let { onLeave(null) }
                 }
             }
         }
     }
 }
 
-private val BEST_W = 256.dp
-private val BEST_H = 144.dp
+private val BEST_W = 112.dp
 
 // ---------------------------------------------------------------- The grid
 
@@ -244,18 +214,19 @@ internal fun EpisodeScoresPanel(series: Item) {
     // Kept here, over the reading: back from an episode the series is read afresh, and the card and the place stand as they were left.
     val open = rememberSaveable(series.id) { mutableStateOf<String?>(null) }
     val at = rememberSaveable(series.id) { mutableStateOf<String?>(null) }
+    val chip = rememberSaveable(series.id) { mutableStateOf<Int?>(null) }
     val l = loader.load
     // While a fresh reading is on its way the last one stays up.
     val facts = (l as? Load.Ready)?.value ?: graph.seriesBook.factsBefore(series.id)
     when {
-        facts != null -> if (facts.grid.rows.isEmpty()) T("No episodes on your server yet.", Type.body, Modifier.padding(start = G.titleX)) else ScoreGrid(series, facts.grid, open, at)
+        facts != null -> if (facts.grid.rows.isEmpty()) T("No episodes on your server yet.", Type.body, Modifier.padding(start = G.titleX)) else ScoreGrid(series, facts.grid, open, at, chip)
         l is Load.Failed -> ErrorPanel(l.error, loader::retry, Modifier.padding(start = G.titleX))
         else -> Box(Modifier.padding(start = G.titleX)) { Spinner(28.dp) }
     }
 }
 
 @Composable
-private fun ScoreGrid(series: Item, grid: EpisodeGrid, opened: androidx.compose.runtime.MutableState<String?>, place: androidx.compose.runtime.MutableState<String?>) {
+private fun ScoreGrid(series: Item, grid: EpisodeGrid, opened: androidx.compose.runtime.MutableState<String?>, place: androidx.compose.runtime.MutableState<String?>, chip: androidx.compose.runtime.MutableState<Int?>) {
     val graph = LocalGraph.current
     val nav = LocalNav.current
     val read = graph.seriesBook.shelf.last(series.id)
@@ -266,6 +237,11 @@ private fun ScoreGrid(series: Item, grid: EpisodeGrid, opened: androidx.compose.
     // The cell that has focus now. While a card is up or closing, focus that strays to another cell does not move the place kept.
     var on by remember { mutableStateOf<String?>(null) }
     var settling by remember { mutableStateOf(false) }
+    // The five best with the cell each stands in. A card opened from one of them gives focus back to it.
+    val best = remember(grid) { grid.best.mapNotNull { e -> grid.rows.firstNotNullOfOrNull { r -> r.cells.firstOrNull { it.episode?.id == e.id } }?.let { e to keyOf(it) } } }
+    val bestAt = remember { List(EpisodeGrids.BEST) { FocusRequester() } }
+    var fromBest by chip
+    var onBest by remember { mutableStateOf<Int?>(null) }
     // The episode that is due, else the first: where a look at the grid starts.
     val due = remember(grid) {
         val cells = grid.rows.filter { !it.season.isSpecials }.flatMap { it.cells }.filter { !it.missing }
@@ -292,6 +268,10 @@ private fun ScoreGrid(series: Item, grid: EpisodeGrid, opened: androidx.compose.
                 }
                 T(listOfNotNull(grid.source ?: "No scores for these episodes on your server.", TvMaze.CREDIT.takeIf { guided }?.let { "$it." }).joinToString("  "), Type.caption, color = G.muted, maxLines = 1)
             }
+            if (best.isNotEmpty()) {
+                Gap(h = 12.dp)
+                BestLine(best, read, bestAt, onFocus = { i, f -> if (f) onBest = i else if (onBest == i) onBest = null }) { i, k -> fromBest = i; open = k }
+            }
             Gap(h = 16.dp)
             if (numbered) Row(Modifier.padding(start = SEASON_W + 8.dp), horizontalArrangement = Arrangement.spacedBy(gap)) {
                 repeat(perLine) { i -> T("${i + 1}", Type.caption, Modifier.width(cell), color = G.muted, align = TextAlign.Center, maxLines = 1) }
@@ -306,7 +286,7 @@ private fun ScoreGrid(series: Item, grid: EpisodeGrid, opened: androidx.compose.
                             line.cells.forEach { c ->
                                 val k = keyOf(c)
                                 ScoreCell(c, cell, if (k == (at ?: due)) here else null, onFocus = { f -> if (f) { on = k; if (open == null && !settling) at = k } else if (on == k) on = null }) {
-                                    if (c.missing) Toast.show("Season ${c.season}, episode ${c.number} is not in your library.") else open = k
+                                    if (c.missing) Toast.show("Season ${c.season}, episode ${c.number} is not in your library.") else { fromBest = null; open = k }
                                 }
                             }
                         }
@@ -324,6 +304,11 @@ private fun ScoreGrid(series: Item, grid: EpisodeGrid, opened: androidx.compose.
     // The card takes focus while it is up. Without one, the cell left last has it, or the episode that is due.
     LaunchedEffect(open == null) {
         if (open != null) return@LaunchedEffect
+        fromBest?.takeIf { it in best.indices }?.let { i ->
+            kotlinx.coroutines.withTimeoutOrNull(1_500L) { while (onBest != i) { bestAt[i].focusSoon(); delay(60) } }
+            fromBest = null; settling = false
+            return@LaunchedEffect
+        }
         val want = at ?: due
         // The card lets go of focus only once it has gone: ask until the cell has it.
         kotlinx.coroutines.withTimeoutOrNull(1_500L) { while (on != want) { here.focusSoon(); delay(60) } }
