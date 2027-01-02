@@ -205,7 +205,7 @@ class Barcodes(private val shelf: ScoreShelf) {
     suspend fun ensure(id: String, make: suspend () -> Barcode?): Barcode? {
         of(id)?.let { return it }
         lock.withLock { if (!making.add(id)) return null }
-        return try { withContext(Dispatchers.Default) { make() }?.also { keep(id, it) } } finally { lock.withLock { making.remove(id) } }
+        return try { withContext(Dispatchers.Default) { make() }?.also { keep(id, it) } } finally { withContext(kotlinx.coroutines.NonCancellable) { lock.withLock { making.remove(id) } } }
     }
 
     private suspend fun open(): LinkedHashMap<String, Barcode> = book ?: withContext(Dispatchers.IO) {

@@ -36,7 +36,7 @@ class DataBook(private val app: Context, http: OkHttpClient, private val profile
     /** Read by what draws a setting, so a change shows at once. */
     private var tick by mutableIntStateOf(0)
 
-    @androidx.annotation.VisibleForTesting var data = TitleData(
+    var data = TitleData(
         OkHttpTransport(http.newBuilder().callTimeout(12, TimeUnit.SECONDS).build()),
         { name -> FileShelf(java.io.File(app.filesDir, name)) },
         // TheIntroDB asks an app to say who it is, with its version.

@@ -77,6 +77,7 @@ class IosEnv(
     }
 
     override val mdblist by lazy { app.aurora.silo.MdbList(app.aurora.silo.DarwinTransport(), app.aurora.silo.FileShelf("scores.txt")) }
+    override val titleData by lazy { app.aurora.silo.titles.TitleData(app.aurora.silo.DarwinTransport(), { app.aurora.silo.FileShelf(it) }, "$brandName/$version (iOS)", makesBarcodes = false) }
 
     private val ended = MutableStateFlow(0)
     override val playbacks: StateFlow<Int> = ended

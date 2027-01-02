@@ -463,6 +463,7 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
                 RatingsStrip(item, Modifier.padding(top = 16.dp), max = if (extra.isEmpty()) 5 else ScoreSource.entries.size, wrap = true, said = "imdb".takeIf { extra.isEmpty() || item.rating("imdb") != null }, more = extra)
                 moodLine(item, 4).takeIf { it.isNotEmpty() }?.let { T(it, Type.meta, Modifier.padding(top = 8.dp), color = G.muted) }
             }
+            TitleDataLines(item, Modifier.padding(top = 16.dp))
             // Over a series' tabs one step is enough: its next episode belongs on the first screen.
             if (!item.isSeries) Gap(h = 16.dp)
         }

@@ -668,6 +668,7 @@ class PlayerActivity : ComponentActivity() {
         player.setMediaItem(item, from)
         loaded = req
         marks = PlayMarks(st)
+        lifecycleScope.launch { app.aurora.touch.crowdMarksFor(graph, st)?.let { if (loaded == req) marks = it } }
         chapters = st.playing.chapters.filter { it.end > it.start || it.start > 0 }.sortedBy { it.start }
         offsetMs = (st.plan.timeline.offsetSeconds * 1000).toLong()
         streaming = st.takeIf { local == null }
@@ -1373,6 +1374,7 @@ class PlayerActivity : ComponentActivity() {
         lifecycleScope.launch {
             val f = st.playing.fileId
             if (st.playing.trickplayAvailable) runCatching { graph.catalog.trickplay(w.id, f) }.getOrNull()?.let { t -> if (fileId == f) trick = t.copy(sheets = t.sheets.map { s -> s.copy(url = graph.catalog.imageUrl(s.url) ?: s.url) }) }
+            trick?.takeIf { fileId == f && app.aurora.touch.DataPrefs.barcode(graph) }?.let { PhoneBarcode.make(applicationContext, graph.titleData, w.id, it) { fileId == f } }
         }
         lifecycleScope.launch { canFind = runCatching { graph.catalog.subtitleProvidersOn() }.getOrDefault(false) }
     }
@@ -1571,6 +1573,7 @@ class PlayerActivity : ComponentActivity() {
             positionMs = pos, durationMs = dur, bufferedMs = buf, fill = fill, speed = speed,
             backSeconds = Roaming.skipBack, forwardSeconds = Roaming.skipForward, episode = ep?.seriesId != null, hasNext = hasNext, chapters = chapters,
             sleep = when (sleep) { null -> null; END -> "At the end"; else -> sleepLeft?.let { SleepTimer.label(it) } },
+            barcode = app.aurora.touch.rememberBarcode(watching, graph),
             faces = faces, trick = trick, trickOffsetMs = offsetMs, picture = { graph.catalog.imageUrl(it) }, smallWindow = hasSmall,
             others = local == null && request.channelId == null && request.shuffleId == null,
             logo = watching?.logoUrl?.takeIf { Roaming.titleArt }?.let { graph.catalog.imageUrl(it) },

@@ -391,6 +391,7 @@ class IosPlayer(private val env: IosEnv) {
         val at = PlayMarks.startSeconds(req, st)
         if (at > 0) p.seekToTime(CMTimeMakeWithSeconds(at, 600))
         marks = PlayMarks(st)
+        env.scope.launch { app.aurora.touch.crowdMarksFor(env, st)?.let { if (started === st) marks = it } }
         started = st
         soundWish = wishFor(st.watch); soundOf = null; soundSeen = null
         subtitles?.delayMs = delays[fileKey(st)] ?: 0

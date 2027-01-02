@@ -110,6 +110,7 @@ object SettingsPages {
         SettingsPage("simple", SettingsSection.People, "Simple mode", "Large type and three choices, for whoever finds the full app too much."),
         SettingsPage("title-pages", SettingsSection.Appearance, "Cards and title pages", "Scores, title art, spoilers and plots."),
         SettingsPage("mdblist", SettingsSection.Appearance, "More scores", "Letterboxd, Trakt, AniList and eight more, from MDBList."),
+        SettingsPage("warnings", SettingsSection.Appearance, "Content warnings", "What viewers say happens in a film, for the topics you tick."),
         SettingsPage("home-screen", SettingsSection.Home, "Home screen", "Next Up, watched titles and requests."),
         SettingsPage("libraries", SettingsSection.Home, "Libraries", "Hide libraries you never use."),
         SettingsPage("notifications", SettingsSection.Account, "Notifications", "Alerts for this profile."),
@@ -151,6 +152,7 @@ object SettingsPages {
         SettingFind("Sign out", "account", "log out leave"), SettingFind("Server", "account", "address host silo url"), SettingFind(PASSWORD, "account", "change login link"), SettingFind("Switch profile", "account", "who is watching change"),
         SettingFind(SIGNED_IN, "devices", "sessions devices sign out"), SettingFind("Version", "app", "about update"),
         SettingFind(MOVEMENT, "speed", "speed slow smooth frames performance lag"), SettingFind(TO_PICTURE, "speed", "speed start slow loading seconds"),
+        SettingFind(DOG_KEY, "warnings", "content warnings trigger triggers doesthedogdie animal death jump scares needles flashing lights epilepsy sensitive upsetting"), SettingFind(CROWD_MARKS, "playback", "introdb crowd sourced opening"), SettingFind(FILM_BARCODE, "title-pages", "colours colors strip stripes palette movie"),
     )
 
     /** What the typed words find: every word must begin a word of the name, its page or its other words. */
@@ -719,6 +721,7 @@ private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null,
                 add(SRow.Go("About", "${env.brandName} is an independent app for Silo servers. It is not made by the Silo project."))
             }
         }
+        addAll(titleDataRows(id, env, scope))
     // A heading over nothing says nothing: with the server away its rows are gone, so it goes too.
     }.let { all -> all.filterIndexed { i, r -> r !is SRow.Head || (i < all.lastIndex && all[i + 1] !is SRow.Head) } }
 
@@ -749,6 +752,7 @@ private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null,
         }
     }
     if (scoreKey) ScoreKeySheet { scoreKey = false }
+    WarningsKeyHost()
     if (settingPin) PinSetUp("Simple mode", "Choose a PIN of four digits. It leads back to the full app.", { settingPin = false }) { Prefs.chooseSimple(true, it); nav.anew() }
     if (doorPin) PinSetUp("A PIN for grown-ups", "Choose four digits a child won't guess. They open Settings, Switch profile and Sign out.", { doorPin = false }) { Prefs.chooseGrownPin(it); Notice.show("The PIN opens the grown-ups' door now") }
     if (rowsOpen) HomeRowsSheet(data.rows, { rowsOpen = false }) { next ->

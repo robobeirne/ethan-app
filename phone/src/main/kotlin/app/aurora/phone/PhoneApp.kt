@@ -9,6 +9,7 @@ import android.os.Bundle
 import app.aurora.silo.Account
 import app.aurora.silo.Catalog
 import app.aurora.silo.MdbList
+import app.aurora.silo.titles.TitleData
 import app.aurora.silo.OkHttpTransport
 import app.aurora.silo.FileShelf
 import app.aurora.silo.ClientInfo
@@ -95,6 +96,7 @@ class PhoneGraph(context: Context) : TouchEnv {
     }
 
     override val mdblist by lazy { MdbList(OkHttpTransport(http.newBuilder().callTimeout(12, TimeUnit.SECONDS).build()), FileShelf(java.io.File(app.filesDir, "scores.txt"))) }
+    override val titleData by lazy { TitleData(OkHttpTransport(http.newBuilder().callTimeout(12, TimeUnit.SECONDS).build()), { FileShelf(java.io.File(app.filesDir, it)) }, "$brandName/$version (Android)") }
 
     private val ended = MutableStateFlow(0)
     override val playbacks: StateFlow<Int> = ended
