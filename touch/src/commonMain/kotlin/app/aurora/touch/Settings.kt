@@ -151,6 +151,7 @@ object SettingsPages {
         SettingFind("Sign out", "account", "log out leave"), SettingFind("Server", "account", "address host silo url"), SettingFind(PASSWORD, "account", "change login link"), SettingFind("Switch profile", "account", "who is watching change"),
         SettingFind(SIGNED_IN, "devices", "sessions devices sign out"), SettingFind("Version", "app", "about update"),
         SettingFind(MOVEMENT, "speed", "speed slow smooth frames performance lag"), SettingFind(TO_PICTURE, "speed", "speed start slow loading seconds"),
+        SettingFind(DUEL_SERIES, "home-screen", "lounge top 50 rank ranking films duel elo"),
     )
 
     /** What the typed words find: every word must begin a word of the name, its page or its other words. */
@@ -638,6 +639,7 @@ private fun SettingsPageBody(asked: String, inPane: Boolean, at: String? = null,
                 add(SRow.Pick(OTHER_TONGUES, "Films and series that are not in English. In International they have a page of their own, and Home, All films and All series stay in English.",
                     listOf("apart" to "In International", "mixed" to "Among all titles"), if (Prefs.foreignApart) "apart" else "mixed") { Prefs.chooseForeignApart(it == "apart") })
                 add(SRow.Pick("Providers on Home", "A row with the streaming services and channels your server holds titles from. Each opens as a page in its own colours, films and series together.", onOff, b(Prefs.providerRow)) { Prefs.chooseProviderRow(it == "on") })
+                add(SRow.Pick(DUEL_SERIES, "Poster Duels in the Lounge asks about series you have finished as well as films.", onOff, b(DuelTable.series(env))) { DuelTable.setSeries(env, it == "on") })
                 remotePick(SettingKeys.NEXT_UP_MODE, "Continue watching and Next Up", "One row for titles you're part way through and the next episodes, or a row each.",
                     listOf("combined" to "One row", "separate" to "Two rows").map { JsonPrimitive(it.first) to it.second })?.let(::add)
                 remotePick(SettingKeys.NEW_FIRST, "New episodes first in Next Up", "Episodes that just came out go ahead of ones you left waiting.", listOf(no to "Off", yes to "On"))?.let(::add)
