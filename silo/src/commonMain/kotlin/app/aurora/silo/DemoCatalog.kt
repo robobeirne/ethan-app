@@ -307,7 +307,7 @@ class DemoCatalog(private val latencyMs: Long = 150) : Catalog {
         val play = if (it.isSeries) nextUp(it.id) else null
         val played = if (it.isSeries) unplayed == 0 else it.id in seen
         return it.copy(
-            positionSeconds = p,
+            positionSeconds = p, releaseDate = app.aurora.silo.lounge.Almanac.demoRelease(it.id, it.year) ?: it.releaseDate,
             userState = UserState(played = played, isFavorite = it.id in fav, inWatchlist = it.id in list, notInterested = it.id in notInterested, unplayedCount = unplayed,
                 watchedCount = if (it.isSeries && !played) allEps(it.id).count { e -> e.id in seen }.takeIf { n -> n > 0 } else null),
             userData = UserData(positionSeconds = p, durationSeconds = it.durationSeconds, played = played),
