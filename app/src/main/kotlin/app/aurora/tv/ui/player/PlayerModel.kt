@@ -106,6 +106,8 @@ internal class PlayerModel(
     var next by mutableStateOf<Item?>(null)
     var shuffle by mutableStateOf<app.aurora.silo.Shuffle?>(null)
     var trick by mutableStateOf<Trickplay?>(null)
+    /** Skip marks from TheIntroDB for the title of this id, for the gaps in Silo's own. */
+    var crowd by mutableStateOf<Pair<String, List<MarkerSegment>>?>(null)
     var subtitle by mutableStateOf<SubtitleTrack?>(null)
     var controls by mutableStateOf(false)
     /** The few seconds a film opens with: its name and its time line stand over the picture, and nothing takes focus. */
@@ -641,7 +643,8 @@ internal class PlayerModel(
     val dur: Double get() = if (watch != null) srcDuration() else 0.0
     // Every marked range in source order. Silo can mark a cold-open recap, two intros or a mid-credits scene;
     // older servers send one range of each kind.
-    val segments: List<MarkerSegment> by derivedStateOf {
+    val segments: List<MarkerSegment> by derivedStateOf { app.aurora.silo.titles.CrowdRules.fill(siloSegments, version?.credits ?: watch?.credits, crowd?.takeIf { it.first == watch?.id }?.second.orEmpty()) }
+    internal val siloSegments: List<MarkerSegment> by derivedStateOf {
         version?.markerSegments?.filter { it.end > it.start }?.takeIf { it.isNotEmpty() } ?: run {
             val intro = version?.intro ?: watch?.intro
             val recap = version?.recap ?: watch?.recap
@@ -962,6 +965,7 @@ internal class PlayerModel(
             next = null
             if (req.channelId == null) lookForNext(w)
             trick = started?.playing?.takeIf { it.trickplayAvailable }?.let { v -> runCatching { graph.catalog.trickplay(w.id, v.fileId) }.getOrNull() }
+            startTitleData(w)
         } catch (c: CancellationException) { throw c } catch (e: Exception) {
             // The account's limit of videos at once: say what is playing, so the household knows which one to stop.
             Trace.say("error: the start failed before a stream opened: ${e.javaClass.simpleName}" + ((e as? app.aurora.silo.SiloException)?.let { " http ${it.status}" } ?: ""))

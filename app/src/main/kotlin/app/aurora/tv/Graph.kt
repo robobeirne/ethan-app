@@ -138,6 +138,8 @@ class Graph(context: Context) {
     @androidx.annotation.VisibleForTesting var mdblist = MdbList(
         OkHttpTransport(http.newBuilder().callTimeout(12, TimeUnit.SECONDS).build()),
         FileShelf(java.io.File(app.filesDir, "scores.txt")), System::currentTimeMillis)
+    /** Film barcodes, content warnings and crowd skip marks, each with its settings. */
+    val dataBook by lazy { DataBook(app, http, { store.profile?.id }, { demo }) }
 
     val info = ClientInfo(
         deviceName = deviceName(),

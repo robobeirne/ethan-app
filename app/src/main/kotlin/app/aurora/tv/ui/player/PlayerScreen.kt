@@ -1223,6 +1223,7 @@ private fun PausedInfo(w: Item, cast: Boolean, at: Double, of: Double, speed: Fl
             (if (hide) w.tagline else w.overview)?.takeIf { it.isNotBlank() }?.let { T(it, Type.body, maxLines = 4, color = G.onArt) }
             // Where it stands, and when it would end if it went on now.
             if (of > 0) T(listOf("${clock(at)} of ${clock(of)}", ShowTimes.endsAt(app.aurora.tv.ui.theme.Today.time.toKotlinLocalTime(), of - at, speed)).joinToString(" · "), Type.label, color = G.onArtDim, maxLines = 1)
+            if (of > 0) app.aurora.tv.ui.screens.PauseBarcode(w, (at / of).toFloat())
             Gap(h = 8.dp)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.play, 14.dp, G.onArt); Gap(w = 8.dp); T("OK plays on", Type.label, color = G.onArt, maxLines = 1)

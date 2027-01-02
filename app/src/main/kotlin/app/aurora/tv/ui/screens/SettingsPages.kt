@@ -124,6 +124,7 @@ object SettingsPages {
         SettingsPage("devices", SettingsSection.Playback, "Your devices", "Where this profile plays, and settings kept per device."),
         SettingsPage("interface", SettingsSection.Appearance, "Cards and menus", "Posters, scores and what OK does."),
         SettingsPage("mdblist", SettingsSection.Appearance, MORE_SCORES, "Letterboxd, Trakt, AniList and eight more, from MDBList."),
+        SettingsPage("warnings", SettingsSection.Appearance, "Content warnings", "What viewers say happens in a film, for the topics you tick."),
         SettingsPage("title-pages", SettingsSection.Appearance, "Title pages", "Title art, theme music, spoilers and age advice."),
         SettingsPage("accessibility", SettingsSection.Appearance, "Accessibility", "Text size, contrast, motion and the screensaver."),
         SettingsPage("home-screen", SettingsSection.Home, "Home screen", "Rows, Next Up and watched titles."),
@@ -154,7 +155,7 @@ object SettingsPages {
         SettingsHub("watching", "Watching", Icons.play, "What plays next, and what is skipped.",
             listOf("playback/${SettingKeys.AUTO_NEXT}", "playback/next", "playback/${SettingKeys.NEXT_PROMPT}", "playback/credits", "playback/filmend", "playback/stinger",
                 "#Skipping", "playback/${ServerFeatures.SKIP_MODE}", "playback/intro", "playback/${ServerFeatures.SKIP_RECAP}", "playback/recap", "playback/${ServerFeatures.SKIP_CREDITS}",
-                "playback/${SettingKeys.SKIP_BACK}", "playback/${SettingKeys.SKIP_FORWARD}", "playback/rewind",
+                "playback/${SettingKeys.SKIP_BACK}", "playback/${SettingKeys.SKIP_FORWARD}", "playback/rewind", "playback/crowd",
                 "#Fallen asleep?", "playback/still", "playback/still-count", "playback/still-bed",
                 "#Film nights", "playback/intermission", "playback/house")),
         SettingsHub("quality", "Picture and quality", Icons.tv, "How sharp films play, and what your connection carries.",
@@ -167,7 +168,7 @@ object SettingsPages {
             listOf("interface/Kids mode", "interface/kidspin", "interface/Simple mode", "#Who’s watching", "profiles/")),
         SettingsHub("looks", "Look", Icons.sparkle, "Colours, cards and title pages.",
             listOf("interface/Look", "interface/colour", "interface/season", "#Cards", "interface/titles", "interface/cardscore", "interface/logos", "interface/ok", "interface/lift",
-                "#Title pages", "interface/facts", "interface/scores", "mdblist", "title-pages/")),
+                "#Title pages", "interface/facts", "interface/scores", "mdblist", "warnings", "title-pages/")),
         SettingsHub("access", "Accessibility", Icons.eye, "Easier to see, hear and use.",
             listOf("accessibility/text", "accessibility/contrast", "accessibility/motion", "accessibility/saver", "remote", "#On this Fire TV", "accessibility/Screen reader", "accessibility/Screen magnifier", "#Kept in other groups", "@language/Subtitle style", "@interface/Simple mode")),
         SettingsHub("homes", "Home", Icons.home, "Which rows you see, and what comes first.",
@@ -189,6 +190,7 @@ object SettingsPages {
 
     /** Other words people use for a setting, by its key. */
     private val alsoCalled = mapOf(
+        "warnings" to "trigger triggers doesthedogdie dog dies animal death jump scares needles flashing lights epilepsy sensitive upsetting", "dogkey" to "content warnings trigger doesthedogdie api", "crowd" to "intro credits recap theintrodb introdb crowd sourced", "barcode" to "colours colors strip stripes palette movie",
         SettingKeys.AUTO_NEXT to "autoplay auto play continue binge", "next" to "autoplay auto play timer", SettingKeys.QUALITY to "resolution 4k hd picture", SettingKeys.MAX_BITRATE to "data speed bandwidth",
         "look" to "theme colour color dark light background", "motion" to "animation accessibility zoom", "saver" to "screen saver idle", SettingKeys.SUB_MODE to "captions cc closed", "Subtitle style" to "captions font text size colour",
         "text" to "font letters zoom big bigger large larger small", "contrast" to "bold bright dim faint high colours see", "Screen magnifier" to "zoom enlarge bigger",
@@ -918,6 +920,7 @@ internal fun SettingsPageContent(
                 }
             }
         }
+        addAll(titleDataRows(id, graph))
     }
 
     fun door(id: String) = SettingsPages.byId.getValue(id).let { p -> SRow.Door(p) { nav.go(Route.SettingsPage(p.id)) } }
@@ -1088,6 +1091,7 @@ internal fun SettingsPageContent(
         if (update) UpdatePanel(PendingUpdate.offer) { update = false }
         GrownUpsPin(kidsPin) { kidsPin = false; tick++ }
         if (scoreKey) ScoreKeyDialog { scoreKey = false; tick++ }
+        WarningsKeyHost()
     }
 }
 

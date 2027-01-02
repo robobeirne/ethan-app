@@ -223,7 +223,7 @@ class IntroDb(private val transport: SiloTransport, private val shelf: ScoreShel
  * The three outside helpers of a title, for one device: the film barcodes it has made, content warnings from
  * Does the Dog Die, and skip marks from TheIntroDB. [shelf] gives each its own small file.
  */
-class TitleData(transport: SiloTransport, shelf: (String) -> ScoreShelf, agent: String, nowMs: () -> Long = { kotlin.time.Clock.System.now().toEpochMilliseconds() }) {
+class TitleData(transport: SiloTransport, shelf: (String) -> ScoreShelf, agent: String, nowMs: () -> Long = { kotlin.time.Clock.System.now().toEpochMilliseconds() }, /** False where the player has no seek pictures to make a barcode from. */ val makesBarcodes: Boolean = true) {
     val barcodes = Barcodes(shelf("barcodes.txt"))
     var warnings = DogDie(transport, shelf("warnings.txt"), nowMs)
     var crowd = IntroDb(transport, shelf("crowd-marks.txt"), agent, nowMs)

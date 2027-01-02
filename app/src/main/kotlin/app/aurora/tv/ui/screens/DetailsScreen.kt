@@ -282,7 +282,7 @@ internal fun rememberLanding(id: String?): androidx.compose.ui.geometry.Rect? {
             val story = next?.overview ?: item?.overview ?: item?.tagline.orEmpty()
             val told = (if (series && next != null) high("Ag", Type.label) + 4.dp else 0.dp) + high(story, Type.body, 2) + if (runsLong(story, 2)) high("Ag", Type.caption) else 0.dp
             val run = (next ?: item)?.progress != null
-            landing(series, screen.height.toDp(), line + TitlePage.LINE + told + if (run) 24.dp + line else 0.dp)
+            landing(series, screen.height.toDp(), warningsRoom(graph, item) + line + TitlePage.LINE + told + if (run) 24.dp + line else 0.dp)
         }
     }
 }
@@ -585,6 +585,7 @@ private fun Details(item: Item, next: Item?, box: BoxSet?, reload: () -> Unit) {
                         if (makers.isNotEmpty()) T((if (makers.first().job.equals("Creator", true)) "Created by: " else "Director: ") + makers.joinToString(", ") { it.name }, Type.caption, color = app.aurora.tv.ui.components.billDim(), maxLines = 1)
                     }
                 }
+                TitleDataLines(item, Modifier.arrives(1), playFocus)
                 Gap(h = TitlePage.BUTTONS)
                 // The buttons may run wider than the text column; they spill right over the backdrop rather than squash.
                 if (!rateOpen) Row(Modifier.wrapContentWidth(Alignment.Start, unbounded = true).arrives(2) /* On its own full width: a sheet as wide as the column would cut the last buttons. */, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
