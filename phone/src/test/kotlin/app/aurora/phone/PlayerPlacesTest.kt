@@ -405,6 +405,35 @@ class ListenServiceTest {
         assertEquals(1, host.gone); assertTrue(shadowOf(service).isStoppedBySelf)
     }
 
+    /**
+     * What a headset, a car or the lock screen may ask of the film once it connects. The session asks its callback as
+     * the library does: the older hook first, and the newer one when that hands back its placeholder.
+     */
+    @Test fun whoeverConnectsKeepsPlayAndPauseAndGainsTheTwoJumps() {
+        val player = androidx.media3.exoplayer.ExoPlayer.Builder(app).build()
+        val session = androidx.media3.session.MediaSession.Builder(app, player).setId("listen-test").setCallback(ListenButtons.callback { }).build()
+        try {
+            val callback = ListenButtons.callback { }
+            for (trusted in listOf(true, false)) {
+                val who = androidx.media3.session.MediaSession.ControllerInfo.createTestOnlyControllerInfo("a.headset", 1, 10_001, 1, 1, trusted, android.os.Bundle.EMPTY, true)
+                val first = callback.onConnect(session, who)
+                val placeholder = first.isAccepted && first.sessionExtras?.getBoolean("androidx.media3.session.CALLBACK_NOT_IMPLEMENTED", false) == true
+                val got = if (placeholder) callback.onConnectAsync(session, who).get() else first
+                assertTrue("let in", got.isAccepted)
+                val usual = androidx.media3.session.MediaSession.ConnectionResult.AcceptedResultBuilder(session, who).build()
+                assertEquals("what the player may be asked, trusted $trusted", usual.availablePlayerCommands, got.availablePlayerCommands)
+                val back = got.availableSessionCommands.contains(androidx.media3.session.SessionCommand("listen.back", android.os.Bundle.EMPTY))
+                val forward = got.availableSessionCommands.contains(androidx.media3.session.SessionCommand("listen.forward", android.os.Bundle.EMPTY))
+                if (trusted) {
+                    assertTrue("play and pause", got.availablePlayerCommands.contains(Player.COMMAND_PLAY_PAUSE))
+                    assertTrue("the two jumps", back && forward)
+                } else assertFalse("an app Android does not trust gains nothing", back || forward)
+            }
+            // Someone turned away stays turned away.
+            assertFalse(ListenButtons.letIn(androidx.media3.session.MediaSession.ConnectionResult.reject()).isAccepted)
+        } finally { session.release(); player.release() }
+    }
+
     @Test fun theManifestNamesTheServiceAsMediaPlayback() {
         val info = app.packageManager.getServiceInfo(android.content.ComponentName(app, ListenService::class.java), 0)
         assertFalse(info.exported); assertEquals(android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK, info.foregroundServiceType)

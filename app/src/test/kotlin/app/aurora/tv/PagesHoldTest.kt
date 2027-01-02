@@ -203,9 +203,11 @@ class PanelGroundTest : ScreensBase() {
         graph.settings.look = "daylight"; graph.dress()
         show(Route.Main(Tab.Home)); settle(1500)
         keys(listOf(Key.DirectionDown), 900)
-        val page = light(700, 700)
+        // The page's own paper, between the hero's line and the first row's name: no card and no chip lies there.
+        val page = light(700, 560)
+        assertTrue("that spot is the bright page: $page", page > 0.6f)
         keys(listOf(Key.Menu), 1200)
-        assertTrue("the page dims towards ink: $page to ${light(700, 700)}", light(700, 700) < page * 0.6f)
+        assertTrue("the page dims towards ink: $page to ${light(700, 560)}", light(700, 560) < page * 0.6f)
         // Across the foot of the panel, where the cards of the page lie under it.
         val sheet = (1200..1900 step 20).map { light(it, 1060) }
         assertTrue("nothing shows through: $sheet", sheet.max() - sheet.min() < 0.01f && sheet.min() > 0.8f)

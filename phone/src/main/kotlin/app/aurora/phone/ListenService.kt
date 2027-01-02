@@ -156,14 +156,10 @@ internal object ListenButtons {
     private val BACK = SessionCommand("listen.back", Bundle.EMPTY)
     private val FORWARD = SessionCommand("listen.forward", Bundle.EMPTY)
 
-    /** Lets every controller of the session ask for the two jumps. [jump] runs on the main thread, as all of the session does. */
+    /** Lets the controllers Android trusts ask for the two jumps. [jump] runs on the main thread, as all of the session does. */
     fun callback(jump: (Int) -> Unit): MediaSession.Callback = object : MediaSession.Callback {
-        override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
-            // Whoever was let in before is let in now, with what it could do before and the two jumps.
-            val usual = super.onConnect(session, controller)
-            if (!usual.isAccepted) return usual
-            return MediaSession.ConnectionResult.accept(usual.availableSessionCommands.buildUpon().add(BACK).add(FORWARD).build(), usual.availablePlayerCommands)
-        }
+        override fun onConnectAsync(session: MediaSession, controller: MediaSession.ControllerInfo): ListenableFuture<MediaSession.ConnectionResult> =
+            MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller).build().let { Futures.immediateFuture(if (controller.isTrusted) letIn(it) else it) }
 
         override fun onCustomCommand(session: MediaSession, controller: MediaSession.ControllerInfo, customCommand: SessionCommand, args: Bundle): ListenableFuture<SessionResult> {
             when (customCommand.customAction) {
@@ -173,6 +169,19 @@ internal object ListenButtons {
             }
             return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
         }
+    }
+
+    /**
+     * A trusted controller (Android itself with a headset's keys, the lock screen, this app) keeps what the session gives
+     * by itself, play and pause among it, and gains the two jumps. Any other app keeps the little the session gives it.
+     * [usual] is the session's own answer for this controller. The older onConnect hands back a placeholder with no
+     * commands at all: an answer built on that one took play and pause from every headset and lock screen.
+     */
+    internal fun letIn(usual: MediaSession.ConnectionResult): MediaSession.ConnectionResult {
+        if (!usual.isAccepted) return usual
+        return MediaSession.ConnectionResult.AcceptedResultBuilder()
+            .setAvailableSessionCommands(usual.availableSessionCommands.buildUpon().add(BACK).add(FORWARD).build())
+            .setAvailablePlayerCommands(usual.availablePlayerCommands).build()
     }
 
     /** The buttons stand beside play and pause while listen mode is on, and go with it. */
