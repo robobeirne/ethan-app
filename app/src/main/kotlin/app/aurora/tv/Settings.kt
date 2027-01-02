@@ -206,6 +206,8 @@ class Settings(private val prefs: SharedPreferences) {
     var onThisDay by Pref(true)
     /** The rows above "On this day" on Home, as OwnPlace keeps them. Empty is its own place. */
     var onThisDayAfter by Pref("")
+    /** "On this day" hidden on the Home rows page, while its setting stays on. */
+    var onThisDayHidden by Pref(false)
 
     /** Length of the last PIN that unlocked [profileId] on this TV; lets the pad send it when complete. */
     fun pinLength(profileId: String): Int? = prefs.getInt("pinlen:$profileId", 0).takeIf { it > 0 }

@@ -128,7 +128,7 @@ fun QuestsScreen() {
                         })
                         CardRow(contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
                             items(shown, key = { "${q.id}:${it.id}" }) { item ->
-                                PosterCard(item, { openItem(nav, item, false) }, focusRequester = posters.getOrPut(item.id) { FocusRequester() }, onFocus = { if (it) last = item.id })
+                                PosterCard(item, { openItem(nav, item, false) }, focusRequester = posters.at(item.id), onFocus = { if (it) last = item.id })
                             }
                         }
                     }
@@ -193,3 +193,6 @@ private fun WeekStamp(week: QuestWeek) {
         }
     }
 }
+
+/** The place of a card, made the first time it is asked for. */
+private fun MutableMap<String, FocusRequester>.at(key: String): FocusRequester = getOrPut(key) { FocusRequester() }

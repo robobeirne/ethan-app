@@ -54,6 +54,18 @@ class OnThisDay058Test : ScreensBase() {
         show(Route.Main()); settle(3000)
         keys(listOf(Key.DirectionDown, Key.DirectionDown))
         assertFalse(has("On this day"))
+        // And the Home rows page is as it was: the row is not listed.
+        val listed = kotlinx.coroutines.runBlocking { app.aurora.tv.ui.screens.homeRowsWithOwn(graph).map { it.id } }
+        assertFalse("off in Settings, it is not among the rows: $listed", OnThisDay.ROW in listed)
+    }
+
+    @Test fun hiddenAmongTheRowsItLeavesHomeAndStaysListed() {
+        graph.settings.onThisDayHidden = true
+        val listed = kotlinx.coroutines.runBlocking { app.aurora.tv.ui.screens.homeRowsWithOwn(graph) }
+        assertTrue("hidden, it is still listed to be shown again", listed.any { it.id == OnThisDay.ROW && it.hidden })
+        show(Route.Main()); settle(3000)
+        keys(listOf(Key.DirectionDown, Key.DirectionDown))
+        assertFalse("hidden, it is off Home", has("On this day"))
     }
 
     @Test fun theRowIsHiddenAndMovedOnTheHomeRowsPageLikeAnyOther() {
@@ -71,10 +83,12 @@ class OnThisDay058Test : ScreensBase() {
         assertEquals("the server keeps its own rows in their order, and never hears of this one", server, kotlinx.coroutines.runBlocking { graph.demoCatalog.homeRowSettings().map { it.id } })
         assertEquals("Home follows", listOf(server[0], server[1], OnThisDay.ROW), app.aurora.silo.lounge.OwnPlace.join(
             kotlinx.coroutines.runBlocking { graph.demoCatalog.homeRowSettings() }, OnThisDay.ROW, OnThisDay.LABEL, after, false).map { it.id }.take(3))
-        // Menu hides it, which is the setting switched off.
+        // Menu hides it, as it hides any row. The setting stays on, so the row stays in this list to be shown again.
         keys(listOf(Key.Menu), 900)
         rule.onNodeWithText("Hide this row").performClick(); settle(2000)
-        assertFalse("hidden here is off in Settings", graph.settings.onThisDay)
+        assertTrue("hidden here", graph.settings.onThisDayHidden)
+        assertTrue("its setting is untouched", graph.settings.onThisDay)
+        assertTrue("and it is still listed", has("On this day"))
         snap("058-onthisday-rows-hidden")
     }
 

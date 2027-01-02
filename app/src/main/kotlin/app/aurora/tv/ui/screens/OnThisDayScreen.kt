@@ -74,7 +74,7 @@ private fun leads(s: HomeSection) = s.isResumeRow || s.isNextUpRow || s.id == NE
 @Composable
 fun withOnThisDay(sections: List<HomeSection>): List<HomeSection> {
     val graph = LocalGraph.current
-    val on = graph.settings.onThisDay
+    val on = graph.settings.onThisDay && !graph.settings.onThisDayHidden
     val day = Today.date
     val book by produceState(if (on) graph.loungeTwo.dayNow() else null, graph.store.profile?.id, graph.demo, graph.kids, on, day) {
         if (!on) { value = null; return@produceState }
@@ -84,9 +84,14 @@ fun withOnThisDay(sections: List<HomeSection>): List<HomeSection> {
     return remember(sections, book, after) { book?.let(OnThisDay::row)?.let { OwnPlace.place(sections, it, after, ::leads) } ?: sections }
 }
 
-/** The server's rows for the Home rows page, with "On this day" among them so it is hidden and moved as they are. */
-suspend fun homeRowsWithOwn(graph: Graph): List<SectionSetting> =
-    OwnPlace.join(graph.catalog.homeRowSettings(), OnThisDay.ROW, OnThisDay.LABEL, graph.settings.onThisDayAfter, hidden = !graph.settings.onThisDay)
+/**
+ * The server's rows for the Home rows page, with "On this day" among them so it is hidden and moved
+ * as they are. With the setting off the page is as it was before: the row is not listed at all.
+ */
+suspend fun homeRowsWithOwn(graph: Graph): List<SectionSetting> {
+    val rows = graph.catalog.homeRowSettings()
+    return if (!graph.settings.onThisDay) rows else OwnPlace.join(rows, OnThisDay.ROW, OnThisDay.LABEL, graph.settings.onThisDayAfter, hidden = graph.settings.onThisDayHidden)
+}
 
 /** Saves the Home rows page's list: the server hears of its own rows, and this television keeps where "On this day" stands and whether it shows. */
 suspend fun saveHomeRowsWithOwn(graph: Graph, rows: List<SectionSetting>) {
@@ -94,7 +99,7 @@ suspend fun saveHomeRowsWithOwn(graph: Graph, rows: List<SectionSetting>) {
     graph.catalog.saveHomeRows(split.server)
     if (split.present) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
         graph.settings.onThisDayAfter = split.after
-        graph.settings.onThisDay = !split.hidden
+        graph.settings.onThisDayHidden = split.hidden
     }
 }
 
@@ -139,7 +144,7 @@ fun OnThisDayScreen() {
                                 items(shelf.cards, key = { "$s:${it.item.id}" }) { c ->
                                     val key = "$s:${c.item.id}"
                                     Column(Modifier.width(G.posterW), horizontalAlignment = Alignment.CenterHorizontally) {
-                                        PosterCard(c.item, { openItem(nav, c.item, graph.settings.okAction == "play") }, focusRequester = posters.getOrPut(key) { FocusRequester() }, onFocus = { if (it) last = key })
+                                        PosterCard(c.item, { openItem(nav, c.item, graph.settings.okAction == "play") }, focusRequester = posters.at(key), onFocus = { if (it) last = key })
                                         Gap(h = 8.dp)
                                         T(c.under, Type.caption, maxLines = 1, align = TextAlign.Center)
                                     }
@@ -188,3 +193,6 @@ private fun dayShelves(book: DayBook): List<DayShelf> = buildList {
     }
     if (book.week.isNotEmpty()) add(DayShelf(if (book.quietDay) "Anniversaries this week" else "Also this week", book.week.map { DayCard(it.item, "${OnThisDay.dayName(it.on)}, ${OnThisDay.ago(it.years).replaceFirstChar { c -> c.lowercase() }}") }))
 }
+
+/** The place of a card, made the first time it is asked for. */
+private fun MutableMap<String, FocusRequester>.at(key: String): FocusRequester = getOrPut(key) { FocusRequester() }
