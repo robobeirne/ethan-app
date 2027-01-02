@@ -18,8 +18,12 @@ data class Play(val item: Item, val at: LocalDateTime) {
     val late: Boolean get() = at.hour >= 23 || at.hour < 5
 }
 
-/** History cards as plays, newest first. Cards whose time can't be read are left out. */
+/**
+ * History cards as plays, newest first. Cards whose time can't be read are left out, and so are titles marked as
+ * watched by hand: Silo dates such a mark on the day it was made, which is not the day the film was seen.
+ */
 fun plays(history: List<Item>, zone: TimeZone): List<Play> = history.mapNotNull { i ->
+    if (i.watch?.source == "manual") return@mapNotNull null
     val at = i.watch?.watchedAt?.let { runCatching { Instant.parse(it).toLocalDateTime(zone) }.getOrNull() } ?: return@mapNotNull null
     Play(i, at)
 }.sortedByDescending { it.at }

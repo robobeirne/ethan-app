@@ -122,6 +122,9 @@ sealed interface Route {
     data object Lounge : Route { override val key = "lounge" }
     /** Notifications. Reached from the profile's page. */
     data object Inbox : Route { override val key = "inbox" }
+    data object Passport : Route { override val key = "passport" }
+    data object SeenIt : Route { override val key = "seen-it" }
+    data object Duels : Route { override val key = "duels" }
 }
 
 enum class Tab(val label: String) {
@@ -400,6 +403,9 @@ fun paneName(route: Route): String? = when (route) {
     Route.Coming -> "Coming Up"
     Route.Lounge -> "The Lounge"
     Route.Inbox -> "Notifications"
+    Route.Passport -> "Cinema Passport"
+    Route.SeenIt -> "Seen it?"
+    Route.Duels -> "Poster Duels"
 }
 
 /**

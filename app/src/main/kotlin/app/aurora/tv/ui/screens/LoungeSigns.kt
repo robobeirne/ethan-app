@@ -62,6 +62,9 @@ internal val LOUNGE_SIGNS: Map<String, LoungeSign> = mapOf(
         "M48 60a24 24 0 1 0 0-48 24 24 0 0 0 0 48zM34 56l-8 30 14-6 8 10 8-10 14 6-8-30M48 23l4 8.500 9 1-6.500 6.500 1.500 9-8-4.500-8 4.500 1.500-9L35 32.500l9-1z"),
     "Can’t Decide?" to LoungeSign(Color(0xFFB8A5FF), "M10 40l38-10 10 38-38 10z",
         "M10 40l38-10 10 38-38 10zM24 47v.5M44 42v.5M34 54.500v.5M29 67v.5M48 61v.5M54 22l28-8 8 30-24 7M74 24v.5M80 36v.5"),
+    "Cinema Passport" to LoungeSign(Color(0xFF5FD3B3), "M48 10a38 38 0 1 0 0 76 38 38 0 0 0 0-76z", "M48 10a38 38 0 1 0 0 76 38 38 0 0 0 0-76zM10 48h76M48 10c-20 20-20 56 0 76M48 10c20 20 20 56 0 76M17 28h62M17 68h62"),
+    "Seen It?" to LoungeSign(Color(0xFF8CC8FF), "M28 14h40a6 6 0 0 1 6 6v56a6 6 0 0 1-6 6H28a6 6 0 0 1-6-6V20a6 6 0 0 1 6-6z", "M28 14h40a6 6 0 0 1 6 6v56a6 6 0 0 1-6 6H28a6 6 0 0 1-6-6V20a6 6 0 0 1 6-6zM36 50l9 9 16-20M12 40l-7 8 7 8M84 40l7 8-7 8"),
+    "Poster Duels" to LoungeSign(Color(0xFFFFA36B), "M8 22h30v52H8zM58 22h30v52H58z", "M8 22h30v52H8zM58 22h30v52H58zM52 30l-8 16h8l-8 16"),
 )
 
 /** One sign, drawn [size] square. */

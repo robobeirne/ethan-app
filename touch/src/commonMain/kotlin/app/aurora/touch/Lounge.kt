@@ -201,6 +201,7 @@ fun LoungeScreen(width: Int) {
             "Badges" to Behind.of(one()).with(sign = badges?.count { it.earned }?.toString()),
             // The film on the ticket keeps its name back, and its picture too.
             "Blind Ticket" to Behind.of(one()).with(hidden = true),
+            "Cinema Passport" to Behind.of(one()), "Seen It?" to Behind.of(one()), "Poster Duels" to Behind.of(one(), one()),
         )
     }
     val tiles = buildList {
@@ -229,6 +230,9 @@ fun LoungeScreen(width: Int) {
             Icons.sparkle, 2) { nav.open(Page.Lounge("year")) })
         add(Tile("Badges", badges?.let { b -> "${b.count { it.earned }} of ${b.size} earned" } ?: "What have you earned?", Icons.crown, 2) { nav.open(Page.Lounge("badges")) })
         add(Tile("Can't Decide?", "One pick at a time, in your taste", Icons.dice, 1) { nav.open(Page.Lounge("tonight")) })
+        add(Tile("Cinema Passport", "The world in your films", Icons.globe, 2) { nav.open(Page.Lounge("passport")) })
+        add(Tile("Seen It?", "Mark the films you know", Icons.checkTwo, 2) { nav.open(Page.Lounge("seen")) })
+        add(Tile("Poster Duels", "Which was better?", Icons.swap, 2) { nav.open(Page.Lounge("duels")) })
     }
     val wide = isWide(width)
     val list = rememberScrollState()

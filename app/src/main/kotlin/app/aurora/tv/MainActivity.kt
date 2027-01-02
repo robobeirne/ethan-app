@@ -272,6 +272,9 @@ fun AuroraRoot(graph: Graph, start: Route = remember { startRoute(graph) }, link
                     Route.Coming -> RailPage { app.aurora.tv.ui.theme.SkyBox { app.aurora.tv.ui.screens.ComingUpTab() } }
                     Route.Lounge -> RailPage { app.aurora.tv.ui.screens.LoungeTab() }
                     Route.Inbox -> RailPage { app.aurora.tv.ui.theme.SkyBox { app.aurora.tv.ui.screens.InboxTab() } }
+                    Route.Passport -> RailPage { app.aurora.tv.ui.screens.PassportScreen() }
+                    Route.SeenIt -> app.aurora.tv.ui.screens.SeenItScreen()
+                    Route.Duels -> app.aurora.tv.ui.screens.DuelsScreen()
                 }
             }
             // The room's own front. Never before a film, nor on the pages before anyone has chosen a profile.

@@ -198,6 +198,11 @@ class Settings(private val prefs: SharedPreferences) {
     }
     /** The browse page's last filter, so it opens the way you left it. */
     var browseFilter by Pref("")
+    /** Poster Duels: the profile's ladder as Ladder.encode writes it, and whether finished series take part. */
+    var duelLadder by Pref("")
+    var duelSeries by Pref(false)
+    /** "Seen it?": the films passed over, so they wait at the back of the deck. */
+    var seenSkipped by Pref("")
 
     /** Length of the last PIN that unlocked [profileId] on this TV; lets the pad send it when complete. */
     fun pinLength(profileId: String): Int? = prefs.getInt("pinlen:$profileId", 0).takeIf { it > 0 }
