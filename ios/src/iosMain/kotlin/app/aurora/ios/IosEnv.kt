@@ -76,6 +76,8 @@ class IosEnv(
         }
     }
 
+    /** The lamps of the room, asked over a transport of their own: nothing of Silo's sign-in goes to them. */
+    override val lights by lazy { app.aurora.silo.lights.HouseLights(app.aurora.silo.DarwinTransport(), scope, { app.aurora.touch.LightsKeep.setup(this) }, { app.aurora.touch.LightsKeep.minutesNow() }) }
     override val mdblist by lazy { app.aurora.silo.MdbList(app.aurora.silo.DarwinTransport(), app.aurora.silo.FileShelf("scores.txt")) }
 
     private val ended = MutableStateFlow(0)

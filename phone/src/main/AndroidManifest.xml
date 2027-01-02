@@ -12,6 +12,8 @@
     <uses-permission android:name="android.permission.RUN_USER_INITIATED_JOBS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- Listen mode: the sound of a film plays on with the screen locked. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 
     <application
         android:name=".PhoneApp"
@@ -54,5 +56,6 @@
             android:foregroundServiceType="dataSync"
             tools:node="merge" />
         <receiver android:name=".DownloadButtons" android:exported="false" />
+        <service android:name=".ListenService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
     </application>
 </manifest>

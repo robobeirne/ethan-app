@@ -129,6 +129,8 @@ class PlayerDesk(
     val about: suspend (Item) -> Item = { it },
     val listed: (Item) -> Boolean = { it.userState?.inWatchlist == true },
     val list: suspend (Item, Boolean) -> Unit = { _, _ -> },
+    /** Moments and Find a line. */
+    val places: PlacesDesk? = null,
 )
 
 /** A list still on its way, arrived, or failed with its words. */

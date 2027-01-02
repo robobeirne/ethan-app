@@ -432,7 +432,7 @@ class PlayerActivity : ComponentActivity() {
             // The profile's own intervals, as Silo keeps them for every device.
             .setSeekBackIncrementMs(Roaming.skipBack * 1000L).setSeekForwardIncrementMs(Roaming.skipForward * 1000L)
             .build()
-        mediaSession = runCatching { MediaSession.Builder(this, player).setId(BuildConfig.BRAND_KEY + "-phone").build() }.getOrNull()
+        mediaSession = runCatching { MediaSession.Builder(this, player).setId(BuildConfig.BRAND_KEY + "-phone").setCallback(ListenButtons.callback { extras.jump(it) }).build() }.getOrNull()
         player.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_READY) { loading = false; lineTries = 0 }
@@ -474,6 +474,7 @@ class PlayerActivity : ComponentActivity() {
                         leaving -> Unit
                         panel == ChromePanel.Look || panel == ChromePanel.Timing || panel == ChromePanel.Find -> panel = ChromePanel.Tracks
                         panel != null -> panel = null
+                        extras.listening -> extras.leaveListen()
                         laidNow -> lay(false)
                         else -> leave()
                     }
@@ -713,6 +714,7 @@ class PlayerActivity : ComponentActivity() {
     private fun watch() {
         watchStall()
         watchSleep()
+        extras.tick()
         val m = marks ?: return
         val pos = player.currentPosition / 1000.0
         val seg = m.skipAt(pos)
@@ -955,7 +957,7 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        away = false
+        away = false; extras.seen()
         val plays = ComingBack.playsOn(playedAway, android.os.SystemClock.elapsedRealtime() - leftAt)
         playedAway = false
         val r = parked
@@ -969,11 +971,12 @@ class PlayerActivity : ComponentActivity() {
      * Leaving the app pauses the film and gives its stream back to Silo, as the TV app does. Android
      * may end an app out of sight at any moment, without a word to it, and a stream left open counts
      * against the account's few streams at once until Silo times it out. Coming back opens a fresh
-     * stream at the same second. It plays on after less than a minute, and waits after more. Background
-     * sound comes in a later version.
+     * stream at the same second. It plays on after less than a minute, and waits after more. In listen
+     * mode alone the sound plays on: see PlayerPlaces.kt.
      */
     override fun onStop() {
         super.onStop()
+        if (!leaving && extras.staysOn()) return
         away = true; PhonePulse.nothing()
         // Asked to play and not at its end. Playing in the small window counts, a sleep timer that ran out does not.
         playedAway = !over && (line != null || player.playWhenReady && problem == null)
@@ -1022,6 +1025,7 @@ class PlayerActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        extras.close()
         val s = session
         session = null
         reports?.cancel()
@@ -1039,6 +1043,17 @@ class PlayerActivity : ComponentActivity() {
         player.release()
         super.onDestroy()
     }
+
+    /** Moments, Find a line, the lamps of the room and listen mode. All of it lives in PlayerPlaces.kt; this lends it the player. */
+    private val extras by lazy { PlayerExtras(this, graph, ExtrasHost(
+        player = { player }, item = { watching }, incognito = { request.incognito }, offsetMs = { offsetMs }, seekTo = { actions.seekTo(it) }, say = { show(it, 2_000) },
+        side = { side }, shown = { sideNow }, kept = { local?.subtitles?.map { it.path }.orEmpty() }, over = { over },
+        inCredits = { marks?.inCredits(player.currentPosition / 1000.0) == true }, hasNext = { watching?.isEpisode == true && hasNext }, sleepAtEnd = { sleep == END }, asksStill = { wondering != null }, waits = { slept || wondering != null || problem != null },
+        park = { letLineGo(); player.pause(); if (local != null) note() else park(); away = true; playedAway = false; leftAt = android.os.SystemClock.elapsedRealtime() },
+        session = { mediaSession }, panel = { panel = it },
+        keepOn = { on -> surface?.keepScreenOn = on; if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) },
+        small = { offerSmallWindow() },
+    )) }
 
     /** The player's buttons. Each touch starts the hide timer again. */
     private val actions = ChromeActions(
@@ -1231,7 +1246,7 @@ class PlayerActivity : ComponentActivity() {
         val v = player.videoSize
         val shape = if (v.width > 0 && v.height > 0) (v.width * v.pixelWidthHeightRatio / v.height).coerceIn(0.42f, 2.38f) else 16f / 9f
         return android.app.PictureInPictureParams.Builder().setAspectRatio(android.util.Rational((shape * 1000).toInt(), 1000))
-            .apply { if (android.os.Build.VERSION.SDK_INT >= 31) { setAutoEnterEnabled(Prefs.smallWindow && player.isPlaying && !locked); setSeamlessResizeEnabled(true) } }.build()
+            .apply { if (android.os.Build.VERSION.SDK_INT >= 31) { setAutoEnterEnabled(Prefs.smallWindow && player.isPlaying && !locked && !extras.listening); setSeamlessResizeEnabled(true) } }.build()
     }
 
     private fun offerSmallWindow() { if (hasSmall && android.os.Build.VERSION.SDK_INT >= 31) runCatching { setPictureInPictureParams(smallParams()) } }
@@ -1244,7 +1259,7 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (android.os.Build.VERSION.SDK_INT < 31 && Prefs.smallWindow && hasSmall && player.isPlaying && problem == null) goSmall()
+        if (android.os.Build.VERSION.SDK_INT < 31 && Prefs.smallWindow && hasSmall && player.isPlaying && problem == null && !extras.listening) goSmall()
     }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
@@ -1406,7 +1421,18 @@ class PlayerActivity : ComponentActivity() {
         about = { graph.catalog.item(it.id) },
         listed = { app.aurora.touch.Listed.of(it.id, it.userState?.inWatchlist) },
         list = { i, on -> graph.catalog.setWatchlist(i.id, on); app.aurora.touch.Listed.now[i.id] = on },
+        places = extras.desk(),
     )
+
+    /** Listen mode's dark page, in place of the picture's controls. False: the picture has the screen. What needs an answer ends it: a problem, the end, a question. */
+    @Composable
+    private fun listenPage(state: ChromeState, desk: PlayerDesk): Boolean {
+        if (!extras.listening) return false
+        if (problem != null || finale != null || wondering != null || slept) { androidx.compose.runtime.SideEffect { extras.leaveListen() }; return false }
+        ListenLayer(state, { player.currentPosition }, { extras.jump(it) }, { actions.playPause() }, { panel = ChromePanel.Sleep }) { extras.leaveListen() }
+        PlayerPanels(panel.takeIf { it == ChromePanel.Sleep }, state, actions, { panel = it; touched++ }, emptyList(), emptyList(), desk)
+        return true
+    }
 
     /** A short line in the middle of the picture for a moment. */
     private fun show(text: String, ms: Long = 1_200) {
@@ -1574,7 +1600,7 @@ class PlayerActivity : ComponentActivity() {
             faces = faces, trick = trick, trickOffsetMs = offsetMs, picture = { graph.catalog.imageUrl(it) }, smallWindow = hasSmall,
             others = local == null && request.channelId == null && request.shuffleId == null,
             logo = watching?.logoUrl?.takeIf { Roaming.titleArt }?.let { graph.catalog.imageUrl(it) },
-            quality = desk.quality?.now, laid = laid && maxHeight > maxWidth || laid && !onTablet,
+            quality = desk.quality?.now, laid = laid && maxHeight > maxWidth || laid && !onTablet, places = extras.tools(dur),
         )
         // A wait that lasts gets words, so nobody wonders whether the app hangs.
         var waited by remember { mutableStateOf(0) }
@@ -1637,9 +1663,10 @@ class PlayerActivity : ComponentActivity() {
         )
         // In the small window Android draws the only controls.
         if (small || leaving || !arrived && grows) return@BoxWithConstraints
+        if (listenPage(state, desk)) return@BoxWithConstraints
 
         val skipPill: (@Composable (Modifier) -> Unit)? = skip?.takeIf { nextUp == null || nextDismissed }?.let { m ->
-            { mod -> PillButton(PlayMarks.label(m.kind), primary = true, onClick = { player.seekTo((m.end * 1000).toLong()); skip = null }, modifier = mod) }
+            { mod -> PillButton(PlayMarks.label(m.kind), primary = true, onClick = { offerWayBack(player.currentPosition, (m.end * 1000).toLong()); player.seekTo((m.end * 1000).toLong()); skip = null }, modifier = mod) }
         }
         val undoPill: (@Composable (Modifier) -> Unit)? = undo?.let { m ->
             { mod ->

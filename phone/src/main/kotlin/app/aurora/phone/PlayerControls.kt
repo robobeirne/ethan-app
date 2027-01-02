@@ -151,6 +151,8 @@ data class ChromeState(
     val quality: String? = null,
     /** The screen was laid on its side by a tap, not by the hand: a tap also stands it up again. */
     val laid: Boolean = false,
+    /** Moments, Find a line and Listen, and the moments along the time bar. Null: none of them. */
+    val places: PlaceTools? = null,
 ) {
     /** The chapter playing now, by its place in the list. */
     val chapterNow: Int get() = chapters.indexOfLast { positionMs >= (it.start * 1000).toLong() }
@@ -161,7 +163,7 @@ data class TrackChoice(val label: String, val chosen: Boolean, val described: Bo
 
 enum class ChromePanel(val title: String) {
     Tracks("Sound and subtitles"), Quality("Quality"), Chapters("Chapters"), Speed("Speed"), Episodes("Episodes"), Others("More to watch"), Sleep("Sleep timer"),
-    Look("How subtitles look"), Timing("Subtitle timing"), Find("Find subtitles"), Cast("Who is in it"), More("More"),
+    Look("How subtitles look"), Timing("Subtitle timing"), Find("Find subtitles"), Cast("Who is in it"), More("More"), Moments("Moments"), Lines(app.aurora.silo.lounge.Quotes.TITLE),
 }
 
 /** The player's buttons, as callbacks. */
@@ -423,7 +425,7 @@ internal fun Transport(state: ChromeState, actions: ChromeActions, play: Dp, jum
 
 /** A thin round arrow with the seconds inside, mirrored for back. */
 @Composable
-private fun JumpButton(seconds: Int, forward: Boolean, size: Dp, arrow: Dp, onClick: () -> Unit) {
+internal fun JumpButton(seconds: Int, forward: Boolean, size: Dp, arrow: Dp, onClick: () -> Unit) {
     val name = if (forward) "Forward $seconds seconds" else "Back $seconds seconds"
     val ink = G.ink
     Box(
@@ -534,6 +536,7 @@ internal fun barTools(state: ChromeState, actions: ChromeActions, onPanel: (Chro
     state.quality?.let { q -> add(Tool("Quality", Icons.layers, "Quality, now $q", q) { onPanel(ChromePanel.Quality) }) }
     add(Tool("Speed", Icons.speed, "Speed: ${speedText(state.speed)}", speedText(state.speed), lit = state.speed != 1f) { onPanel(ChromePanel.Speed) })
     add(Tool("Sleep timer", Icons.moon, "Sleep timer" + (state.sleep?.let { ", $it" } ?: ""), state.sleep ?: OFF, lit = state.sleep != null) { onPanel(ChromePanel.Sleep) })
+    addAll(placeTools(state, onPanel))
 }
 
 /** The sound, for a bar that says "Subtitles" alone. It opens the same sheet at its other part. */
@@ -619,6 +622,7 @@ internal fun TimeBar(state: ChromeState, actions: ChromeActions, modifier: Modif
         if (state.chapters.size in 2..60) Canvas(Modifier.fillMaxWidth().height(h)) {
             state.chapters.drop(1).forEach { c -> val x = (c.start * 1000 / dur).toFloat() * size.width; drawRect(Color(0xFF101012), Offset(x - 1.dp.toPx(), 0f), Size(2.dp.toPx(), size.height)) }
         }
+        state.places?.let { MomentTicks(it.ticks) }
         val thumb = if (drag != null) 20.dp else 14.dp
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             Box(Modifier.offset(x = maxWidth * played - thumb / 2).size(thumb).clip(CircleShape).background(G.ink))

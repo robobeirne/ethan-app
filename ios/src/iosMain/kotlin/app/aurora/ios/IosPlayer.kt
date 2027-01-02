@@ -176,6 +176,7 @@ class IosPlayer(private val env: IosEnv) {
     private var firstFrameSent = false
     private var lastRequest: PlayRequest? = null
     private var marks: PlayMarks? = null
+    private val lamps = app.aurora.touch.LampWatch(env)
     /** The next episode, fetched once as the credits near. */
     private var next: Item? = null
     private var nextAsked = false
@@ -452,6 +453,7 @@ class IosPlayer(private val env: IosEnv) {
             watchStall()
             watchSleep()
             watchMarks()
+            watchLamps()
             sinceReport += TICK_MS
             if (sinceReport >= REPORT_EVERY_MS) {
                 sinceReport = 0
@@ -517,6 +519,7 @@ class IosPlayer(private val env: IosEnv) {
     private fun leave() {
         val p = player ?: return
         p.pause()
+        lamps.stop(started?.watch, lastRequest?.incognito == true)
         // A file on this device holds no stream: it stays where it is, and its place is kept.
         note()
         val s = session ?: return
@@ -753,12 +756,31 @@ class IosPlayer(private val env: IosEnv) {
             if (local == null && session != null) add((PictureQuality.now(st)?.let { "Quality: $it" } ?: "Quality") to ::quality)
             if (st.watch.cast.isNotEmpty()) add("Who is in it" to ::people)
             add((sleepLeft()?.let { "Sleep timer: $it" } ?: "Sleep timer") to ::sleepSheet)
+            addAll(momentLines(st))
             subtitles?.let { t ->
                 if (t.any) add((t.on?.let { "Subtitles: " + t.name(it) } ?: "Subtitles") to t::ask)
                 // A stream's own lines wear the same look and take the same timing as a download's files.
                 if (t.on != null || streamLines() != null) { add("Subtitle timing" to ::timing); add("Subtitle size" to ::sizes) }
             }
         })
+    }
+
+    /** Save this moment, and the moments of this title once there are some. Off in Settings: neither. */
+    private fun momentLines(st: StartedPlayback): List<Pair<String, () -> Unit>> {
+        val shelf = app.aurora.touch.MomentShelf.of(env)
+        if (!shelf.on || Prefs.simple) return emptyList()
+        val mine = app.aurora.silo.lounge.Moments.ofItem(shelf.all, st.watch.id)
+        return buildList {
+            add(app.aurora.silo.lounge.Moments.SAVE to { val (m, was) = shelf.save(st.watch, position()); sheet(app.aurora.silo.lounge.Moments.saved(m, was), null, emptyList()) })
+            if (mine.isNotEmpty()) add("Moments" to { sheet("Moments", "A tap plays from five seconds before.", mine.map { m -> (clock(m.at) + "   " + m.name) to { seekTo(app.aurora.silo.lounge.Moments.startAt(m)) } }) })
+        }
+    }
+
+    /** The lamps hear of play, pause and the last credits. A series which plays on keeps them down between its episodes. */
+    private fun watchLamps() {
+        val w = started?.watch ?: return
+        val last = w.seriesId == null || nextAsked && next == null && !nextLost
+        lamps.tick(w, playing(), player?.timeControlStatus != AVPlayerTimeControlStatusPaused && !over, last && marks?.inCredits(position()) == true, lastRequest?.incognito == true)
     }
 
     /** What plays now, each size with what an hour of it takes, and the film's own files. */
@@ -953,6 +975,7 @@ class IosPlayer(private val env: IosEnv) {
     }
 
     private fun finish() {
+        lamps.stop(started?.watch, lastRequest?.incognito == true)
         note(last = true)
         local = null; picked = null
         soundWish = null; soundOf = null; soundSeen = null; delays.clear(); qualityWish = null

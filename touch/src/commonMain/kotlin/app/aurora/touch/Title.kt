@@ -165,7 +165,7 @@ private fun ratedWord(t: Thumb?): String = when (t) { Thumb.Down -> "Not for me"
 
 /** The sections under a title's buttons, as the TV's tabs. */
 private enum class Section(val label: String) {
-    Episodes("Episodes"), More("More like this"), Collection("Box set"), Cast("Cast and crew"), AlsoIn("Collections"), Extras("Trailers and more"), About("Details"),
+    Episodes("Episodes"), More("More like this"), Collection("Box set"), Cast("Cast and crew"), AlsoIn("Collections"), Extras("Trailers and more"), Moments("Moments"), About("Details"),
 }
 
 private class TitleData(val item: Item, val next: Item?, val box: BoxSet?, val more: List<Item>)
@@ -368,6 +368,7 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
         if (item.cast.isNotEmpty() || item.crew.isNotEmpty()) add(Section.Cast)
         add(Section.AlsoIn)
         if (item.extras.isNotEmpty()) add(Section.Extras)
+        if (MomentShelf.of(env).has(item)) add(Section.Moments)
         add(Section.About)
     }
     var section by rememberSaveable(item.id) { mutableStateOf(sections.firstOrNull()?.name.orEmpty()) }
@@ -499,6 +500,7 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
                 Section.Cast -> item(key = "cast") { CastSection(item) }
                 Section.AlsoIn -> item(key = "also") { AlsoInSection(item, collectTick, onAdd = { collect() }, onOpen) }
                 Section.Extras -> item(key = "extras") { ExtrasSection(item) { x -> play(item, PlayRequest(x.contentId)) } }
+                Section.Moments -> item(key = "moments") { TitleMoments(item) }
                 Section.About -> item(key = "about") { AboutSection(item, wide, extra) }
             }
         } else sections.forEach { s ->
@@ -514,6 +516,7 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
                     Section.Cast -> CastSection(item)
                     Section.AlsoIn -> AlsoInSection(item, collectTick, onAdd = { collect() }, onOpen)
                     Section.Extras -> ExtrasSection(item) { x -> play(item, PlayRequest(x.contentId)) }
+                    Section.Moments -> TitleMoments(item)
                     else -> AboutSection(item, wide, extra)
                 }
                 Gap(h = 32.dp)
