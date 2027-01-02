@@ -470,7 +470,7 @@ private fun StreamFacts(e: Engine, started: StartedPlayback?, modeNote: String?,
  * through. Changing over keeps the place in this one.
  */
 @Composable
-internal fun MoreSheet(cast: List<CastMember>, carryOn: List<Item>, onPerson: (CastMember) -> Unit, onItem: (Item) -> Unit) {
+internal fun MoreSheet(cast: List<CastMember>, carryOn: List<Item>, onPerson: (CastMember) -> Unit, onItem: (Item) -> Unit, here: Item? = null) {
     val first = remember { FocusRequester() }
     PlayerSheet {
         if (carryOn.isNotEmpty()) {
@@ -484,8 +484,9 @@ internal fun MoreSheet(cast: List<CastMember>, carryOn: List<Item>, onPerson: (C
         if (cast.isNotEmpty()) {
             Gap(h = 8.dp); T("Cast", Type.title); Gap(h = 4.dp)
             CardRow(Modifier.runsOut(), contentPadding = PaddingValues(start = G.contentX, end = G.safeX, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(G.cardGap)) {
-                itemsIndexed(cast, key = { i, p -> "${p.personId ?: p.name}-$i" }) { i, p -> Face(p, if (i == 0 && carryOn.isEmpty()) first else null) { onPerson(p) } }
+                itemsIndexed(cast, key = { i, p -> "${p.personId ?: p.name}-$i" }) { i, p -> app.aurora.tv.ui.title.SeenFace(p) { Face(p, if (i == 0 && carryOn.isEmpty()) first else null) { onPerson(p) } } }
             }
+            app.aurora.tv.ui.title.SeenLine(here)
         }
     }
     LaunchedEffect(Unit) { first.focusSoon() }

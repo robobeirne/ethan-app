@@ -196,5 +196,7 @@ fun moreDoors(kind: String): List<Door> = buildList {
     if (kind == "movies") {
         add(Door("more:actors", "Actors", null, DOOR_PALETTE[0], route = Route.Actors))
         add(Door("more:bestpicture", "Best Picture", null, DOOR_PALETTE[2], route = Route.Saga(app.aurora.silo.discover.Awards.BEST_PICTURE)))
+        add(Door("more:laurels", "Oscar winners", null, DOOR_PALETTE[7], route = Route.Laurels(app.aurora.silo.discover.Laurels.WINNERS)))
+        add(Door("more:nominees", "Best Picture nominees", null, DOOR_PALETTE[4], route = Route.Laurels(app.aurora.silo.discover.Laurels.NOMINEES)))
     }
 }

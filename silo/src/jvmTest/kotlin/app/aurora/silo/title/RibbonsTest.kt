@@ -36,21 +36,22 @@ class RibbonsTest {
         assertEquals(RibbonKind.NewEpisode, Ribbons.of(series("ended", "2027-01-03", 1), today)?.kind)
     }
 
-    @Test fun theNextAiringSaysReturnsStartsOrNext() {
+    @Test fun theNextAiringSaysReturnsOrStarts() {
         assertEquals("Returns 12 Jan", text(series(next = UpcomingEvent("2027-01-12", 3, 1))))
         assertEquals("Returns 12 Jan", text(series(next = UpcomingEvent("2027-01-12", 3, 4, badges = listOf("season_premiere")))))
         assertEquals("Starts 12 Jan", text(series(next = UpcomingEvent("2027-01-12", 1, 1))))
         assertEquals("Starts 2 Mar", text(series("upcoming", next = UpcomingEvent("2027-03-02T20:00:00Z", badges = listOf("series_premiere")))))
-        assertEquals("Next 12 Jan", text(series(next = UpcomingEvent("2027-01-12", 3, 5))))
+        // An episode in the middle of a season is no return.
+        assertNull(text(series(next = UpcomingEvent("2027-01-12", 3, 5))))
         assertEquals("Returns today", text(series(next = UpcomingEvent("2027-01-05", 2, 1))))
-        assertEquals("Next tomorrow", text(series(next = UpcomingEvent("2027-01-06", 2, 7))))
+        assertEquals("Returns tomorrow", text(series(next = UpcomingEvent("2027-01-06", 2, 7, badges = listOf("season_premiere")))))
         assertEquals("Returns Dec 2027", text(series(next = UpcomingEvent("2027-12-20", 2, 1))))
         // Yesterday's airing, a date nobody can read and one more than a year away say nothing.
         assertNull(text(series(next = UpcomingEvent("2027-01-04", 2, 1))))
         assertNull(text(series(next = UpcomingEvent("spring", 2, 1))))
         assertNull(text(series(next = UpcomingEvent("2029-01-04", 2, 1))))
         // A new episode to watch now comes before the one to come.
-        assertEquals("New episode", text(series(aired = "2027-01-04", left = 1, next = UpcomingEvent("2027-01-11", 2, 5))))
+        assertEquals("New episode", text(series(aired = "2027-01-04", left = 1, next = UpcomingEvent("2027-01-11", 2, 1))))
     }
 
     @Test fun aSeriesThatIsOverSaysSo() {
@@ -78,8 +79,11 @@ class RibbonsTest {
         assertEquals(setOf("a", "b"), coming.keys)
         assertEquals(UpcomingEvent("2027-01-09", 2, 4, "T".takeIf { false }), coming["a"]!!.copy(episodeTitle = null))
         assertEquals("Returns 9 Jan", text(series(), coming["b"]))
-        assertEquals("Next 9 Jan", text(series(), coming["a"]))
+        assertNull(text(series(), coming["a"]))
         assertEquals(emptyMap<String, UpcomingEvent>(), Ribbons.coming(emptyList(), today))
+        // The last episode of a season next week, the next season the week after: the opening is the one kept.
+        val both = Ribbons.coming(listOf(CalendarDay("2027-01-09", listOf(ev("c", "2027-01-09", 2, 8))), CalendarDay("2027-01-20", listOf(ev("c", "2027-01-20", 3, 1))), CalendarDay("2027-01-27", listOf(ev("c", "2027-01-27", 3, 2)))), today)
+        assertEquals("Returns 20 Jan", text(series(), both["c"]))
     }
 
     @Test fun theBookWorksARibbonOutOnce() {
@@ -96,7 +100,7 @@ class RibbonsTest {
         assertEquals("Returns 12 Jan", book.of(b, today)?.text)
         assertNull(book.of(b, LocalDate(2027, 1, 13)))
         // The card's own next airing comes before the calendar's.
-        assertEquals("Next 8 Jan", book.of(b.copy(upcomingEvent = UpcomingEvent("2027-01-08", 2, 3)), today)?.text)
+        assertEquals("Starts 8 Jan", book.of(b.copy(upcomingEvent = UpcomingEvent("2027-01-08", 1, 1)), today)?.text)
         // A book that is full forgets its oldest card and still answers.
         assertEquals("Ended", book.of(a.copy(id = "c", showStatus = "ended"), today)?.text); assertEquals("Ended", book.of(a.copy(showStatus = "ended"), today)?.text)
         assertNull(book.of(Item("m", "movie", "A Film"), today))
@@ -111,6 +115,7 @@ class RibbonsTest {
         assertEquals("New episode", shown["Kitchen Brigade"])
         assertEquals("Ended", shown["Hollow Pines"])
         assertEquals("Returns today", shown["Lowtide"])
-        assertEquals(true, shown["The Cartographers"]?.startsWith("Next "))
+        assertNull("the middle of a season", shown["The Cartographers"])
+        assertEquals(true, shown["The Ninth Precinct"]?.startsWith("Returns "))
     }
 }

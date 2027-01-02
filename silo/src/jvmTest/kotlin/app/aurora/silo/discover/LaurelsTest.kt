@@ -120,4 +120,15 @@ class LaurelsTest {
         assertFalse("Hanul" in real); assertTrue("Hanul" in Laurels.queries(demo = true).flatMap { it.anyOf.single() }.map { (it.value as JsonPrimitive).content })
         assertTrue(Laurels.rows(demo).first().items.isEmpty())
     }
+
+    @Test fun aServerThatAnswersNothingIsNotAnEmptyShelf() = runBlocking {
+        val deaf = object : app.aurora.silo.Catalog by DemoCatalog(0) {
+            var asked = 0
+            override suspend fun query(q: app.aurora.silo.CatalogQuery): app.aurora.silo.ItemPage { asked++; throw java.io.IOException("no net") }
+        }
+        val failed = runCatching { Laurels.rows(deaf) }
+        assertTrue(failed.exceptionOrNull() is java.io.IOException)
+        assertEquals(Laurels.queries().size, deaf.asked)
+        assertTrue(Laurels.ready); assertEquals("Nominated for Best Picture", Laurels.title(Laurels.NOMINEES)); assertEquals("Oscar winners on your shelf", Laurels.title(Laurels.WINNERS))
+    }
 }

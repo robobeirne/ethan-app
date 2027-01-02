@@ -85,8 +85,19 @@ object Laurels {
     private val lines: Map<String, String> by lazy {
         val m = HashMap<String, String>(8192)
         for (chunk in LaurelsData.films) for (line in chunk.split('\n')) m[line.substringBefore('|')] = line
+        isRead = true
         m
     }
+    @kotlin.concurrent.Volatile private var isRead = false
+
+    /** True once the table has been read: a question then costs one look in a map, and may be asked anywhere. */
+    val ready: Boolean get() = isRead
+
+    /** Reads the table now. Call it off the main thread, before the first title page asks. */
+    fun warm() { lines.size }
+
+    /** The page name of one of the two rows. */
+    fun title(row: String): String = if (row == NOMINEES) NOMINEES_TITLE else WINNERS_TITLE
 
     /** The demo library's films that carry prizes, by their place in it. */
     val demoFilms = setOf(2, 8, 12, 13, 15)
@@ -167,10 +178,16 @@ object Laurels {
         return listOf(LaurelRow(WINNERS, WINNERS_TITLE, winners.map { it.first }), LaurelRow(NOMINEES, NOMINEES_TITLE, nominees.map { it.first }))
     }
 
-    /** Asks [catalog] for every named film, four questions at a time, and sorts the answers into the two rows. A question that fails is left out. */
+    /**
+     * Asks [catalog] for every named film, four questions at a time, and sorts the answers into the two rows.
+     * A question that fails is left out. When every one fails the failure is thrown: an empty shelf and no answer are not the same.
+     */
     suspend fun rows(catalog: Catalog, demo: Boolean = false): List<LaurelRow> = coroutineScope {
         val gate = Semaphore(4)
-        val cards = queries(demo).map { q -> async { gate.withPermit { runCatching { catalog.query(q).items }.getOrDefault(emptyList()) } } }.awaitAll().flatten()
-        rows(cards)
+        val answers = queries(demo).map { q ->
+            async { gate.withPermit { try { Result.success(catalog.query(q).items) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Result.failure(e) } } }
+        }.awaitAll()
+        if (answers.isNotEmpty() && answers.none { it.isSuccess }) throw answers.first().exceptionOrNull()!!
+        rows(answers.flatMap { it.getOrDefault(emptyList()) })
     }
 }

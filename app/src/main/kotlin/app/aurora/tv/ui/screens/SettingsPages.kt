@@ -166,7 +166,7 @@ object SettingsPages {
         SettingsHub("people", "Profiles and kids", Icons.kids, "Who is watching, and what a child may see.",
             listOf("interface/Kids mode", "interface/kidspin", "interface/Simple mode", "#Who’s watching", "profiles/")),
         SettingsHub("looks", "Look", Icons.sparkle, "Colours, cards and title pages.",
-            listOf("interface/Look", "interface/colour", "interface/season", "#Cards", "interface/titles", "interface/cardscore", "interface/logos", "interface/ok", "interface/lift",
+            listOf("interface/Look", "interface/colour", "interface/season", "#Cards", "interface/titles", "interface/cardscore", "interface/ribbons", "interface/logos", "interface/ok", "interface/lift",
                 "#Title pages", "interface/facts", "interface/scores", "mdblist", "title-pages/")),
         SettingsHub("access", "Accessibility", Icons.eye, "Easier to see, hear and use.",
             listOf("accessibility/text", "accessibility/contrast", "accessibility/motion", "accessibility/saver", "remote", "#On this Fire TV", "accessibility/Screen reader", "accessibility/Screen magnifier", "#Kept in other groups", "@language/Subtitle style", "@interface/Simple mode")),
@@ -192,7 +192,7 @@ object SettingsPages {
         SettingKeys.AUTO_NEXT to "autoplay auto play continue binge", "next" to "autoplay auto play timer", SettingKeys.QUALITY to "resolution 4k hd picture", SettingKeys.MAX_BITRATE to "data speed bandwidth",
         "look" to "theme colour color dark light background", "motion" to "animation accessibility zoom", "saver" to "screen saver idle", SettingKeys.SUB_MODE to "captions cc closed", "Subtitle style" to "captions font text size colour",
         "text" to "font letters zoom big bigger large larger small", "contrast" to "bold bright dim faint high colours see", "Screen magnifier" to "zoom enlarge bigger",
-        SettingKeys.SUB_LANG to "captions", "still" to "sleep asleep", "rate" to "hz judder 24", "cardscore" to "rating imdb tomatoes", "scores" to "rating imdb tomatoes", "mdblist" to "rating letterboxd trakt anilist myanimelist metacritic roger ebert rotten tomatoes tmdb imdb critics", "own-sound" to "truehd dts atmos audio",
+        SettingKeys.SUB_LANG to "captions", "still" to "sleep asleep", "rate" to "hz judder 24", "cardscore" to "rating imdb tomatoes", "ribbons" to "badge banner label new episode returns ended cancelled series", "ages" to "age old born died birthday actors", "verdict" to "chip acclaimed cult classic crowd critics miniseries hidden gem", "awards" to "oscar oscars academy laurel nominated winner prize", "scores" to "rating imdb tomatoes", "mdblist" to "rating letterboxd trakt anilist myanimelist metacritic roger ebert rotten tomatoes tmdb imdb critics", "own-sound" to "truehd dts atmos audio",
         "Kids mode" to "child children parental age", "kidspin" to "child children parental lock code kids password", "Simple mode" to "easy child grandparent", "Switch profile" to "user account", "askwho" to "who’s watching start open launch pin user", "Add or change profiles" to "new child pin user", "Check for updates" to "version upgrade install", "spoil" to "blur", "account" to "sign out log out logout password server", SIGN_OUT to "log out logout signout leave change server disconnect", "Password" to "login pin", "Server" to "address url silo host", "Screen reader" to "voiceview talkback blind speak voice accessibility",
         "sessions" to "log out devices", "remote" to "button buttons shortcut gesture hold menu key", "Sleep timer" to "bedtime asleep", "notifications" to "alerts email", "your-data" to "export backup", "watch-providers" to "trakt", "Home rows" to "order sections hide", "version" to "file 4k 1080p",
     )
@@ -636,6 +636,7 @@ internal fun SettingsPageContent(
                 add(local("scores", "Critic and audience scores", "IMDb, Rotten Tomatoes and Metacritic on the billboard and title pages, when Silo has them.", onOff, b(s.showScores)) { s.showScores = it == "on" })
                 add(local("cardscore", "Score on cards", "Draws one score on every poster and card. Best available takes IMDb, then the Tomatometer, then TMDB. A title your server has no score for shows none. Children’s profiles never show scores.",
                     listOf("off" to "Off", "imdb" to "IMDb", "rt" to "Rotten Tomatoes", "best" to "Best available"), s.scoreOnCards) { s.scoreOnCards = it })
+                add(local("ribbons", "Ribbons on posters", "A few words on a series: New episode, Returns 12 Jan, Ended or Cancelled. From what Silo knows of the series and its calendar.", onOff, b(s.posterRibbons)) { s.posterRibbons = it == "on" })
                 add(SRow.Go("Look", "The colours, letters and scenery of the whole app: " + app.aurora.silo.look.Looks.adults.dropLast(1).joinToString(", ") { it.name } + " and " + app.aurora.silo.look.Looks.adults.last().name + ". Stand on one to try it on.",
                     app.aurora.silo.look.Looks.adult(s.look).name, opens = true) { nav.go(Route.Looks(kids = false)) })
                 add(SRow.Go("Your picture", "The face beside your name on this Fire TV: a singer, a fox, a dragon and nine more, or your letter.",
@@ -682,6 +683,9 @@ internal fun SettingsPageContent(
                         c.saveProfileSetting(ServerFeatures.HIDE_IMAGES, JsonPrimitive(it == "on")); c.saveProfileSetting(ServerFeatures.HIDE_TEXT, JsonPrimitive(it == "on"))
                     }
                 })
+                add(local("ages", "Ages in the cast", "Under each name in Cast & Crew: how old they were here, and now. Paused, the cast also says what else of theirs you have watched.", onOff, b(s.castAges)) { s.castAges = it == "on" })
+                add(local("verdict", "Verdict on title pages", "One word a title has earned from its scores, such as Acclaimed or Cult classic. Most titles have none.", onOff, b(s.titleVerdict)) { s.titleVerdict = it == "on" })
+                add(local("awards", "Awards on title pages", "Oscar wins and nominations of a film, and a laurel on the people who won for it. From a list kept in the app, up to the ceremony of March 2026.", onOff, b(s.titleAwards)) { s.titleAwards = it == "on" })
                 add(local("plots", "Hide film plots until watched", "Keeps the plot of a film you have not seen off its page and the billboard. Press OK on the hidden plot to read it.", onOff, b(s.hideFilmPlots)) { s.hideFilmPlots = it == "on" })
                 add(SRow.Pick(Choice("advice", "Show age advice", "Common Sense Media’s age, or MDBList’s, next to the rating. Advice from parents and critics, not a certificate.",
                     onOff, b(f.showAdvisoryAge)) { graph.setAdvisory(it == "on") }))
