@@ -60,6 +60,8 @@ interface TouchEnv {
 
     /** More scores, from MDBList with the viewer's own key. Null where the app cannot ask for them. */
     val mdblist: app.aurora.silo.MdbList? get() = null
+    /** Film barcodes, content warnings and crowd skip marks. Null where the app keeps and asks for none of them. */
+    val titleData: app.aurora.silo.titles.TitleData? get() = null
 
     /** The app measures how fast it runs on this device. [speed] then says what it found. */
     val measures: Boolean get() = false

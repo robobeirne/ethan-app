@@ -11,7 +11,7 @@ import app.aurora.silo.lounge.NextUp
  * each marked intro and recap, skips the profile asked for, and the Next Up card at the end credits
  * or at Silo's "Next Up opens" time.
  */
-class PlayMarks(st: StartedPlayback) {
+class PlayMarks(st: StartedPlayback, /** Marks from TheIntroDB, for the gaps in Silo's own. */ crowd: List<MarkerSegment> = emptyList()) {
     /** Every marked range in source order. Older servers send one range of each kind. */
     val segments: List<MarkerSegment>
     /** The last credits range: Next Up opens there, so it gets no Skip button. */
@@ -24,9 +24,9 @@ class PlayMarks(st: StartedPlayback) {
         val w = st.watch
         val intro = v.intro ?: w.intro
         val recap = v.recap ?: w.recap
-        segments = v.markerSegments.filter { it.end > it.start }.ifEmpty {
+        segments = app.aurora.silo.titles.CrowdRules.fill(v.markerSegments.filter { it.end > it.start }.ifEmpty {
             listOfNotNull(recap?.let { MarkerSegment("recap", it.start, it.end) }, intro?.let { MarkerSegment("intro", it.start, it.end) })
-        }
+        }, v.credits ?: w.credits, crowd)
         endCredits = segments.lastOrNull { it.kind == "credits" }
         creditsStart = endCredits?.start ?: (v.credits ?: w.credits)?.start
     }

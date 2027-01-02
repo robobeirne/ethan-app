@@ -465,6 +465,7 @@ private fun TitleBody(data: TitleData, width: Int, onOpen: (Item) -> Unit) {
                 moodLine(item, 4).takeIf { it.isNotEmpty() }?.let { T(it, Type.meta, Modifier.padding(top = 8.dp), color = G.muted) }
             }
             app.aurora.touch.title.TitleHonours(item, extra)
+            TitleDataLines(item, Modifier.padding(top = 16.dp))
             // Over a series' tabs one step is enough: its next episode belongs on the first screen.
             if (!item.isSeries) Gap(h = 16.dp)
         }

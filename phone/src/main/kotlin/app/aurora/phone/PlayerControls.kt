@@ -137,6 +137,8 @@ data class ChromeState(
     val faces: List<CastMember> = emptyList(),
     /** Small pictures along the time bar, when the server made them. */
     val trick: Trickplay? = null,
+    /** The film's colours, start to end, as the time bar's backdrop. */
+    val barcode: app.aurora.silo.titles.Barcode? = null,
     /** What the server cut off the front of this stream: the pictures count from the start of the film. */
     val trickOffsetMs: Long = 0,
     /** The whole address of a picture the server names by its path. */
@@ -615,6 +617,7 @@ internal fun TimeBar(state: ChromeState, actions: ChromeActions, modifier: Modif
         contentAlignment = Alignment.CenterStart,
     ) {
         val h = if (drag != null) 6.dp else 4.dp
+        state.barcode?.let { app.aurora.touch.BarcodeStrip(it, Modifier.fillMaxWidth().height(16.dp), dim = 0.85f) }
         Box(Modifier.fillMaxWidth().height(h).clip(RoundedCornerShape(h)).background(Color(0x40FFFFFF)))
         Box(Modifier.fillMaxWidth(loaded).height(h).clip(RoundedCornerShape(h)).background(Color(0x66FFFFFF)))
         Box(Modifier.fillMaxWidth(played).height(h).clip(RoundedCornerShape(h)).background(Color.White))
