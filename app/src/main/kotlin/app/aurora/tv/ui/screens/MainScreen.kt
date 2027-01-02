@@ -1191,7 +1191,7 @@ private fun HomeTab() {
             val dropped = graph.settings.nextFilmDropped
             val sections = remember(base, roads, dropped, own) {
                 withRowsAfterResume(base, listOfNotNull(nextFilmRow(app.aurora.silo.lounge.NextFilms.offers(roads, dropped))) + own)
-            }
+            }.let { rows -> withOnThisDay(rows) }
             if (sections.all { it.items.isEmpty() }) app.aurora.tv.ui.components.EmptySpot("Nothing here yet", "Add films and series to Silo and they will show up here.", app.aurora.tv.ui.components.Icons.film, "Look again", grab = false) { loader.retry() }
             else {
                 val bill = remember(tonight, day) { tonight?.let { tonightBill(it, day, app.aurora.tv.ui.theme.Today.time) }.orEmpty() }

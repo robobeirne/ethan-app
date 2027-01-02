@@ -736,6 +736,7 @@ internal fun SettingsPageContent(
                 add(local("recs", "Recommendations on Home", "Adds Because You Watched rows to Home.", onOff, b(s.recsOnHome)) { s.recsOnHome = it == "on" })
                 add(local("window", "What counts as new", "How far back New Episodes, New Releases and rows such as New on HBO look.",
                     listOf("30" to "Last 30 days", "90" to "Last 90 days", "180" to "Last 6 months", "365" to "Last year"), s.newWindowDays.toString()) { s.newWindowDays = it.toInt() })
+                add(local("on-this-day", "On this day", "A Home row with the films and series that came out on today’s date in earlier years, and what you watched on it. It stands only on days with something to show.", onOff, b(s.onThisDay)) { s.onThisDay = it == "on" })
             }
             "libraries" -> {
                 val hidden = SettingKeys.libraryIds(remote[SettingKeys.HIDDEN_LIBRARIES])

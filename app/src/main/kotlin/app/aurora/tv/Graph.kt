@@ -165,6 +165,7 @@ class Graph(context: Context) {
     val studios by lazy { StudioBook(this) }
     val providers by lazy { ProviderBook(this) }
     val kidsBook by lazy { KidsBook(this) }
+    val loungeTwo = LoungeTwo(this, app.cacheDir)
     val faces by lazy { Faces(this) }
 
     /** Call after choosing a profile: settings and caches are per profile. */

@@ -129,6 +129,12 @@ sealed interface Route {
     data object Passport : Route { override val key = "passport" }
     data object SeenIt : Route { override val key = "seen-it" }
     data object Duels : Route { override val key = "duels" }
+    /** Weekly quests. Reached from the Lounge. */
+    data object Quests : Route { override val key = "quests" }
+    /** On this day. Reached from the Lounge. */
+    data object OnThisDay : Route { override val key = "on-this-day" }
+    /** Six degrees on your shelf. Reached from the Lounge. */
+    data object SixDegrees : Route { override val key = "six-degrees" }
 }
 
 enum class Tab(val label: String) {
@@ -412,6 +418,9 @@ fun paneName(route: Route): String? = when (route) {
     Route.Passport -> "Cinema Passport"
     Route.SeenIt -> "Seen it?"
     Route.Duels -> "Poster Duels"
+    Route.Quests -> "Quests"
+    Route.OnThisDay -> "On this day"
+    Route.SixDegrees -> "Six Degrees"
 }
 
 /**

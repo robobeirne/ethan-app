@@ -57,6 +57,7 @@ class LibraryStripsTest {
         graph = (ApplicationProvider.getApplicationContext<AuroraApp>()).graph
         graph.enterDemo(true)
         graph.settings.nextFilmRow = false
+        graph.settings.onThisDay = false
         graph.settings.providerRow = false
         // Tonight's programme has its own tests in AuroraLookTest: these count Home's rows.
         graph.settings.tonightStrip = false

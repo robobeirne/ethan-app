@@ -55,6 +55,7 @@ class ScoresScreenTest {
         graph.enterDemo(true)
         graph.store.profile = Profile("p1", "Alex", isPrimary = true)
         graph.settings.nextFilmRow = false
+        graph.settings.onThisDay = false
         graph.settings.providerRow = false
         // Tonight's programme has its own tests in AuroraLookTest: these count Home's rows.
         graph.settings.tonightStrip = false

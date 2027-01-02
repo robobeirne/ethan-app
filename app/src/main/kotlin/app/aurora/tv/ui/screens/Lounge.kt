@@ -194,6 +194,9 @@ fun LoungeTab() {
         add(Tile("Cinema Passport", "The world in your films", null) { nav.go(Route.Passport) })
         add(Tile("Seen It?", "Mark the films you know", null) { nav.go(Route.SeenIt) })
         add(Tile("Poster Duels", "Which was better?", null) { nav.go(Route.Duels) })
+        add(Tile("Quests", questsTileLine(), null) { nav.go(Route.Quests) })
+        add(Tile("On This Day", onThisDayTileLine(), null) { nav.go(Route.OnThisDay) })
+        add(Tile("Six Degrees", sixDegreesTileLine(), null) { nav.go(Route.SixDegrees) })
     }
 
     // Every tile hangs a picture from this library. The ones with none of their own share out what was watched

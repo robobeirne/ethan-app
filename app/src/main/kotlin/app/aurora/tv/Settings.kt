@@ -232,6 +232,16 @@ class Settings(private val prefs: SharedPreferences) {
     var duelSeries by Pref(false)
     /** "Seen it?": the films passed over, so they wait at the back of the deck. */
     var seenSkipped by Pref("")
+    /** This week's three quests as Quests keeps them, so they stay the same three all week. */
+    var questsWeek by Pref("")
+    /** The weeks this profile finished three of three, as QuestBook keeps them. */
+    var questStamps by Pref("")
+    /** "On this day" as a row on Home. */
+    var onThisDay by Pref(true)
+    /** The rows above "On this day" on Home, as OwnPlace keeps them. Empty is its own place. */
+    var onThisDayAfter by Pref("")
+    /** "On this day" hidden on the Home rows page, while its setting stays on. */
+    var onThisDayHidden by Pref(false)
 
     /** Length of the last PIN that unlocked [profileId] on this TV; lets the pad send it when complete. */
     fun pinLength(profileId: String): Int? = prefs.getInt("pinlen:$profileId", 0).takeIf { it > 0 }
