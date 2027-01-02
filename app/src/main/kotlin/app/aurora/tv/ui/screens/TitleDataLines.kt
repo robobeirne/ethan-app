@@ -349,7 +349,7 @@ internal fun titleDataRows(page: String, graph: Graph): List<SRow> = buildList {
         "warnings" -> {
             val key = book.dogKey
             add(SRow.Go("Does the Dog Die key", "Viewers of doesthedogdie.com vote on what happens in a film: a dog dies, flashing lights, needles. The site asks for a key of your own: free, on your profile page there, good for 5,000 requests a month. " +
-                "With a key, this TV asks the site about each film or series whose page you open. Its name, year and IMDb or TMDB number go to doesthedogdie.com, and the answer is kept for a week. The site does not learn who you are on Silo. One key serves everyone on this TV.",
+                "With a key, this TV asks the site about each film or series whose page you open. Its IMDb number goes to doesthedogdie.com (its TMDB number where Silo has no IMDb number, its name where Silo has neither), and the answer is kept for a week. The site does not learn who you are on Silo. One key serves everyone on this TV.",
                 if (key.isEmpty()) "Not set" else "Set", id = "dogkey") { book.keyPage = true })
             if (key.isNotEmpty()) add(SRow.Go("Test the key", "Asks Does the Dog Die whether the key still works, and how many requests are left this month.", book.keySaid, id = "dogtest") {
                 book.keySaid = "Asking…"

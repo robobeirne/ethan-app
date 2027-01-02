@@ -290,7 +290,7 @@ internal fun titleDataRows(page: String, env: TouchEnv, scope: CoroutineScope): 
             else SRow.Go(FILM_BARCODE, "Not on this device yet: its player has no seek pictures to make the strip of a film's colours from."))
         "warnings" -> {
             val key = DataPrefs.dogKey(env)
-            add(SRow.Go(DOG_KEY, "With a key of your own, this device sends the name, year and IMDb or TMDB number of each film or series whose page you open to doesthedogdie.com. " +
+            add(SRow.Go(DOG_KEY, "With a key of your own, this device sends the IMDb number of each film or series whose page you open to doesthedogdie.com: its TMDB number where Silo has no IMDb number, its name where Silo has neither. " +
                 "Its viewers vote on what happens in a film: a dog dies, flashing lights, needles. The key is free, on your profile page there, and good for 5,000 requests a month. Answers are kept for a week. The site does not learn who you are on Silo. One key serves everyone on this device.",
                 if (key.isEmpty()) "Not set" else "Set") { DataPrefs.keySheet = true })
             if (key.isNotEmpty()) add(SRow.Go("Test the key", "Asks Does the Dog Die whether the key still works, and how many requests are left this month.", DataPrefs.keySaid) {
