@@ -70,8 +70,10 @@ abstract class TitlePackBase(protected val device: String) {
         }
         rule.setContent { TouchApp(env) }
     }
-    @Before fun fresh() = app.aurora.touch.clearTheTable()
+    // The demo gives its leading film a release on today's day of the year, for On this day: a fixed day keeps the ages still.
+    @Before fun fresh() { app.aurora.silo.Day.set = kotlinx.datetime.LocalDate(2026, 12, 9); app.aurora.touch.clearTheTable() }
     @After fun away() {
+        app.aurora.silo.Day.set = null
         Prefs.chooseCastAges(true); Prefs.choosePosterRibbons(true); Prefs.chooseTitleVerdict(true); Prefs.chooseTitleAwards(true)
         RuntimeEnvironment.getApplication().let { (it as PhoneApp).graph.store.profile = null }
     }
@@ -103,7 +105,7 @@ abstract class TitlePackBase(protected val device: String) {
         waitFor(" here, ")
         find(words(" here, "))
         snap("ages-cast")
-        // Noor Haddad was born in June 1975 and the film came out in July 2016.
+        // Noor Haddad was born in June 1975, and on the day this test keeps the demo's film came out on 9 December 2016.
         assertTrue(shows("41 here, "))
         assertTrue("one who died says so in words", shows("died 2024 aged 51"))
         assertTrue("the prize of a person on this film", shows("Oscar for this") || shows("Nominated"))

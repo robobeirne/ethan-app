@@ -46,12 +46,17 @@ Changed
 - Television: the Lounge's row of doors is long now. The door in focus stands whole inside the page's margins, and the doors gone by fade out before the side rail.
 - Television: the Home rows page says that On this day keeps its place on the TV, since the server does not store this row.
 
+Fixed
+- Phones and tablets: scrolling back up in Settings no longer makes the list jump. The quick choices at the top asked the server anew each time they came back, and Autoplay and Subtitles arrived late and pushed every line below them down.
+
 Not in this release
 - iPhone and iPad: no Listen, no Find a line, no ticks for moments on the time bar, no way-back chip, no film barcode.
 - Moments and the duel ranking do not travel between devices: Silo's roaming settings take no keys of an app's own.
 
 Tests
 - The demo library's history lies in December 2026. Tests which follow the calendar now pin the day, so a new year does not empty their pages.
+- A phone test asks the listen mode callback what a connecting headset may do, the way the media library asks.
+- A phone test scrolls Settings away and back in small steps and measures each step.
 
 ## 0.57.1
 

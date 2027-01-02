@@ -273,6 +273,8 @@ fun SettingsScreen(width: Int) {
     var chosen by rememberSaveable { mutableStateOf(SettingsPages.all.first().id) }
     var chosenAt by remember { mutableStateOf<String?>(null) }
     var q by rememberSaveable { mutableStateOf("") }
+    // Kept by the page and not by the block of quick choices: the list lets that block go when it scrolls away.
+    val quick = remember(env.store.profile?.id, env.demo) { mutableStateOf<Map<String, JsonElement>>(emptyMap()) }
     val o = rememberOffline()
     val finds = remember(q, o?.mine?.isEmpty()) { SettingsPages.search(q).filter { shows(it.page, env) && (it.title != DELETE_ALL || o?.mine?.isNotEmpty() == true) && (it.title != SMALL_WINDOW || env.smallWindow) && (it.title != LOUDER || env.louderVoices) && (it.title != STILL || env.asksStill) && placeShown(it, env) } }
     fun go(id: String, at: String? = null) { if (wide) { chosen = id; chosenAt = at } else nav.open(Page.Settings(id, at)) }
@@ -298,7 +300,7 @@ fun SettingsScreen(width: Int) {
                         if (n < LIVE_PAGES) SettingsPageBody(id, inPane = false, only = names) { go(id, it) } else Found(names, emptyList(), null) { go(id, it) }
                     } }
                 } else {
-                    item(key = "quick") { QuickSettings { go("look") } }
+                    item(key = "quick") { QuickSettings(quick) { go("look") } }
                     SettingsSection.entries.forEach { sec ->
                         val pages = SettingsPages.all.filter { it.section == sec && shows(it.id, env) }
                         item(key = "sec:" + sec.name) { T(sec.title, Type.title, Modifier.padding(top = 24.dp, bottom = 8.dp).semantics { heading() }) }
@@ -321,14 +323,15 @@ private const val COLUMN = 720
 
 /**
  * The four choices people come here for, on the first page: the next episode, subtitles, mobile
- * data and the look. A switch turns in one tap.
+ * data and the look. A switch turns in one tap. [kept] holds what Silo last said, and belongs to the
+ * page: scrolled away and back, the block stands whole at once and the lines below it do not jump.
  */
 @Composable
-private fun QuickSettings(onLook: () -> Unit) {
+private fun QuickSettings(kept: androidx.compose.runtime.MutableState<Map<String, JsonElement>>, onLook: () -> Unit) {
     val nav = LocalNav.current
     val env = LocalEnv.current
     val scope = rememberCoroutineScope()
-    var remote by remember { mutableStateOf<Map<String, JsonElement>>(emptyMap()) }
+    var remote by kept
     var open by remember { mutableStateOf<SRow.Pick?>(null) }
     var lost by remember { mutableStateOf(false) }
     var round by remember { mutableStateOf(0) }
